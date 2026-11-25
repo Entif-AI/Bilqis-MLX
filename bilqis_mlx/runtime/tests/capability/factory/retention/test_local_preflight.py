@@ -157,3 +157,54 @@ def test_native_visit_preflight_routes_before_any_candidate_execution(monkeypatc
         assert result == 'CONTINUED'
         assert horizon.call_args.kwargs['attempt_ordinals'] == (1, 1)
         assert final.call_args.kwargs['preflight'] is issued
+
+
+@pytest.mark.parametrize('drift', ['generation', 'manifest', 'release', 'scope', 'perfect'])
+def test_invalid_preflight_stops_before_reference_or_candidate_work(monkeypatch, drift):
+    from bilqis_mlx.runtime.retention import local_screen_stages as stages
+    issued, parent, cache, release, plan, target, _ = _fixture(monkeypatch, True, drift == 'perfect')
+    if drift == 'generation':
+        parent.generation += 1
+    elif drift == 'manifest':
+        cache.accepted_manifest_sha256 = '0'*64
+    elif drift == 'release':
+        release.release_sha256 = '0'*64
+    elif drift == 'scope':
+        target.comparison_scope_sha256 = '0'*64
+    reference = Mock(side_effect=AssertionError('invalid preflight reached reference construction'))
+    monkeypatch.setattr(stages, '_reference_cases', reference)
+    with evidence_mode(strict=False), pytest.raises(BilqisError):
+        stages.target_stage(N(), parent, N(), N(), 'artifact', release, plan, target,
+                            ((), ()), (('target', 2, issued.rows),), cache, preflight=issued)
+    reference.assert_not_called()
+
+
+def test_stage_reuses_exact_issued_target_and_executes_only_candidate(monkeypatch):
+    from bilqis_mlx.runtime.retention import local_screen_stages as stages
+    from bilqis_mlx.runtime.tests.capability.capability_retention_helpers import CANDIDATE
+    issued, parent, cache, release, plan, target, parent_solver = _fixture(monkeypatch, True, False)
+    cases, contexts = _cases('target', 'grade', pre.C05_PROBE_EACH, 'fresh')
+    candidate = N()
+    monkeypatch.setattr(stages, '_reference_cases', lambda *a: cases)
+    def instruments(*args, **kwargs):
+        assert args[3] is issued.rows
+        assert kwargs['seed'] == issued.seed
+        return tuple(N(case=c) for c in cases)
+    monkeypatch.setattr(stages, '_instruments', instruments)
+    redraw = Mock(side_effect=AssertionError('issued target redrawn'))
+    monkeypatch.setattr(stages, '_fresh_rows', redraw)
+    solve = Mock(return_value=(_solver(contexts, {c.case_id for c in cases}), CANDIDATE))
+    monkeypatch.setattr(stages, 'factory_complete_solver', solve)
+    with evidence_mode(strict=False):
+        _, _, _, pair, _, _, decision = stages.target_stage(
+            N(), parent, candidate, N(), 'artifact', release, plan, target,
+            (('delivered',), ('delivered-episode',)), (('target', 2, issued.rows),), cache,
+            preflight=issued)
+    redraw.assert_not_called()
+    assert parent_solver.call_count == 1
+    assert solve.call_count == 1 and solve.call_args.args[1] is candidate
+    assert pair.parent.results == issued.assessment.results
+    assert pair.parent.cohort == pair.candidate.cohort
+    assert pair.parent.cohort.training_family_ids == ('delivered',)
+    assert pair.candidate.score('target') == (len(cases), len(cases))
+    assert decision is None

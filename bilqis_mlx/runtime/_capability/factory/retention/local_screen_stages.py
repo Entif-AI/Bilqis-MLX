@@ -66,8 +66,6 @@ def _candidate_seed_identity(candidate_state, candidate_bundle) -> str:
 def _target_draw(source_context, candidate_state, candidate_bundle, release, cache,
                  target, training, preflight):
     if preflight is not None:
-        from .local_preflight import require_preflight
-        require_preflight(preflight)
         return preflight
     candidate_seed_identity = _candidate_seed_identity(candidate_state, candidate_bundle)
     fresh_seed = _owner_seed(release.release_sha256, cache, target, candidate_seed_identity)
@@ -100,6 +98,9 @@ def target_stage(
         release, plan, target_plan, training, cached_rows, cache, observer=None, *,
         authenticated=None, mastery_debt_min_utility=0.05, preflight=None):
     started = time.perf_counter() if observer is not None else None
+    if preflight is not None:
+        from .local_preflight import require_reusable_preflight
+        require_reusable_preflight(preflight, parent, cache, release, plan, target_plan)
     target = target_plan.target_capability_id
     (reference_seed, reference_rows), protected_rows = split_cached_rows(
         cached_rows, target_plan)

@@ -148,13 +148,19 @@ def require_preflight(preflight):
     preflight.require()
 
 
+def require_reusable_preflight(preflight, parent, cache, release, plan, target_plan):
+    """Reject stale or skipped authority before candidate assessment preparation."""
+    require_preflight(preflight)
+    if (preflight.skip
+            or preflight.binding != _binding(parent, cache, release, plan, target_plan)):
+        _invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
+
+
 def reuse_parent_assessment(preflight, parent, cache, release, plan, target_plan,
                             cohort, coverage):
     """Attach actual delivered provenance to the unchanged parent measurements."""
-    require_preflight(preflight)
-    if (preflight.skip
-            or preflight.binding != _binding(parent, cache, release, plan, target_plan)
-            or preflight.coverage != coverage
+    require_reusable_preflight(preflight, parent, cache, release, plan, target_plan)
+    if (preflight.coverage != coverage
             or replace(cohort, training_family_ids=(), training_episode_ids=())
             != preflight.assessment.cohort):
         _invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
