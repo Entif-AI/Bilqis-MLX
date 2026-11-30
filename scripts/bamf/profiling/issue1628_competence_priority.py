@@ -51,7 +51,11 @@ def _load_control(path: Path, sha256: str):
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != sha256:
         raise ValueError("ISSUE1628_CONTROL_MODULE_DIGEST_MISMATCH")
-    spec = importlib.util.spec_from_file_location("issue1628_main_priority_competence", path)
+    module_name = (
+        "bilqis_mlx.runtime._teacher.priority."
+        "_issue1628_main_priority_competence"
+    )
+    spec = importlib.util.spec_from_file_location(module_name, path)
     if spec is None or spec.loader is None:
         raise ValueError("ISSUE1628_CONTROL_MODULE_LOAD_FAILED")
     module = importlib.util.module_from_spec(spec)
