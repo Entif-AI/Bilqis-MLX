@@ -310,3 +310,25 @@ def test_ordinary_lessons_redraw_target_rows_at_each_step():
         selection, context, parent, 2,
         target_batch=(*draw(seed=29, capability="A.EDGE", each=1), 29))
     assert request["source_family_id"] == "family:A.EDGE:29"
+
+
+def test_prefetched_lesson_rechecks_offer_currentness_before_use():
+    selection, context, parent = _fixture("A.EDGE")
+    calls = []
+    stale = {"value": False}
+
+    def require_current(source_context, current_parent):
+        calls.append((source_context, current_parent))
+        if stale["value"]:
+            raise RuntimeError("stale accepted/source authority")
+
+    selection.offer.require_qualified_current = require_current
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        lane = CandidateSourceLane(
+            selection, context, parent, 1, workers=1, executor=executor,
+            metrics=SourcePrefetchMetrics())
+        stale["value"] = True
+        with pytest.raises(RuntimeError, match="stale accepted/source authority"):
+            lane.lesson(1)
+
+    assert calls == [(context, parent), (context, parent)]
