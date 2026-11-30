@@ -60,9 +60,9 @@ def _load_control(path: Path, sha256: str):
 
 
 def _control_patches(module):
-    import bilqis_mlx.runtime._teacher.cadence.active_grade_cadence as cadence
-    import bilqis_mlx.runtime._teacher.cadence.active_grade_cadence_policy as policy
-    import bilqis_mlx.runtime._teacher.priority.priority_authority as authority
+    import bilqis_mlx.runtime.active_grade_cadence as cadence
+    import bilqis_mlx.runtime.active_grade_cadence_policy as policy
+    import bilqis_mlx.runtime.priority_authority as authority
 
     stack = ExitStack()
     stack.enter_context(patch.object(
