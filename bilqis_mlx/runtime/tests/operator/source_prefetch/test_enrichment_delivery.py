@@ -14,7 +14,7 @@ def test_native_horizon_preserves_enrichment_role_into_candidate_delivery():
 
     class Lane:
         def __init__(self, *args, **kwargs):
-            pass
+            self.metrics = NS(wait_seconds=0.0)
 
         def lesson(self, ordinal):
             assert ordinal == 1

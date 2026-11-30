@@ -104,10 +104,13 @@ def priority_source_request(
     if (len(rows) != offer.source_each
             or any(row.get("capability") != offer.capability_id for row in rows)):
         _invalid("BAMF_SOURCE_PREFETCH_TARGET_SCOPE_DRIFT")
+    source_family_id = (
+        offer.source_family_id
+        if target_batch is None else authority.source_family_id)
     content_binding = {
         "release_sha256": offer.release_sha256, "capability": offer.capability_id,
         "source_seed": seed, "source_each": offer.source_each,
-        "source_family_id": authority.source_family_id,
+        "source_family_id": source_family_id,
         "source_binding_digest": offer.source_binding_digest,
         "source_content_sha256": authority.content_sha256,
         "teaching_enrichment_sha256": contract_digest(enrichment),
