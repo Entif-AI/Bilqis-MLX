@@ -16,6 +16,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -45,6 +46,104 @@ VISIT_HORIZON = 12
 BATCH_SIZE = 32
 WALL_MINUTES = 5
 MAX_VISITS = 1000
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _publish_clone_owner(plane: Path, obj: Path, digest: str) -> None:
+    stat = obj.stat()
+    key = "file_object_owner_v1:" + digest
+    identity = f"{stat.st_dev}:{stat.st_ino}:{stat.st_ctime_ns}:{stat.st_size}"
+    with sqlite3.connect(plane) as database:
+        row = database.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        if row is None:
+            raise ValueError("ISSUE1628_CLONE_OWNERSHIP_ROW_MISSING")
+        database.execute("UPDATE meta SET value=? WHERE key=?", (identity, key))
+        database.commit()
+
+
+def _seed_curated_projections(run: Path, plane_path: Path, config: dict) -> None:
+    from bilqis_mlx.data_plane import data_plane
+    from bilqis_mlx.runtime.active_grade_cadence_replay import (
+        _canonical, authenticated_cadence_attempts,
+    )
+
+    cadence_schema = "bilqis.mlx.bamf-active-grade-cadence-attempt-projection/v3"
+    rejection_schema = "bilqis.mlx.bamf-priority-rejection-projection/v3"
+    with patch.dict(os.environ, {"BILQIS_DATA_PLANE": str(plane_path)}):
+        plane = data_plane()
+        tail = plane.indexed_event_tail(run, 0)
+        student = load_accepted_generation(run)
+        if tail["indexed_bytes"] != config["experiment_event_frontier_bytes"]:
+            raise ValueError("ISSUE1628_EXPERIMENT_FRONTIER_DRIFT")
+        accepted = [
+            event for event in student.outbox
+            if (isinstance(event, dict)
+                and event.get("event") == "BAMF_C16_3_ACCEPTED"
+                and event.get("parent_generation") == student.generation - 1
+                and event.get("accepted_manifest_sha256") == student.parent_manifest_sha256
+                and isinstance(event.get("cadence"), dict)
+                and event.get("capability") in event["cadence"].get(
+                    "authorized_capability_ids", ()))
+        ]
+        if len(accepted) != 1 or tail["ledger_identity"] is None:
+            raise ValueError("ISSUE1628_EXPERIMENT_PROJECTION_SEED_INVALID")
+        cadence_payload = {
+            "schema": cadence_schema,
+            "run_id": student.run_id,
+            "accepted_generation": student.generation,
+            "accepted_manifest_sha256": config["initial_manifest_sha256"],
+            "accepted_acceptance_sha256": config["initial_acceptance_sha256"],
+            "attempts": [],
+            "seen_accepted_events": [_canonical(accepted[0])],
+        }
+        rejection_payload = {
+            "schema": rejection_schema,
+            "rows": [], "evidence_rows": [], "weakness_rows": [],
+            "seen_receipts": [], "capability_counts": {}, "reason_counts": {},
+            "consecutive_interference": {}, "last_positions": {},
+            "legacy_capabilities": [], "global_order_started": False,
+            "global_order_start": None,
+        }
+        identity = tail["ledger_identity"]
+        frontier = tail["indexed_bytes"]
+        plane.remember_event_projection(
+            run, "active-grade-cadence-terminal-attempts", cadence_schema,
+            identity, frontier, cadence_payload)
+        rejection_key = "|".join((
+            student.run_id, str(student.generation), config["initial_manifest_sha256"],
+            str(config["optimizer_step"]),
+        ))
+        plane.remember_event_projection(
+            run, rejection_key, rejection_schema, identity, frontier,
+            rejection_payload)
+        if authenticated_cadence_attempts(run):
+            raise ValueError("ISSUE1628_EXPERIMENT_CADENCE_NOT_EMPTY")
+
+
+def _clone_curated_baseline(folder: Path, baseline_root: Path, config: dict) -> None:
+    matched = json.loads((baseline_root / "matched-start.json").read_text())
+    source_run = Path(matched["baseline"]["run"])
+    source_plane = Path(matched["baseline"]["plane"])
+    run = folder / "run"
+    plane = folder / "plane.sqlite3"
+    subprocess.run(["cp", "-cR", str(source_run), str(run)], check=True)
+    _clone_data_plane(plane, source_plane)
+    pointer = json.loads((run / "bamf-state.json").read_text())
+    if (pointer.get("generation") != config["generation"]
+            or pointer.get("manifest_sha256") != config["initial_manifest_sha256"]
+            or _sha(run / "events.jsonl") != config["experiment_event_frontier_sha256"]):
+        raise ValueError("ISSUE1628_CURATED_BASELINE_IDENTITY_DRIFT")
+    manifest = json.loads((
+        run / "bamf-bundles" / pointer["manifest_sha256"] / "manifest.json").read_text())
+    digest = manifest["tensors"]["object_sha256"]
+    obj = Path(str(plane) + ".objects") / digest[:2] / (digest + ".safetensors")
+    if not obj.is_file() or _sha(obj) != digest:
+        raise ValueError("ISSUE1628_CURATED_BASELINE_TENSOR_DRIFT")
+    _publish_clone_owner(plane, obj, digest)
+    _seed_curated_projections(run, plane, config)
 
 
 def _load_control(path: Path, sha256: str):
@@ -190,35 +289,58 @@ def main() -> int:
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--control-module", required=True, type=Path)
     parser.add_argument("--control-sha256", required=True)
+    parser.add_argument("--baseline-root", type=Path)
     parser.add_argument("--arm", choices=("control", "treatment"))
     args = parser.parse_args()
     args.output = args.output.resolve()
     if args.arm:
         return _worker(args)
-    sovereign_step = load_accepted_generation(SOVEREIGN).retained_state.optimizer_step
-    sovereign_bytes = (SOVEREIGN / "events.jsonl").stat().st_size
-    with tempfile.TemporaryDirectory(prefix="issue1628-frozen-") as temporary:
-        root = Path(temporary)
-        baseline, baseline_plane, cadence_state = _frozen_baseline(root)
+    if args.baseline_root is not None:
+        baseline_root = args.baseline_root.resolve()
+        config = json.loads((baseline_root / "configuration.json").read_text())
+        matched = json.loads((baseline_root / "matched-start.json").read_text())
+        frozen_run = Path(matched["baseline"]["run"])
+        guard = (_sha(frozen_run / "bamf-state.json"), _sha(frozen_run / "events.jsonl"))
         for arm in ("control", "treatment"):
             folder = args.output / arm
             folder.mkdir(parents=True)
-            subprocess.run(["cp", "-cR", str(baseline), str(folder / "run")], check=True)
-            _clone_data_plane(folder / "plane.sqlite3", baseline_plane)
-            _seed_cadence_projection(folder / "run", folder / "plane.sqlite3", cadence_state)
-            command = [sys.executable, "-B", str(Path(__file__).resolve()),
-                       "--output", str(args.output), "--control-module", str(args.control_module),
-                       "--control-sha256", args.control_sha256, "--arm", arm]
+            _clone_curated_baseline(folder, baseline_root, config)
+            command = [
+                sys.executable, "-B", str(Path(__file__).resolve()),
+                "--output", str(args.output), "--control-module", str(args.control_module),
+                "--control-sha256", args.control_sha256,
+                "--baseline-root", str(baseline_root), "--arm", arm,
+            ]
             subprocess.run(command, cwd=ROOT, check=True)
+        source_unchanged = guard == (
+            _sha(frozen_run / "bamf-state.json"), _sha(frozen_run / "events.jsonl"))
+    else:
+        sovereign_step = load_accepted_generation(SOVEREIGN).retained_state.optimizer_step
+        sovereign_bytes = (SOVEREIGN / "events.jsonl").stat().st_size
+        with tempfile.TemporaryDirectory(prefix="issue1628-frozen-") as temporary:
+            root = Path(temporary)
+            baseline, baseline_plane, cadence_state = _frozen_baseline(root)
+            for arm in ("control", "treatment"):
+                folder = args.output / arm
+                folder.mkdir(parents=True)
+                subprocess.run(["cp", "-cR", str(baseline), str(folder / "run")], check=True)
+                _clone_data_plane(folder / "plane.sqlite3", baseline_plane)
+                _seed_cadence_projection(folder / "run", folder / "plane.sqlite3", cadence_state)
+                command = [
+                    sys.executable, "-B", str(Path(__file__).resolve()),
+                    "--output", str(args.output), "--control-module", str(args.control_module),
+                    "--control-sha256", args.control_sha256, "--arm", arm,
+                ]
+                subprocess.run(command, cwd=ROOT, check=True)
+        source_unchanged = (
+            load_accepted_generation(SOVEREIGN).retained_state.optimizer_step == sovereign_step
+            and (SOVEREIGN / "events.jsonl").stat().st_size == sovereign_bytes)
     control = json.loads((args.output / "control" / "result.json").read_text())
     treatment = json.loads((args.output / "treatment" / "result.json").read_text())
-    sovereign_unchanged = (
-        load_accepted_generation(SOVEREIGN).retained_state.optimizer_step == sovereign_step
-        and (SOVEREIGN / "events.jsonl").stat().st_size == sovereign_bytes)
     comparison = {
         "schema": "bilqis.bamf.issue1628-competence-priority-witness/v1",
         "authorizing": False,
-        "sovereign_unchanged": sovereign_unchanged,
+        "frozen_source_unchanged": source_unchanged,
         "control": control,
         "treatment": treatment,
         "retained_steps_per_minute_delta": (
@@ -227,7 +349,7 @@ def main() -> int:
     (args.output / "comparison.json").write_text(
         json.dumps(comparison, indent=2, sort_keys=True) + "\n")
     print("ISSUE1628_COMPARISON " + json.dumps(comparison, sort_keys=True), flush=True)
-    return 0 if sovereign_unchanged else 1
+    return 0 if source_unchanged else 1
 
 
 if __name__ == "__main__":
