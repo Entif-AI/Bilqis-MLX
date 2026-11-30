@@ -1,5 +1,6 @@
 """Current accepted-learner C05 observations, not certification authority."""
 from dataclasses import asdict, dataclass
+from enum import Enum
 from fractions import Fraction
 
 from bilqis_mlx.data_plane import SHA256_HEX_LENGTH
@@ -8,6 +9,14 @@ from bilqis_mlx.runtime.outcomes.observations import SCORE_FIELDS
 from bilqis_mlx.runtime.state import _fingerprint
 
 _CERTIFICATION_DEBT_PRIORITY = 4
+
+
+class CompetenceEvidenceState(str, Enum):
+    MEASURED_DEFICIENT = "MEASURED_DEFICIENT"
+    MEASURED_COMPETENT = "MEASURED_COMPETENT"
+    UNMEASURED = "UNMEASURED"
+    STALE = "STALE"
+    INCOMPATIBLE = "INCOMPATIBLE"
 
 
 @dataclass(frozen=True)
@@ -27,6 +36,7 @@ class CapabilityCompetence:
     reference: CompetenceScore | None = None
     target: CompetenceScore | None = None
     reference_conflict: bool = False
+    currentness_issue: CompetenceEvidenceState | None = None
 
     @property
     def deficit(self):
@@ -50,19 +60,34 @@ class CapabilityCompetence:
             return 3, deficit.accuracy
         return _CERTIFICATION_DEBT_PRIORITY, Fraction(1)
 
+    @property
+    def state(self):
+        if self.reference_conflict:
+            return CompetenceEvidenceState.INCOMPATIBLE
+        if self.deficit is not None:
+            return CompetenceEvidenceState.MEASURED_DEFICIENT
+        if self.reference is not None or self.target is not None:
+            return CompetenceEvidenceState.MEASURED_COMPETENT
+        return self.currentness_issue or CompetenceEvidenceState.UNMEASURED
+
     def to_record(self):
         deficit = self.deficit
         if deficit is not None:
             reason = deficit.kind + "_DEFICIT"
         elif self.reference is not None:
-            reason = "REFERENCE_PERFECT_CERTIFICATION_DEBT"
+            # A perfect comparable competence observation is not itself proof of
+            # certification, coverage, or graduation debt. Those obligations and
+            # their owners live on the lawful teaching frontier.
+            reason = "REFERENCE_PERFECT_NONDEFICIT"
         elif self.reference_conflict:
             reason = "REFERENCE_CONFLICT"
         elif self.target is not None:
             reason = "TARGET_PERFECT_UNCONFIRMED"
+        elif self.currentness_issue is not None:
+            reason = self.currentness_issue.value
         else:
             reason = "UNMEASURED"
-        return {**asdict(self), "reason": reason}
+        return {**asdict(self), "state": self.state.value, "reason": reason}
 
 
 UNKNOWN_COMPETENCE = CapabilityCompetence()
@@ -72,7 +97,8 @@ def instructional_members(ready, competence):
     """Defer perfect references while actionable deficits or unknowns remain.
 
     Contrary target-sample evidence remains an actionable deficit. If all
-    references are perfect, the lawful frontier still owns certification debt.
+    references are perfect, the lawful frontier still owns any distinct reason a
+    READY member remains schedulable; competence must not invent that obligation.
     """
     ready = tuple(ready)
     active = tuple(cap for cap in ready
@@ -138,26 +164,27 @@ def _score_rows(observation, target, accepted, members):
     return tuple(result)
 
 
-def _compatible(observation, target, visit_id, generation, manifest,
-                accepted, release_sha256, contexts):
+def _compatibility_issue(observation, target, visit_id, generation, manifest,
+                         accepted, release_sha256, contexts):
     if not isinstance(observation, dict):
-        return False
+        return "INCOMPATIBLE"
     context = observation.get("context")
     visit = observation.get("teacher_visit")
     decision = observation.get("decision")
     if not all(isinstance(item, dict) for item in (context, visit, decision)):
-        return False
+        return "INCOMPATIBLE"
     expected = contexts.get(target)
-    return (
-        expected is not None
-        and visit.get("capability_id") == target
-        and visit.get("visit_id") == visit_id
-        and visit.get("generation") == generation
-        and visit.get("accepted_manifest_sha256") == manifest
-        and decision.get("decision") == ("PROVISIONAL" if accepted else "REJECT")
-        and context.get("factory_release_sha256") == release_sha256
-        and all(context.get(key) == value for key, value in expected.items())
-    )
+    if (visit.get("generation") != generation
+            or visit.get("accepted_manifest_sha256") != manifest):
+        return "STALE"
+    if (expected is None
+            or visit.get("capability_id") != target
+            or visit.get("visit_id") != visit_id
+            or decision.get("decision") != ("PROVISIONAL" if accepted else "REJECT")
+            or context.get("factory_release_sha256") != release_sha256
+            or any(context.get(key) != value for key, value in expected.items())):
+        return "INCOMPATIBLE"
+    return None
 
 
 def current_competence(parent, cache, release, program, members, rejections):
@@ -166,7 +193,16 @@ def current_competence(parent, cache, release, program, members, rejections):
     bindings = release.source_bindings.by_capability
     grades = {cap.id: grade for grade in program.grades for cap in grade.capabilities}
     contexts = {}
-    reference, target_scores, conflicts = {}, {}, set()
+    reference, target_scores, conflicts, currentness = {}, {}, set(), {}
+
+    def mark_currentness(observation, issue):
+        rows = _validated_scores(observation.get("scores")) if isinstance(observation, dict) else None
+        if rows is None:
+            return
+        for cap in rows:
+            if (cap in members
+                    and currentness.get(cap) is not CompetenceEvidenceState.INCOMPATIBLE):
+                currentness[cap] = issue
 
     def consume(observation, target, visit_id, generation, manifest, accepted):
         if target not in contexts and target in grades and target in bindings:
@@ -176,8 +212,11 @@ def current_competence(parent, cache, release, program, members, rejections):
                 "grade_definition_sha256": _fingerprint(asdict(grade)),
                 "source_binding_sha256": _fingerprint(asdict(bindings[target])),
             }
-        if not _compatible(observation, target, visit_id, generation, manifest,
-                           accepted, release.release_sha256, contexts):
+        issue = _compatibility_issue(
+            observation, target, visit_id, generation, manifest,
+            accepted, release.release_sha256, contexts)
+        if issue is not None:
+            mark_currentness(observation, CompetenceEvidenceState(issue))
             return
         for cap, score in _score_rows(observation, target, accepted, members):
             if score.kind == "TARGET_SAMPLE":
@@ -191,21 +230,25 @@ def current_competence(parent, cache, release, program, members, rejections):
             reference[cap] = score
 
     for event in parent.outbox:
-        if (isinstance(event, dict)
+        if not (isinstance(event, dict)
                 and event.get("event") == "BAMF_C16_3_ACCEPTED"
-                and event.get("parent_generation") == parent.generation - 1
-                and event.get("accepted_manifest_sha256") == parent.parent_manifest_sha256
-                and event.get("optimizer_step") == parent.retained_state.optimizer_step):
-            consume(event.get("how_outcome"), event.get("capability"),
-                    event.get("visit_id"), parent.generation - 1,
-                    parent.parent_manifest_sha256, True)
+                and event.get("capability") in members):
+            continue
+        observation = event.get("how_outcome")
+        if (event.get("parent_generation") != parent.generation - 1
+                or event.get("accepted_manifest_sha256") != parent.parent_manifest_sha256
+                or event.get("optimizer_step") != parent.retained_state.optimizer_step):
+            mark_currentness(observation, CompetenceEvidenceState.STALE)
+            continue
+        consume(observation, event.get("capability"), event.get("visit_id"),
+                parent.generation - 1, parent.parent_manifest_sha256, True)
     for capability, visit_id, _reason, _receipt, evidence in rejections:
         consume(evidence.get("how_outcome"), capability, visit_id,
                 cache.generation, cache.accepted_manifest_sha256, False)
     return {
         cap: CapabilityCompetence(
             None if cap in conflicts else reference.get(cap), target_scores.get(cap),
-            cap in conflicts)
+            cap in conflicts, currentness.get(cap))
         for cap in members
     }
 
