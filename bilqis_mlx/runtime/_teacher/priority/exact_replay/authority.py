@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from weakref import WeakValueDictionary
+from weakref import WeakValueDictionary, finalize
 
 from bilqis_mlx.errors import ErrorBus, SCHOOL
 from bilqis_mlx.semantics.domains import contract_digest
@@ -38,6 +38,7 @@ class ExactMissAuthority:
 
 def _new_authority_owner():
     issued = WeakValueDictionary()
+    issued_state = {}
 
     def issue(evaluation):
         from bilqis_mlx.runtime._factory_identity_evaluation import _require_factory_evaluation
@@ -53,11 +54,22 @@ def _new_authority_owner():
             record["exact_miss_sha256"] for record in records))
         object.__setattr__(item, "parent_assessment_sha256", tuple(sorted({
             record["parent_assessment_sha256"] for record in records})))
-        issued[id(item)] = item
+        identity = id(item)
+        issued[identity] = item
+        issued_state[identity] = (
+            item.decision_evidence_sha256, item.parent_generation_sha256,
+            item.exact_miss_sha256, item.parent_assessment_sha256)
+        finalize(item, issued_state.pop, identity, None)
         return item
 
     def require(value, evidence):
-        if type(value) is not ExactMissAuthority or issued.get(id(value)) is not value:
+        state = (
+            value.decision_evidence_sha256, value.parent_generation_sha256,
+            value.exact_miss_sha256, value.parent_assessment_sha256,
+        ) if type(value) is ExactMissAuthority else None
+        if (type(value) is not ExactMissAuthority
+                or issued.get(id(value)) is not value
+                or issued_state.get(id(value)) != state):
             _invalid("BAMF_EXACT_MISS_AUTHORITY_INVALID")
         misses = tuple(validate_exact_miss_record(item)
                        for item in evidence.get("exact_misses", ()))

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from weakref import WeakValueDictionary
+from weakref import WeakValueDictionary, finalize
 
 from bilqis_mlx.learning._atlas_candidate.identity_binding import CandidateIdentityBinding
 from bilqis_mlx.runtime.capability_retention import (
@@ -21,9 +21,18 @@ def _new_factory_evaluation_owner():
     """Keep live C05 evaluation authority in closure-owned object identity."""
     # Authenticate live evaluations without extending candidate-state lifetime.
     issued = WeakValueDictionary()
+    issued_state = {}
 
     def require(value):
-        if issued.get(id(value)) is not value:
+        state = None
+        if type(value) is FactoryRetentionEvaluation:
+            state = (
+                value.decision.evidence_sha256,
+                value.decision.parent_generation,
+                tuple(value.accepted_parent_exact_misses),
+            )
+        if (issued.get(id(value)) is not value
+                or issued_state.get(id(value)) != state):
             _invalid("BAMF_C05_FACTORY_EVALUATION_INVALID")
         return value
 
@@ -61,7 +70,12 @@ def _new_factory_evaluation_owner():
             ("accepted_parent_exact_misses", accepted_parent_exact_misses),
         ):
             object.__setattr__(item, name, value)
-        issued[id(item)] = item
+        identity = id(item)
+        issued[identity] = item
+        issued_state[identity] = (
+            decision.evidence_sha256, decision.parent_generation,
+            tuple(accepted_parent_exact_misses))
+        finalize(item, issued_state.pop, identity, None)
         item.__post_init__()
         return item
 

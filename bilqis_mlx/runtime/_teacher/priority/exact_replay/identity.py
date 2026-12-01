@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from weakref import WeakValueDictionary
+from weakref import WeakValueDictionary, finalize
 
 from bilqis_mlx.errors import ErrorBus, SCHOOL
 from bilqis_mlx.runtime.capability_evaluation import _answer_identity
@@ -114,6 +114,7 @@ class AcceptedParentExactMissCapture:
 
 def _new_capture_owner():
     issued = WeakValueDictionary()
+    issued_records = {}
 
     def issue(records, assessment):
         records = tuple(validate_exact_miss_record(item) for item in records)
@@ -127,7 +128,10 @@ def _new_capture_owner():
         object.__setattr__(capture, "records", records)
         object.__setattr__(capture, "assessment_sha256", assessment_sha256)
         object.__setattr__(capture, "parent_generation_sha256", assessment.generation_digest)
-        issued[id(capture)] = capture
+        identity = id(capture)
+        issued[identity] = capture
+        issued_records[identity] = records
+        finalize(capture, issued_records.pop, identity, None)
         return capture
 
     def require(capture):
@@ -135,10 +139,10 @@ def _new_capture_owner():
                 or issued.get(id(capture)) is not capture):
             _invalid("BAMF_C05_EXACT_MISS_CAPTURE_REQUIRED")
         records = tuple(validate_exact_miss_record(item) for item in capture.records)
-        if any(
+        if (records != issued_records.get(id(capture)) or any(
                 item["parent_assessment_sha256"] != capture.assessment_sha256
                 or item["parent_generation_sha256"] != capture.parent_generation_sha256
-                for item in records):
+                for item in records)):
             _invalid("BAMF_EXACT_MISS_CAPTURE_DRIFT")
         return records
 
