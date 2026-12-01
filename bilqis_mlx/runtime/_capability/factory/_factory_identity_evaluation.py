@@ -8,6 +8,7 @@ from bilqis_mlx.learning._atlas_candidate.identity_binding import CandidateIdent
 from bilqis_mlx.runtime.capability_retention import (
     Assessment, Decision, EvaluationCohort,
 )
+from bilqis_mlx.semantics.domains import contract_digest
 
 from .capability_evaluation import _invalid
 from ._factory_parent_assessment_cache import ParentAssessmentCacheReceipt
@@ -29,7 +30,8 @@ def _new_factory_evaluation_owner():
             state = (
                 value.decision.evidence_sha256,
                 value.decision.parent_generation,
-                tuple(value.accepted_parent_exact_misses),
+                tuple(contract_digest(item)
+                      for item in value.accepted_parent_exact_misses),
             )
         if (issued.get(id(value)) is not value
                 or issued_state.get(id(value)) != state):
@@ -74,7 +76,7 @@ def _new_factory_evaluation_owner():
         issued[identity] = item
         issued_state[identity] = (
             decision.evidence_sha256, decision.parent_generation,
-            tuple(accepted_parent_exact_misses))
+            tuple(contract_digest(item) for item in accepted_parent_exact_misses))
         finalize(item, issued_state.pop, identity, None)
         item.__post_init__()
         return item

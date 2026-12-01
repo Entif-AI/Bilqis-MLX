@@ -76,6 +76,21 @@ def test_issued_capture_rejects_object_level_record_mutation():
     assert exc.value.context["reason"] == "BAMF_EXACT_MISS_CAPTURE_DRIFT"
 
 
+def test_issued_capture_rejects_in_place_record_mutation():
+    assessment, captured, forged = _capture_and_forgery()
+    captured.records[0].clear()
+    captured.records[0].update(forged)
+
+    with pytest.raises(BilqisError) as exc:
+        _raw_issue_owner_evaluation(
+            _decision(assessment), "e" * 64, "f" * 64, None,
+            parent_state=object(), candidate_state=object(),
+            baseline_ledger=BaselineLedger.empty(),
+            accepted_parent_exact_miss_capture=captured)
+
+    assert exc.value.context["reason"] == "BAMF_EXACT_MISS_CAPTURE_DRIFT"
+
+
 def test_issued_factory_evaluation_and_exact_authority_reject_object_mutation():
     assessment, captured, forged = _capture_and_forgery()
     decision = _decision(assessment)

@@ -114,7 +114,7 @@ class AcceptedParentExactMissCapture:
 
 def _new_capture_owner():
     issued = WeakValueDictionary()
-    issued_records = {}
+    issued_record_digests = {}
 
     def issue(records, assessment):
         records = tuple(validate_exact_miss_record(item) for item in records)
@@ -130,8 +130,9 @@ def _new_capture_owner():
         object.__setattr__(capture, "parent_generation_sha256", assessment.generation_digest)
         identity = id(capture)
         issued[identity] = capture
-        issued_records[identity] = records
-        finalize(capture, issued_records.pop, identity, None)
+        issued_record_digests[identity] = tuple(
+            contract_digest(record) for record in records)
+        finalize(capture, issued_record_digests.pop, identity, None)
         return capture
 
     def require(capture):
@@ -139,7 +140,8 @@ def _new_capture_owner():
                 or issued.get(id(capture)) is not capture):
             _invalid("BAMF_C05_EXACT_MISS_CAPTURE_REQUIRED")
         records = tuple(validate_exact_miss_record(item) for item in capture.records)
-        if (records != issued_records.get(id(capture)) or any(
+        if (tuple(contract_digest(record) for record in records)
+                != issued_record_digests.get(id(capture)) or any(
                 item["parent_assessment_sha256"] != capture.assessment_sha256
                 or item["parent_generation_sha256"] != capture.parent_generation_sha256
                 for item in records)):
