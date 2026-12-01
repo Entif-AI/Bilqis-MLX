@@ -655,7 +655,8 @@
       "issue": 1670,
       "pr": null,
       "state": "ACTIVE",
-      "head_sha": "814114b4ef378ced38585bc89be764b221b4d885",
+      "head_sha": "fac2f0106a389560c58b55c1fb0e7f4ae9fb9a89",
+      "head_sha_role": "exact #1670 semantic implementation and deterministic proof head before this metadata-only flow-control receipt commit",
       "summary": "Restore bounded exact failed-specimen remedial replay from current accepted learner evidence through current source authority and realized optimizer delivery. Independent #1670 branch/worktree; no sovereign learner mutation.",
       "resume_trigger": null,
       "preserved_branch": "codex/1670-exact-miss-replay-20261130"
