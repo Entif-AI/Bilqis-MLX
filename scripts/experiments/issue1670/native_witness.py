@@ -167,7 +167,7 @@ def _candidate_horizon(
             rehearsal_bindings=rehearsal_bindings,
             rehearsal_authorities=rehearsal_authorities,
             candidate=candidate, finalize_candidate=(ordinal == horizon),
-            accepted_cache=cache)
+        )
         candidate = step.transaction
         steps.append(step)
     mx.synchronize()
