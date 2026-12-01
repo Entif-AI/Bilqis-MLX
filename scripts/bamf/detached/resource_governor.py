@@ -220,7 +220,7 @@ except ModuleNotFoundError:
                     code = process.wait()
                     return _GovernorResult(
                         "RESOURCE_ENVELOPE_EXCEEDED", code,
-                        "process-group physical footprint ceiling", maximum, count, warned,
+                        "process physical footprint ceiling", maximum, count, warned,
                         policy.to_dict())
             sleep(policy.sample_interval_seconds)
 

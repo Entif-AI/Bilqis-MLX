@@ -121,7 +121,7 @@ def supervise_running_process(
                 code = process.wait()
                 return GovernorResult(
                     "RESOURCE_ENVELOPE_EXCEEDED", code,
-                    "process-group physical footprint ceiling", maximum, count, warned,
+                    "process physical footprint ceiling", maximum, count, warned,
                     policy.to_dict())
         sleep(policy.sample_interval_seconds)
 
