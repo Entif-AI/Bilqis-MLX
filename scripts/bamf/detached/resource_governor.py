@@ -111,11 +111,15 @@ except ModuleNotFoundError:
                 "resident", "footprint", "start", "exit")]
 
     _PROC_PID_RUSAGE = None
+    _PROC_LISTALLPIDS = None
     if sys.platform == "darwin":
         _libproc = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
         _PROC_PID_RUSAGE = _libproc.proc_pid_rusage
         _PROC_PID_RUSAGE.argtypes = (ctypes.c_int, ctypes.c_int, ctypes.c_void_p)
         _PROC_PID_RUSAGE.restype = ctypes.c_int
+        _PROC_LISTALLPIDS = _libproc.proc_listallpids
+        _PROC_LISTALLPIDS.argtypes = (ctypes.c_void_p, ctypes.c_int)
+        _PROC_LISTALLPIDS.restype = ctypes.c_int
 
     def process_memory_snapshot(pid: int):
         if sys.platform == "darwin":
@@ -149,9 +153,30 @@ except ModuleNotFoundError:
                 **asdict(self),
             }
 
-    def _footprint(pid: int) -> int | None:
-        snapshot = process_memory_snapshot(pid)
-        return None if snapshot is None else snapshot.physical_footprint_bytes
+    def _group_pids(pgid: int) -> tuple[int, ...]:
+        if sys.platform == "darwin":
+            capacity = max(int(_PROC_LISTALLPIDS(None, 0)) + 64, 128)
+            buffer = (ctypes.c_int * capacity)()
+            count = int(_PROC_LISTALLPIDS(buffer, ctypes.sizeof(buffer)))
+            candidates = tuple(pid for pid in buffer[:count] if pid > 0)
+        else:
+            candidates = tuple(
+                int(path.name) for path in Path("/proc").iterdir()
+                if path.name.isdigit())
+        members = []
+        for pid in candidates:
+            try:
+                if os.getpgid(pid) == pgid:
+                    members.append(pid)
+            except OSError:
+                continue
+        return tuple(members)
+
+    def _footprint(pgid: int) -> int | None:
+        samples = tuple(process_memory_snapshot(pid) for pid in _group_pids(pgid))
+        measured = tuple(sample for sample in samples if sample is not None)
+        return (None if not measured else
+                sum(sample.physical_footprint_bytes for sample in measured))
 
     def supervise_running_process(
             process, *, policy: TrainerMemoryPolicy,
@@ -195,7 +220,7 @@ except ModuleNotFoundError:
                     code = process.wait()
                     return _GovernorResult(
                         "RESOURCE_ENVELOPE_EXCEEDED", code,
-                        "process physical footprint ceiling", maximum, count, warned,
+                        "process-group physical footprint ceiling", maximum, count, warned,
                         policy.to_dict())
             sleep(policy.sample_interval_seconds)
 
