@@ -655,8 +655,8 @@
       "issue": 1670,
       "pr": null,
       "state": "ACTIVE",
-      "head_sha": "219003028afb02cd2d7cc73b8ba5a04809790a5c",
-      "head_sha_role": "exact #1670 semantic implementation, deterministic proof and authority-review-repair head; 499fb71350cd94031c75025c38a4136b93bd82f5 is a separate qualification-safety descendant-memory containment repair",
+      "head_sha": "4f95c4d808d5403786dd0e5c12fbc46b562b58d1",
+      "head_sha_role": "exact #1670 semantic implementation, deterministic proof and final authority-review-repair head; 499fb71350cd94031c75025c38a4136b93bd82f5 plus 210a7599b0262a125b4feeef4a37480d0c8e891b are separate qualification-safety descendant-memory containment/receipt-compatibility repairs",
       "summary": "Restore bounded exact failed-specimen remedial replay from current accepted learner evidence through current source authority and realized optimizer delivery. Independent #1670 branch/worktree; no sovereign learner mutation.",
       "resume_trigger": null,
       "preserved_branch": "codex/1670-exact-miss-replay-20261130"
