@@ -73,7 +73,7 @@ def execute_with_backend(batch, source_context, topology, *, generation_binding,
 def capture_realized_delivery(batch, source_context, capture, capability, step, rows, *,
                               generation_binding, option_rows, priority, preservation, support,
                               enrichment, guidance, controls, seed, cost, prior=(),
-                              fresh_support=(), mentors=None):
+                              exact_replay=(), fresh_support=(), mentors=None):
     """Forward actual delivery and measured cost to the existing #333 owner."""
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
         strict_evidence_enabled,
@@ -89,7 +89,7 @@ def capture_realized_delivery(batch, source_context, capture, capability, step, 
             option_rows=option_rows, priority=priority, preservation=preservation,
             support=support, enrichment=enrichment, guidance=guidance,
             controls=controls, seed=seed, prior=prior,
-            fresh_support=fresh_support, mentors=mentors)
+            exact_replay=exact_replay, fresh_support=fresh_support, mentors=mentors)
         return
     delivered_content_sha256 = None
     from bilqis_mlx.factory.teaching import content_digest
@@ -107,7 +107,8 @@ def capture_realized_delivery(batch, source_context, capture, capability, step, 
     capture.delivery(source_context.release, capability, step, rows, option_rows=option_rows,
         priority=priority, preservation=preservation, support=support, enrichment=enrichment,
         guidance=guidance, controls=realized_controls,
-        seed=seed, prior=prior, fresh_support=fresh_support, mentors=mentors)
+        seed=seed, prior=prior, exact_replay=exact_replay,
+        fresh_support=fresh_support, mentors=mentors)
 
 
 def require_independent_cohorts(training, holdout):

@@ -21,6 +21,7 @@ _ROLE_FIELDS = (
     ("fresh_support", "fresh_support"),
     ("enrichment", "enrichment"),
     ("prior", "prior_rehearsal"),
+    ("exact_replay", "exact_miss_replay"),
 )
 _PREPARED_ROOTS: set[Path] = set()
 

@@ -41,6 +41,10 @@ class BamfPreparedVisit:
     candidate_evidence: dict | None = None
     how_outcome: dict | None = None
     structural_weaknesses: tuple = ()
+    exact_misses: tuple = ()
+    exact_miss_authority: object | None = None
+    exact_replay_delivered: tuple = ()
+    exact_replay_attempted: tuple = ()
     learning_health: dict | None = None
     rejection_journal_ordinal: int | None = None
     rejection_attempt_ordinal: int | None = None

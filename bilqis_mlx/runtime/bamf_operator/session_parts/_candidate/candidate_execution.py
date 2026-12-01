@@ -65,6 +65,10 @@ def _execute_horizon_step(
         fresh_support_unavailable_reason=getattr(
             lesson, "fresh_support_unavailable_reason", None),
         fresh_support_depth_control=getattr(lesson, "fresh_support_depth_control", None),
+        exact_replay_unavailable_reason=getattr(
+            lesson, "exact_replay_unavailable_reason", None),
+        exact_replay_selected_sha256=getattr(
+            lesson, "exact_replay_selected_sha256", None),
         candidate_step_started_at=candidate_step_started_at,
         source_prepare_wall_seconds=source_seconds,
         source_lane_wait_wall_seconds=wait_seconds,
