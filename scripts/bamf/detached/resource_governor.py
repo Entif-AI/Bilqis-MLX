@@ -11,8 +11,45 @@ import ctypes
 import os
 from pathlib import Path
 import signal
+import shlex
+import subprocess
 import sys
 import time
+
+
+def _effective_command_name(command) -> str:
+    if not command:
+        return ""
+    first = Path(command[0]).name.lower()
+    if first != "env":
+        return first
+    index = 1
+    while index < len(command):
+        token = command[index]
+        if token == "--":
+            index += 1
+            break
+        if token in ("-u", "--unset", "-C", "--chdir"):
+            index += 2
+            continue
+        if token in ("-S", "--split-string"):
+            if index + 1 >= len(command):
+                return ""
+            split = shlex.split(command[index + 1])
+            return _effective_command_name((*split, *command[index + 2:]))
+        if (token.startswith("--unset=") or token.startswith("--chdir=")
+                or token.startswith("--split-string=") or token.startswith("-")):
+            index += 1
+            continue
+        if "=" in token and token.split("=", 1)[0]:
+            index += 1
+            continue
+        break
+    return Path(command[index]).name.lower() if index < len(command) else ""
+
+
+def command_is_python(command) -> bool:
+    return _effective_command_name(command).startswith("python")
 
 
 try:
@@ -111,15 +148,11 @@ except ModuleNotFoundError:
                 "resident", "footprint", "start", "exit")]
 
     _PROC_PID_RUSAGE = None
-    _PROC_LISTALLPIDS = None
     if sys.platform == "darwin":
         _libproc = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
         _PROC_PID_RUSAGE = _libproc.proc_pid_rusage
         _PROC_PID_RUSAGE.argtypes = (ctypes.c_int, ctypes.c_int, ctypes.c_void_p)
         _PROC_PID_RUSAGE.restype = ctypes.c_int
-        _PROC_LISTALLPIDS = _libproc.proc_listallpids
-        _PROC_LISTALLPIDS.argtypes = (ctypes.c_void_p, ctypes.c_int)
-        _PROC_LISTALLPIDS.restype = ctypes.c_int
 
     def process_memory_snapshot(pid: int):
         if sys.platform == "darwin":
@@ -153,35 +186,83 @@ except ModuleNotFoundError:
                 **asdict(self),
             }
 
-    def _group_pids(pgid: int) -> tuple[int, ...]:
-        if sys.platform == "darwin":
-            capacity = max(int(_PROC_LISTALLPIDS(None, 0)) + 64, 128)
-            buffer = (ctypes.c_int * capacity)()
-            count = int(_PROC_LISTALLPIDS(buffer, ctypes.sizeof(buffer)))
-            candidates = tuple(pid for pid in buffer[:count] if pid > 0)
-        else:
-            candidates = tuple(
-                int(path.name) for path in Path("/proc").iterdir()
-                if path.name.isdigit())
-        members = []
-        for pid in candidates:
+    def _process_parent_map() -> dict[int, int] | None:
+        completed = subprocess.run(
+            ["ps", "-axo", "pid=,ppid="],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            check=False,
+        )
+        if completed.returncode:
+            return None
+        result = {}
+        for row in completed.stdout.splitlines():
             try:
-                if os.getpgid(pid) == pgid:
-                    members.append(pid)
-            except OSError:
+                pid_text, parent_text = row.split()
+            except ValueError:
                 continue
-        return tuple(members)
+            try:
+                pid, parent = int(pid_text), int(parent_text)
+            except ValueError:
+                continue
+            if pid > 0 and parent >= 0:
+                result[pid] = parent
+        return result
 
-    def _footprint(pgid: int) -> int | None:
-        samples = tuple(process_memory_snapshot(pid) for pid in _group_pids(pgid))
-        measured = tuple(sample for sample in samples if sample is not None)
-        return (None if not measured else
-                sum(sample.physical_footprint_bytes for sample in measured))
+    def _owned_process_ids(root_pid: int) -> tuple[int, ...] | None:
+        parents = _process_parent_map()
+        if parents is None or root_pid not in parents:
+            return None
+        owned = [root_pid]
+        seen = {root_pid}
+        cursor = 0
+        while cursor < len(owned):
+            parent = owned[cursor]
+            cursor += 1
+            for pid, candidate_parent in parents.items():
+                if candidate_parent == parent and pid not in seen:
+                    seen.add(pid)
+                    owned.append(pid)
+        return tuple(owned)
+
+    def _footprint(pid: int) -> int | None:
+        owned = _owned_process_ids(pid)
+        if owned is None:
+            return None
+        total = 0
+        for owned_pid in owned:
+            snapshot = process_memory_snapshot(owned_pid)
+            if snapshot is None:
+                refreshed = _process_parent_map()
+                if refreshed is None or owned_pid == pid or owned_pid in refreshed:
+                    return None
+                continue
+            total += snapshot.physical_footprint_bytes
+        return total
+
+    def _kill_owned_process_tree(root_pid: int, signum: int) -> None:
+        owned = _owned_process_ids(root_pid)
+        if owned is not None:
+            for owned_pid in reversed(owned):
+                if owned_pid == root_pid:
+                    continue
+                try:
+                    os.kill(owned_pid, signum)
+                except ProcessLookupError:
+                    pass
+        try:
+            os.killpg(root_pid, signum)
+        except ProcessLookupError:
+            try:
+                os.kill(root_pid, signum)
+            except ProcessLookupError:
+                pass
 
     def supervise_running_process(
             process, *, policy: TrainerMemoryPolicy,
             footprint_bytes=_footprint, sleep=time.sleep,
-            kill_process_group=os.killpg, on_sample=None):
+            kill_process_group=_kill_owned_process_tree, on_sample=None):
         maximum = 0
         count = 0
         warned = False
@@ -202,7 +283,7 @@ except ModuleNotFoundError:
                     code = process.wait()
                     return _GovernorResult(
                         "RESOURCE_GOVERNOR_UNAVAILABLE", code,
-                        "process physical footprint measurement unavailable",
+                        "owned process tree physical footprint measurement unavailable",
                         maximum, count, warned, policy.to_dict())
             else:
                 unavailable = 0
@@ -220,12 +301,13 @@ except ModuleNotFoundError:
                     code = process.wait()
                     return _GovernorResult(
                         "RESOURCE_ENVELOPE_EXCEEDED", code,
-                        "process physical footprint ceiling", maximum, count, warned,
+                        "owned process tree physical footprint ceiling", maximum, count, warned,
                         policy.to_dict())
             sleep(policy.sample_interval_seconds)
 
 
 __all__ = (
+    "command_is_python",
     "DEFAULT_TRAINER_MEMORY_CEILING_GIB", "GIB", "GOVERNOR_ENV",
     "GOVERNOR_MODEL", "GOVERNOR_NAME", "TRAINER_MEMORY_CEILING_ENV",
     "TrainerMemoryPolicy", "supervise_running_process",
