@@ -17,11 +17,13 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[3]
 ARM_WORKER = Path(__file__).with_name("native_witness_arm.py")
+sys.path.insert(0, str(ROOT))
 
 from scripts.experiments.issue1670.process_isolation import run_arm_process
 

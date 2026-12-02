@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 
 
 def test_issue1670_native_witness_runs_each_arm_in_a_fresh_process(tmp_path: Path) -> None:
@@ -50,3 +52,20 @@ with open(args.output, "w") as handle:
     assert control["worker_pid"] != parent_pid
     assert treatment["worker_pid"] != parent_pid
     assert control["worker_pid"] != treatment["worker_pid"]
+
+
+def test_issue1670_native_witness_is_directly_executable_from_outside_repo(
+        tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[3]
+    witness = root / "scripts/experiments/issue1670/native_witness.py"
+
+    completed = subprocess.run(
+        [sys.executable, "-B", str(witness), "--help"],
+        cwd=tmp_path,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert "Disposable matched native witness" in completed.stdout
