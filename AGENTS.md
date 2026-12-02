@@ -186,6 +186,16 @@ ancestry, or recursive state. Lazy MLX state that crosses an optimizer-step boun
 must have an explicit materialization boundary unless a focused proof shows that the
 deferred graph remains bounded.
 
+Accepted learner publication and grade-transition publication are quiescent ownership
+boundaries for ordinary process-live caches. State that survives them must be
+generation-independent or belong to an explicit bounded custody role. Do not let an
+ordinary cache retain a superseded learner/model/optimizer object graph merely because
+reusable metadata is embedded inside it. Preserve valid within-generation and
+cross-publication reuse through compact projections or rebinding instead of
+indiscriminate cache flushing or recomputation when a cheaper semantic equivalent
+exists. Memory repairs must prove both a representative retained-memory plateau and
+preservation of production-shaped retained-learning throughput.
+
 Memory-sensitive trainer changes need a representative plateau witness. Exercise the
 complete configured candidate horizon and enough repeated boundaries to show that the
 post-boundary physical-footprint low-water mark stabilizes. Use the bounded
@@ -253,6 +263,18 @@ publication, accepted-generation transition, cold resume, and corruption/drift
 boundaries remain fail-closed and must invalidate any process-live trust when the
 accepted generation changes. Judge this boundary by production-shaped end-to-end
 training throughput, not by a unit witness showing that one proof call disappeared.
+
+**Learning-first optimization precedence — 2026-12-02:** The current product objective
+is independently verified retained taught competence per wall-clock time, optimized
+for unnecessary compute and memory cost. Among routes that preserve the same admitted
+semantic, source truth, accepted learner+AdamW custody, retention behavior, recovery
+correctness, and host-safety envelope, prefer the cheapest production-shaped route.
+Exact memory, cache retrieval, memoized procedures, deterministic operators, and other
+authorized efficient mechanisms are legitimate competence. Do not add or preserve
+ordinary-path work merely under a generic claim of "correctness", "custody", "source
+truth", or "safety". Name the concrete invariant and invalidation edge and pay its proof
+at the cheapest stable boundary. Existing proof machinery has zero hot-path budget
+merely because it exists.
 
 Open the lane-to-unified PR only after the candidate is otherwise ready to merge:
 the design review is complete, required differential evidence is green or validly
@@ -890,6 +912,14 @@ of actually taught semantics, including exact recall, memorization and replay, i
 legitimate foundation learning. Independent assessment means independent
 source/oracle truth and honest scoring: the learner/solver receives no answer gold,
 while the scorer retains source-authorized gold and must not inject it into the solver.
+Here, "receives no answer gold" means the evaluator's current answer field is not
+supplied as an input to the scored assessment invocation. It does not prohibit prior
+teaching of the same answer or specimen, memorization, cache retrieval, memoized
+procedures, deterministic exact operators, or another authorized route already
+available to the evaluated system. Independent assessment establishes that the system
+can produce the answer without the evaluator supplying that answer during the scored
+invocation; it is not a held-out, novelty, neural-only, or anti-memory requirement.
+Prefer the cheapest authorized mechanism that preserves the admitted semantic contract.
 It does not require zero semantic/specimen/source-family/episode overlap with
 instruction. A zero-overlap cohort is therefore
 generalization/transfer telemetry unless a later human maturity decision promotes it.
