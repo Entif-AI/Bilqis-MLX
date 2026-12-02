@@ -37,9 +37,9 @@ import bilqis_mlx.runtime.retention.local_screen as local_screen
 
 ARTIFACT = "5f8fba20ecc0adebf39c3b663fdffa4f766e780915197f09d116713042a479e7"
 TARGETS = ("A.EDGE", "A.IDENTITY")
-INITIAL_HORIZON = 16
+INITIAL_HORIZON = int(os.environ.get("BILQIS_1641_INITIAL_HORIZON", "16"))
 FOLLOWUP_HORIZON = 1
-MAX_FOLLOWUP_VISITS = 24
+MAX_FOLLOWUP_VISITS = int(os.environ.get("BILQIS_1641_MAX_FOLLOWUPS", "24"))
 SKIP = "PERFECT_TARGET_SKIPPED"
 
 
