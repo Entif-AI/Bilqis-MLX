@@ -2,19 +2,17 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 import time
 from unittest.mock import patch
 
 from bilqis_mlx.data_plane import data_plane
 from bilqis_mlx.learning.atlas_acceptance import candidate_identity_digest
-from bilqis_mlx.runtime.bamf_bundle.admission import (
-    accept_and_publish, derive_successor_bundle, load_accepted_generation,
-)
+from bilqis_mlx.runtime.bamf_bundle.admission import accept_and_publish, load_accepted_generation
 from bilqis_mlx.runtime.bamf_bundle.publication.events import reconcile_bamf_outbox
 from bilqis_mlx.runtime.bamf_operator import session
 from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
 from bilqis_mlx.runtime.bamf_operator.session_parts.session_support import _execution_context
-from bilqis_mlx.runtime.factory_retention_owner import bind_factory_baseline_successor
 from bilqis_mlx.runtime.retention import local_preflight
 
 import bilqis_mlx.runtime.bamf_operator.session_parts.native_session as native_session
@@ -144,17 +142,14 @@ def _require_trace(prepared, trace):
 def publish_baseline_fixture(run_dir, prepared, evaluation):
     if prepared.status != "ACCEPTED" or evaluation is None:
         raise AssertionError("baseline fixture publication requires accepted C05 evaluation")
-    candidate = derive_successor_bundle(
-        prepared.parent,
-        prepared.retained,
-        parent_manifest_sha256=prepared.successor.parent_manifest_sha256,
-        delivery_events=({
+    candidate = replace(
+        prepared.successor,
+        outbox=({
             "event": "ISSUE_1641_DISPOSABLE_BASELINE",
             "optimizer_step": prepared.retained.optimizer_step,
             "capability": prepared.capability,
         },),
     )
-    candidate = bind_factory_baseline_successor(evaluation, candidate)
     if candidate.baseline_evidence != evaluation.baseline_ledger.to_record():
         raise AssertionError("disposable baseline successor lost C05 custody")
     publication = accept_and_publish(
