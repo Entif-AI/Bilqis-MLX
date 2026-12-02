@@ -12,6 +12,7 @@ import subprocess
 import time
 
 from .resource_governor import (
+    command_is_python,
     GIB, GOVERNOR_ENV, GOVERNOR_MODEL, GOVERNOR_NAME,
     TRAINER_MEMORY_CEILING_ENV, TrainerMemoryPolicy, supervise_running_process,
 )
@@ -203,8 +204,7 @@ def _run_child_with_heartbeats(
     args, *, workdir: Path, stream, receipt: Path, initial: dict,
     heartbeat_seconds: float, environment: dict[str, str],
 ) -> tuple[int, dict | None]:
-    command_name = Path(args.command[0]).name.lower() if args.command else ""
-    governed = command_name.startswith("python")
+    governed = command_is_python(args.command)
     policy = (
         TrainerMemoryPolicy.from_environment(
             getattr(args, "memory_ceiling_gib", None))

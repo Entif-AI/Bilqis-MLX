@@ -68,7 +68,8 @@ class BamfDeliveryProvenance:
     def __post_init__(self) -> None:
         if type(self.visit) is not BamfVisitProvenance:
             _invalid("VISIT_PROVENANCE_CAPABILITY_MISMATCH")
-        rehearsal_roles = {"prior", "preservation", "retention_support"}
+        rehearsal_roles = {
+            "prior", "preservation", "retention_support", "exact_miss_replay"}
         if (self.visit.capability_id != self.capability_id
                 and self.rehearsal not in rehearsal_roles):
             _invalid("VISIT_PROVENANCE_CAPABILITY_MISMATCH")

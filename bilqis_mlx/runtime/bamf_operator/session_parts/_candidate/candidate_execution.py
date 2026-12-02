@@ -48,6 +48,8 @@ def _execute_horizon_step(
         progress_started = time.perf_counter()
         emit_progress(progress, f"executing candidate step {ordinal}/{horizon}")
         progress_seconds = time.perf_counter() - progress_started
+    if not strict and getattr(lesson, "source_seed", None) is not None:
+        pipeline_kwargs["prepared_source_seed"] = lesson.source_seed
     step = execute_candidate(
         selection, context, atlas_path, feature_path,
         teacher_hparams=parent.optimizer_hyperparameters, observation=observation,
@@ -65,6 +67,10 @@ def _execute_horizon_step(
         fresh_support_unavailable_reason=getattr(
             lesson, "fresh_support_unavailable_reason", None),
         fresh_support_depth_control=getattr(lesson, "fresh_support_depth_control", None),
+        exact_replay_unavailable_reason=getattr(
+            lesson, "exact_replay_unavailable_reason", None),
+        exact_replay_selected_sha256=getattr(
+            lesson, "exact_replay_selected_sha256", None),
         candidate_step_started_at=candidate_step_started_at,
         source_prepare_wall_seconds=source_seconds,
         source_lane_wait_wall_seconds=wait_seconds,

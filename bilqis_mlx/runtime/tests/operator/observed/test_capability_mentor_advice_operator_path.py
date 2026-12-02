@@ -87,6 +87,37 @@ class NativeChampionshipMentorAdviceTests(NativeChampionshipCase):
         self.assertNotIn("_mentor_supervision", observation.call_args.kwargs)
         self.assertGreaterEqual(observer.record["adviser_wall_seconds"], 0.0)
 
+    def test_mentor_observation_uses_fresh_target_step_seed(self):
+        from bilqis_mlx.runtime.bamf_operator.session_parts.candidate_execution import (
+            _mentor_observation,
+        )
+
+        selection = SimpleNamespace(
+            policy={"distill": 0.5},
+            offer=SimpleNamespace(source_seed=17, capability_id="future:cap"),
+        )
+        lesson = SimpleNamespace(
+            source_seed=29, enrichment=(), prior=(), preservation=(),
+            retention_support=(), fresh_support=())
+        mentor = SimpleNamespace(
+            to_record=lambda: {"rows": []},
+            guidance_record=lambda: {"rows": []})
+        observation = unittest.mock.Mock(return_value="observation")
+        with patch(
+                "bilqis_mlx.runtime.championship_advisers."
+                "championship_mentor_supervision",
+                return_value=mentor) as supervise:
+            result, supervision = _mentor_observation(
+                object(), ({"id": "row:fresh"},), lesson, selection,
+                object(), 8, observation)
+
+        self.assertEqual(result, "observation")
+        self.assertIs(supervision, mentor)
+        supervise.assert_called_once_with(
+            unittest.mock.ANY, ({"id": "row:fresh"},), source_seed=29,
+            teacher_strategy={"distill": 0.5})
+        self.assertEqual(observation.call_args.args[3], 29)
+
     def test_native_horizon_materializes_mentor_supervision_before_candidate_step(self):
         from bilqis_mlx.runtime.bamf_operator.session_parts.native_session import (
             execute_horizon,

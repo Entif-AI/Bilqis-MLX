@@ -30,7 +30,8 @@ class DehGuhbohnayhituhTests(unittest.TestCase):
 
         self.assertEqual(result.status, "RESOURCE_GOVERNOR_UNAVAILABLE")
         self.assertEqual(
-            result.guard_reason, "process physical footprint measurement unavailable")
+            result.guard_reason,
+            "owned process tree physical footprint measurement unavailable")
         killpg.assert_called_once_with(process.pid, signal.SIGKILL)
 
     def test_real_child_is_killed_when_physical_footprint_crosses_trip_boundary(self):
@@ -45,6 +46,29 @@ class DehGuhbohnayhituhTests(unittest.TestCase):
             sys.executable, "-B", "-c",
             "import time; payload=bytearray(192*1024*1024); time.sleep(5)",
         ], policy=policy)
+
+        self.assertEqual(result.status, "RESOURCE_ENVELOPE_EXCEEDED")
+        self.assertGreaterEqual(result.max_physical_footprint_bytes, policy.trip_bytes)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_new_session_descendant_counts_toward_owned_memory_ceiling(self):
+        policy = TrainerMemoryPolicy(
+            ceiling_bytes=160 * MIB,
+            warning_bytes=96 * MIB,
+            trip_bytes=128 * MIB,
+            sample_interval_seconds=0.01,
+        )
+        child = (
+            "import time; payload=bytearray(192*1024*1024); time.sleep(5)"
+        )
+        parent = (
+            "import subprocess,sys,time; "
+            f"subprocess.Popen([sys.executable,'-B','-c',{child!r}],"
+            "start_new_session=True); time.sleep(5)"
+        )
+
+        result = run_governed_command(
+            [sys.executable, "-B", "-c", parent], policy=policy)
 
         self.assertEqual(result.status, "RESOURCE_ENVELOPE_EXCEEDED")
         self.assertGreaterEqual(result.max_physical_footprint_bytes, policy.trip_bytes)
@@ -81,7 +105,8 @@ class DehGuhbohnayhituhTests(unittest.TestCase):
         )
 
         self.assertEqual(result.status, "RESOURCE_ENVELOPE_EXCEEDED")
-        self.assertEqual(result.guard_reason, "process physical footprint ceiling")
+        self.assertEqual(
+            result.guard_reason, "owned process tree physical footprint ceiling")
         self.assertGreaterEqual(result.max_physical_footprint_bytes, policy.trip_bytes)
         killpg.assert_called_once_with(process.pid, signal.SIGKILL)
 

@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from weakref import WeakValueDictionary
+from weakref import WeakValueDictionary, finalize
 
 from bilqis_mlx.learning._atlas_candidate.identity_binding import CandidateIdentityBinding
 from bilqis_mlx.runtime.capability_retention import (
     Assessment, Decision, EvaluationCohort,
 )
+from bilqis_mlx.semantics.domains import contract_digest
 
 from .capability_evaluation import _invalid
 from ._factory_parent_assessment_cache import ParentAssessmentCacheReceipt
@@ -21,9 +22,19 @@ def _new_factory_evaluation_owner():
     """Keep live C05 evaluation authority in closure-owned object identity."""
     # Authenticate live evaluations without extending candidate-state lifetime.
     issued = WeakValueDictionary()
+    issued_state = {}
 
     def require(value):
-        if issued.get(id(value)) is not value:
+        state = None
+        if type(value) is FactoryRetentionEvaluation:
+            state = (
+                value.decision.evidence_sha256,
+                value.decision.parent_generation,
+                tuple(contract_digest(item)
+                      for item in value.accepted_parent_exact_misses),
+            )
+        if (issued.get(id(value)) is not value
+                or issued_state.get(id(value)) != state):
             _invalid("BAMF_C05_FACTORY_EVALUATION_INVALID")
         return value
 
@@ -32,7 +43,16 @@ def _new_factory_evaluation_owner():
               parent_assessment_cache=None, *, parent_state=None, candidate_state=None,
               parent_binding=None, candidate_binding=None,
               baseline_transition=None, baseline_ledger=None,
-              championship_cohort=None, championship_assessment=None):
+              championship_cohort=None, championship_assessment=None,
+              accepted_parent_exact_misses=(), accepted_parent_exact_miss_capture=None):
+        if accepted_parent_exact_misses:
+            _invalid("BAMF_C05_EXACT_MISS_CAPTURE_REQUIRED")
+        if accepted_parent_exact_miss_capture is not None:
+            from bilqis_mlx.runtime.exact_miss_replay import (
+                require_accepted_parent_exact_miss_capture,
+            )
+            accepted_parent_exact_misses = require_accepted_parent_exact_miss_capture(
+                accepted_parent_exact_miss_capture)
         item = object.__new__(FactoryRetentionEvaluation)
         for name, value in (
             ("decision", decision),
@@ -49,9 +69,15 @@ def _new_factory_evaluation_owner():
             ("baseline_ledger", baseline_ledger),
             ("championship_cohort", championship_cohort),
             ("championship_assessment", championship_assessment),
+            ("accepted_parent_exact_misses", accepted_parent_exact_misses),
         ):
             object.__setattr__(item, name, value)
-        issued[id(item)] = item
+        identity = id(item)
+        issued[identity] = item
+        issued_state[identity] = (
+            decision.evidence_sha256, decision.parent_generation,
+            tuple(contract_digest(item) for item in accepted_parent_exact_misses))
+        finalize(item, issued_state.pop, identity, None)
         item.__post_init__()
         return item
 
@@ -74,6 +100,7 @@ class FactoryRetentionEvaluation:
     baseline_ledger: BaselineLedger
     championship_cohort: EvaluationCohort | None
     championship_assessment: Assessment | None
+    accepted_parent_exact_misses: tuple
 
     def __init__(self, *args, **kwargs):
         _invalid("BAMF_C05_FACTORY_EVALUATION_CALLER_CONSTRUCTION_FORBIDDEN")
@@ -109,9 +136,13 @@ class FactoryRetentionEvaluation:
                          or self.championship_assessment.cohort != self.championship_cohort
                          or self.championship_assessment.generation_digest
                          != self.decision.candidate_generation))
+                or type(self.accepted_parent_exact_misses) is not tuple
                 or (self.baseline_transition is not None
                     and type(self.baseline_transition) is not FactoryBaselineTransition)):
             _invalid("BAMF_C05_FACTORY_EVALUATION_INVALID")
+        from bilqis_mlx.runtime.exact_miss_replay import validate_exact_miss_record
+        for miss in self.accepted_parent_exact_misses:
+            validate_exact_miss_record(miss)
         if cache is not None:
             cache.__post_init__()
         self.baseline_ledger.__post_init__()

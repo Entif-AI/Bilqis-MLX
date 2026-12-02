@@ -43,6 +43,7 @@ _BASE_PACKET_FIELDS = frozenset({
     "schema", "identity", "fresh", "prior", "preservation",
     "retention_support", "teaching_enrichment_rows",
 })
+_EXACT_REPLAY_PACKET_FIELDS = frozenset({"exact_replay"})
 _FRESH_SUPPORT_PACKET_FIELDS = frozenset({
     "fresh_support", "fresh_support_binding", "fresh_support_depth_control",
     "fresh_support_unavailable_reason",
@@ -67,7 +68,10 @@ class ImmutableSourcePacket:
             fields = dict(self.payload)
             if set(fields) not in (
                     _BASE_PACKET_FIELDS,
-                    _BASE_PACKET_FIELDS | _FRESH_SUPPORT_PACKET_FIELDS):
+                    _BASE_PACKET_FIELDS | _EXACT_REPLAY_PACKET_FIELDS,
+                    _BASE_PACKET_FIELDS | _FRESH_SUPPORT_PACKET_FIELDS,
+                    _BASE_PACKET_FIELDS | _EXACT_REPLAY_PACKET_FIELDS
+                    | _FRESH_SUPPORT_PACKET_FIELDS):
                 _packet_invalid("SOURCE_PREFETCH_PACKET_SCHEMA_DRIFT")
             encoded = json.dumps(
                 self.payload, ensure_ascii=False, sort_keys=True,
@@ -96,7 +100,10 @@ def freeze_source_packet(packet: dict) -> ImmutableSourcePacket:
     if (not isinstance(packet, dict)
             or set(packet) not in (
                 _BASE_PACKET_FIELDS,
-                _BASE_PACKET_FIELDS | _FRESH_SUPPORT_PACKET_FIELDS)
+                _BASE_PACKET_FIELDS | _EXACT_REPLAY_PACKET_FIELDS,
+                _BASE_PACKET_FIELDS | _FRESH_SUPPORT_PACKET_FIELDS,
+                _BASE_PACKET_FIELDS | _EXACT_REPLAY_PACKET_FIELDS
+                | _FRESH_SUPPORT_PACKET_FIELDS)
             or packet.get("schema") != SCHEMA):
         _packet_invalid("SOURCE_PREFETCH_PACKET_SCHEMA_DRIFT")
     try:

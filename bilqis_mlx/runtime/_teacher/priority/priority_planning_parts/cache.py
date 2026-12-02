@@ -70,6 +70,8 @@ class PriorityPlanningCache:
     _learning_first_planning: object | None = field(default=None, init=False, repr=False)
     _learning_first_lawful_frontier: object | None = field(
         default=None, init=False, repr=False)
+    _learning_first_phase_reuse: object | None = field(
+        default=None, init=False, repr=False)
 
     def __post_init__(self):
         self.run_dir = Path(self.run_dir).resolve()
@@ -95,6 +97,18 @@ class PriorityPlanningCache:
             for name, value in self.source_materialization_cache.metrics().items()
         })
         return metrics
+
+    def accepted_publication(self) -> None:
+        """Drop generation-owned objects while preserving host-only phase reuse."""
+        from bilqis_mlx.runtime._learning_first.priority_frontier import (
+            freeze_learning_first_phase_authority,
+        )
+        self._learning_first_phase_reuse = freeze_learning_first_phase_authority(
+            self._learning_first_lawful_frontier)
+        self._planning_generation_key = None
+        self._planning_generation = None
+        self._learning_first_epoch_key = None
+        self._learning_first_lawful_frontier = None
 
 
 def _require_cache(cache, run_dir):

@@ -26,7 +26,7 @@ class QualityWorkflowEvidenceTests(unittest.TestCase):
             text,
         )
         self.assertIsNotNone(match)
-        self.assertGreaterEqual(int(match.group(1)), 30)
+        self.assertGreaterEqual(int(match.group(1)), 90)
 
 
 if __name__ == "__main__":

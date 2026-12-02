@@ -33,6 +33,33 @@ class LearningFirstPriorityFrontier:
     evidence: tuple = ()
 
 
+@dataclass(frozen=True)
+class LearningFirstPhaseAuthorityReuse:
+    """Host-only phase facts safe to retain across accepted publication."""
+
+    active_grade_activation_sha256: str
+    active_grade_definition_sha256: str
+    ready_capability_ids: tuple[str, ...]
+    complete_capability_ids: tuple[str, ...]
+
+
+def freeze_learning_first_phase_authority(frontier):
+    """Project a learner-owning lawful frontier to host-only reuse facts."""
+    if frontier is None:
+        return None
+    complete = tuple(
+        item.capability_id
+        for item in frontier.capabilities
+        if getattr(item.disposition, "value", item.disposition) == "EVIDENCE_COMPLETE"
+    )
+    return LearningFirstPhaseAuthorityReuse(
+        frontier.active_grade_activation_sha256,
+        frontier.active_grade_definition_sha256,
+        tuple(frontier.ready_capability_ids),
+        complete,
+    )
+
+
 
 
 def can_reuse_learning_first_phase_authority(run_dir, frontier) -> bool:
@@ -56,10 +83,13 @@ def can_reuse_learning_first_phase_authority(run_dir, frontier) -> bool:
             != frontier.active_grade_definition_sha256):
         return False
     attempted = set(state.attempted_capability_ids)
-    complete = {
-        item.capability_id for item in frontier.capabilities
-        if getattr(item.disposition, "value", item.disposition) == "EVIDENCE_COMPLETE"
-    }
+    complete = (
+        set(frontier.complete_capability_ids)
+        if type(frontier) is LearningFirstPhaseAuthorityReuse else {
+            item.capability_id for item in frontier.capabilities
+            if getattr(item.disposition, "value", item.disposition)
+            == "EVIDENCE_COMPLETE"
+        })
     ready = set(frontier.ready_capability_ids)
     return any(
         capability in ready
@@ -109,8 +139,10 @@ def learning_first_priority_frontier(
 
 
 __all__ = (
+    'LearningFirstPhaseAuthorityReuse',
     'LearningFirstPriorityContext', 'LearningFirstPriorityOption',
     'LearningFirstPriorityFrontier', 'can_reuse_learning_first_phase_authority',
+    'freeze_learning_first_phase_authority',
     'planning_unlocks',
     'learning_first_priority_frontier',
 )

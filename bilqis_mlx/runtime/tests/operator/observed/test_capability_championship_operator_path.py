@@ -70,8 +70,9 @@ def _boundary_selection(target, group):
             "phase_capability_ids": [target],
             "authorized_capability_ids": [target],
         }},
-        visit=NS(identity=NS(
-            visit_id="fixture-visit", policy_key="fixture-policy")))
+        visit=NS(
+            identity=NS(visit_id="fixture-visit", policy_key="fixture-policy"),
+            projection=NS(teacher_state=None)))
 
 
 def _first_title_operator_fixture():
@@ -81,14 +82,26 @@ def _first_title_operator_fixture():
         evaluation, solver, assessment, group)
     selection = _boundary_selection(target, group)
     step = NS(transaction=NS(training_authorities=()))
-    capture = NS(finalize=lambda **_kwargs: {
-        "schema": "bilqis.bamf.c16.3-candidate-evidence-reference/v1",
-        "persistence": {
-            "bytes_written": 0, "file_fsyncs": 0,
-            "directory_fsyncs": 0, "evidence_objects": 0,
-            "persistence_seconds": 0.0,
+    capture = NS(
+        finalize=lambda **_kwargs: {
+            "schema": "bilqis.bamf.c16.3-candidate-evidence-reference/v1",
+            "persistence": {
+                "bytes_written": 0, "file_fsyncs": 0,
+                "directory_fsyncs": 0, "evidence_objects": 0,
+                "persistence_seconds": 0.0,
+            },
         },
-    })
+        summary=lambda: {
+            "attempt_id": "fixture-attempt",
+            "candidate_steps": 1,
+            "batch_size": 1,
+            "policy_controls": ({},),
+            "guidance_applied_steps": 0,
+            "enrichment_examples": 0,
+            "exact_replay_delivered": (),
+            "exact_replay_attempted": (),
+        },
+    )
     cache = NS(generation=0, accepted_manifest_sha256="0" * 64)
     return (
         fixture, target, group, assessment, evaluation, parent, successor,

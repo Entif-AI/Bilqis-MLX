@@ -94,6 +94,39 @@ class _ExecutionCacheRuntime:
         self.hydrations = {}
         self.executions = {}
 
+    @staticmethod
+    def _retire_execution(entry) -> None:
+        if entry is None:
+            return
+        transaction = getattr(entry.cache, "_currentness_transaction", None)
+        if transaction is None:
+            return
+        from .currentness_transaction import retire_accepted_currentness
+        retire_accepted_currentness(transaction, entry.cache)
+
+    def _drop_execution(self, key: str) -> None:
+        with self.lock:
+            entry = self.executions.pop(key, None)
+        self._retire_execution(entry)
+
+    def accepted_publication(
+            self, run_dir: Path, superseded_manifest_sha256: str) -> None:
+        """Release process-live ownership of the generation just superseded."""
+        key = str(Path(run_dir).resolve())
+        with self.lock:
+            entry = self.executions.get(key)
+            hydration = self.hydrations.get(key)
+            if (entry is not None
+                    and entry.cache.accepted_manifest_sha256
+                    == superseded_manifest_sha256):
+                self.executions.pop(key, None)
+            else:
+                entry = None
+            if (hydration is not None
+                    and hydration.manifest_sha256 == superseded_manifest_sha256):
+                self.hydrations.pop(key, None)
+        self._retire_execution(entry)
+
     def current_hydration(self, run_dir: Path, *, metrics=None):
         run_dir = Path(run_dir).resolve()
         key = str(run_dir)
@@ -104,8 +137,7 @@ class _ExecutionCacheRuntime:
             hydration, changed = current_hydration_locked(
                 self.lock, self.hydrations, run_dir, key, pointer, metrics=metrics)
             if changed:
-                with self.lock:
-                    self.executions.pop(key, None)
+                self._drop_execution(key)
             return hydration
 
     def bind(self, run_dir: Path, *, metrics=None):
@@ -118,8 +150,7 @@ class _ExecutionCacheRuntime:
             hydration, changed = current_hydration_locked(
                 self.lock, self.hydrations, run_dir, key, pointer, metrics=metrics)
             if changed:
-                with self.lock:
-                    self.executions.pop(key, None)
+                self._drop_execution(key)
             registry = _accepted_source_authority_registry(
                 run_dir, hydration.student)
             with self.lock:
@@ -200,8 +231,7 @@ class _ExecutionCacheRuntime:
             hydration, changed = current_hydration_locked(
                 self.lock, self.hydrations, run_dir, key, pointer)
             if changed:
-                with self.lock:
-                    self.executions.pop(key, None)
+                self._drop_execution(key)
         return new_publication_parent(run_dir, hydration)
 
     def bind_publication_parent(self, run_dir: Path):
@@ -218,6 +248,10 @@ class _ExecutionCacheRuntime:
 
     def reset_for_tests(self):
         with self.lock:
+            entries = tuple(self.executions.values())
+        for entry in entries:
+            self._retire_execution(entry)
+        with self.lock:
             self.hydrations.clear()
             self.executions.clear()
 
@@ -230,7 +264,7 @@ def _make_execution_cache_runtime():
         runtime.load_with_pointer_if_cached, runtime.reset_for_tests,
         runtime.bind_publication_parent, runtime.bind_publication_parent_locked,
         runtime.require_publication_parent_locked, runtime.bind_feature_context,
-        runtime.load_feature_context,
+        runtime.load_feature_context, runtime.accepted_publication,
     )
 
 
@@ -245,6 +279,7 @@ def _make_execution_cache_runtime():
     _require_accepted_publication_parent_locked,
     bind_accepted_execution_feature_context,
     load_accepted_generation_with_feature_context,
+    _accepted_execution_publication,
 ) = _make_execution_cache_runtime()
 
 
