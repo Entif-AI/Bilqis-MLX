@@ -42,6 +42,7 @@ from bilqis_mlx.runtime.factory_retention_owner import (
     evaluate_factory_retention_candidate,
 )
 from bilqis_mlx.runtime.mlx_memory import training_memory_policy
+from bilqis_mlx.runtime.memory_safety import capture_quiescent_memory_sample
 from bilqis_mlx.runtime._factory_retention_support import _training_exclusions
 from bilqis_mlx.runtime.state import _fingerprint
 from bilqis_mlx.runtime.tests.capability.factory.owner.bamf_c16_2c_witness_support import (
@@ -224,8 +225,18 @@ def run(args):
             score, _ = _assessment(context, parent, artifact)
             entry["panel_score"] = list(score)
             roles = (parent.championship_state or {}).get("active_roles", {})
-            if CAPABILITY in roles:
-                report["qualified_role"] = roles[CAPABILITY]
+            qualified_role = roles.get(CAPABILITY)
+            del (
+                bound, cache, decision, evaluation, feature, published, retained,
+                steps, successor, train_rows, transaction,
+            )
+            quiescent = capture_quiescent_memory_sample(attempt, mx=mx)
+            report["memory_samples"].append({
+                "stage": f"candidate_{attempt}_quiescent",
+                **asdict(quiescent),
+            })
+            if qualified_role is not None:
+                report["qualified_role"] = qualified_role
                 break
         report["candidates"] = attempts
         report["qualification_wall_seconds"] = time.perf_counter() - qualification_started
