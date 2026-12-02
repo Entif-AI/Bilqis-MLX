@@ -35,11 +35,20 @@ from scripts.bamf.profiling.issue1628_competence_priority import (
 )
 
 
-PROBE_VISITS = 6
+PROBE_VISITS = 10
+PLATEAU_SAMPLES = 6
 
 
 def _write(path: Path, payload: dict) -> None:
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+
+
+def _loaded_low_water(samples):
+    """Return the latest comparable quiescent states with the learner resident."""
+    loaded = tuple(
+        sample for sample in samples
+        if sample.mlx_active_bytes is not None and sample.mlx_active_bytes > 0)
+    return loaded[-PLATEAU_SAMPLES:]
 
 
 def main() -> int:
@@ -85,10 +94,11 @@ def main() -> int:
                 reserve_gib=100.0, source_prefetch_workers=2,
                 strict_mode=False, progress=observe)
 
+    loaded_samples = _loaded_low_water(samples)
     plateau = assess_memory_plateau(
-        samples,
+        loaded_samples,
         MemoryPlateauPolicy(
-            warmup_samples=2, min_samples=PROBE_VISITS,
+            warmup_samples=1, min_samples=PLATEAU_SAMPLES,
             max_net_growth_bytes=512 * 1024**2,
             max_slope_bytes_per_sample=128 * 1024**2))
     source_unchanged = source_guard == (
@@ -97,6 +107,7 @@ def main() -> int:
         "schema": "bilqis.bamf.issue1628-memory-plateau/v1",
         "operator_status": str(result.status),
         "samples": [asdict(sample) for sample in samples],
+        "loaded_samples": [asdict(sample) for sample in loaded_samples],
         "plateau": {
             "status": "PASS" if plateau.plateau else "FAIL",
             "sample_count": plateau.sample_count,
