@@ -89,6 +89,11 @@ def _record_candidate_rejection(
         "candidate_evidence": prepared.candidate_evidence,
         "how_outcome": prepared.how_outcome,
         "structural_weaknesses": list(prepared.structural_weaknesses),
+        "exact_misses": list(prepared.exact_misses),
+        **({"exact_miss_authority": prepared.exact_miss_authority}
+           if prepared.exact_miss_authority is not None else {}),
+        "exact_replay_delivered": list(prepared.exact_replay_delivered),
+        "exact_replay_attempted": list(prepared.exact_replay_attempted),
         **_teacher_selection_fields(selection),
         **({"cadence": cadence} if cadence is not None else {}),
     })

@@ -179,18 +179,22 @@ def _bind_lawful_priority_epoch(
     (planning_generation, cache, _authenticated, learning_first_key,
      authority_key, strict) = _planning_generation_for_epoch(
         source_context, parent, atlas_artifact_path, planning_cache)
+    phase_reuse = (
+        None if planning_cache is None else
+        planning_cache._learning_first_lawful_frontier
+        or getattr(planning_cache, "_learning_first_phase_reuse", None))
     if (planning_cache is not None and not strict
             and planning_cache._learning_first_epoch_key != learning_first_key
             and getattr(planning_cache, '_learning_first_authority_key', None)
                 == authority_key
             and planning_cache._learning_first_epoch is not None
             and planning_cache._learning_first_planning is not None
-            and planning_cache._learning_first_lawful_frontier is not None):
+            and phase_reuse is not None):
         from bilqis_mlx.runtime._learning_first.priority_frontier import (
             can_reuse_learning_first_phase_authority,
         )
         if can_reuse_learning_first_phase_authority(
-                run_dir, planning_cache._learning_first_lawful_frontier):
+                run_dir, phase_reuse):
             from bilqis_mlx.runtime.lawful_teaching_frontier import (
                 _issue_lawful_teaching_frontier_from_epoch,
             )
@@ -201,6 +205,8 @@ def _bind_lawful_priority_epoch(
             planning_cache.learning_first_publication_reuses += 1
             planning_cache._learning_first_epoch_key = learning_first_key
             planning_cache._learning_first_lawful_frontier = lawful_frontier
+            if hasattr(planning_cache, "_learning_first_phase_reuse"):
+                planning_cache._learning_first_phase_reuse = None
             return (
                 planning_generation, cache, planning_cache._learning_first_epoch,
                 planning_cache._learning_first_planning,
@@ -221,6 +227,8 @@ def _bind_lawful_priority_epoch(
         )
     if planning_cache is not None and not strict:
         planning_cache.learning_first_epoch_misses += 1
+        if hasattr(planning_cache, "_learning_first_phase_reuse"):
+            planning_cache._learning_first_phase_reuse = None
     from bilqis_mlx.runtime.lawful_teaching_frontier import (
         _issue_lawful_teaching_frontier_from_epoch,
     )

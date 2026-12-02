@@ -15,6 +15,10 @@ _CONTROL_FIELDS = (
     "fragile_preservation_delivered",
     "retention_support_delivered",
     "fresh_support_delivered",
+    "exact_miss_replay_delivered",
+    "exact_miss_replay_selected",
+    "exact_miss_replay_sha256",
+    "exact_miss_replay_unavailable_reason",
     "weakness_targets_delivered",
     "priority_weakness_targets_delivered",
     "current_semantic_patterns_delivered",
@@ -65,6 +69,16 @@ class CandidateLearningTrace:
             "policy_controls": tuple(self._policy_controls),
             "guidance_applied_steps": self._guidance_applied_steps,
             "enrichment_examples": self._enrichment_examples,
+            "exact_replay_delivered": tuple(dict.fromkeys(
+                item["exact_miss_replay_sha256"]
+                for item in self._policy_controls
+                if item.get("exact_miss_replay_delivered", 0) > 0
+                and isinstance(item.get("exact_miss_replay_sha256"), str))),
+            "exact_replay_attempted": tuple(dict.fromkeys(
+                item["exact_miss_replay_sha256"]
+                for item in self._policy_controls
+                if item.get("exact_miss_replay_selected", 0) > 0
+                and isinstance(item.get("exact_miss_replay_sha256"), str))),
         }
 
 

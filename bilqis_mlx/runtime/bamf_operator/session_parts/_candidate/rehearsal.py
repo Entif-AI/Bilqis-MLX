@@ -8,12 +8,16 @@ from pathlib import Path
 from bilqis_mlx.errors import ErrorBus, SCHOOL
 from bilqis_mlx.factory._model.weakness import WeaknessClassId, classify_weakness
 from bilqis_mlx.runtime.factory_retention_owner import require_current_retention_plan
-from bilqis_mlx.runtime.priority_rejection_replay import current_structural_weaknesses
+from bilqis_mlx.runtime.priority_rejection_replay import (
+    current_exact_misses, current_structural_weaknesses,
+)
 from bilqis_mlx.semantic_sampling import DEFAULT_BINARY_BALANCE
 from bilqis_mlx.semantics.domains import contract_digest
 
 
 _SOURCE_DRAW_EACH = DEFAULT_BINARY_BALANCE.minimum_total
+EXACT_REPLAY_POLICY_VERSION = "bilqis.bamf.exact-miss-replay-policy/v1"
+EXACT_REPLAY_MAX_SPECIMENS_PER_HORIZON = 1
 
 
 def _invalid(reason: str):
@@ -31,6 +35,8 @@ class RehearsalPlan:
     active_grade_definition_sha256: str
     active_grade_activation_sha256: str
     identity: str
+    exact_miss: dict | None = None
+    exact_replay_unavailable_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -38,8 +44,11 @@ class RehearsalRows:
     prior: tuple[dict, ...] = ()
     preservation: tuple[dict, ...] = ()
     retention_support: tuple[dict, ...] = ()
+    exact_replay: tuple[dict, ...] = ()
     bindings: tuple[dict, ...] = ()
     authorities: tuple[tuple[str, object], ...] = ()
+    exact_replay_unavailable_reason: str | None = None
+    exact_replay_selected_sha256: str | None = None
 
     @property
     def by_id(self) -> dict[str, str]:
@@ -47,6 +56,7 @@ class RehearsalRows:
             **{row["id"]: "prior" for row in self.prior},
             **{row["id"]: "preservation" for row in self.preservation},
             **{row["id"]: "retention_support" for row in self.retention_support},
+            **{row["id"]: "exact_miss_replay" for row in self.exact_replay},
         }
 
     @property
@@ -88,6 +98,22 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection) ->
     weaknesses = current_structural_weaknesses(
         run_dir, parent, cache, source_context, selection, capability)
     weakness_records = tuple(item["weakness"] for item in weaknesses)
+    exact_candidates = current_exact_misses(
+        run_dir, parent, cache, capability)
+    exact_replay_unavailable_reason = None
+    for miss in exact_candidates:
+        if (miss["factory_release_sha256"] != protection.factory_release_sha256
+                or miss["accepted_generation"] != protection.accepted_generation
+                or miss["accepted_manifest_sha256"]
+                != protection.accepted_manifest_sha256
+                or miss["rubric_sha256"] != protection.rubric_sha256
+                or miss["source_sha256"] != protection.source_sha256
+                or miss["retention_policy_epoch_sha256"]
+                != protection.policy_epoch_sha256):
+            exact_replay_unavailable_reason = "BAMF_EXACT_MISS_REPLAY_CURRENTNESS_DRIFT"
+            break
+    exact_miss = (
+        exact_candidates[0] if exact_candidates else None)
     payload = {
         "schema": "bilqis.bamf.rehearsal-plan/v1",
         "target_capability_id": capability,
@@ -96,6 +122,11 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection) ->
         "retention_support_capability_ids": support,
         "weakness_evidence_sha256": tuple(
             item["weakness_evidence_sha256"] for item in weakness_records),
+        "exact_replay_policy_version": EXACT_REPLAY_POLICY_VERSION,
+        "exact_replay_max_specimens_per_horizon":
+            EXACT_REPLAY_MAX_SPECIMENS_PER_HORIZON,
+        "exact_miss_sha256": (
+            None if exact_miss is None else exact_miss["exact_miss_sha256"]),
         "protection_plan_sha256": protection.digest,
         "active_grade_definition_sha256": active.definition.definition_sha256,
         "active_grade_activation_sha256": active.activation_sha256,
@@ -103,7 +134,8 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection) ->
     return RehearsalPlan(
         capability, target.target_grade_id, prior, support, weakness_records,
         protection.digest, active.definition.definition_sha256,
-        active.activation_sha256, contract_digest(payload))
+        active.activation_sha256, contract_digest(payload), exact_miss=exact_miss,
+        exact_replay_unavailable_reason=exact_replay_unavailable_reason)
 
 
 def _binding(source_context, row, authority, *, role, capability, seed, each):
@@ -156,6 +188,24 @@ def materialize_rehearsal_rows(source_context, plan: RehearsalPlan, ordinal: int
     bindings = [record for _row, record, _authority in (*prior_pairs, *support_pairs)]
     authorities = [(row["id"], authority)
                    for row, _record, authority in (*prior_pairs, *support_pairs)]
+    exact_replay = []
+    exact_replay_unavailable_reason = plan.exact_replay_unavailable_reason
+    if plan.exact_miss is not None:
+        from bilqis_mlx.runtime.exact_miss_replay import materialize_exact_miss
+        from bilqis_mlx.errors import BilqisError
+        if exact_replay_unavailable_reason is None:
+            try:
+                row, authority, binding = materialize_exact_miss(
+                    source_context, plan.exact_miss)
+            except BilqisError as error:
+                reason = error.context.get("reason")
+                if reason != "BAMF_EXACT_MISS_REPLAY_SPECIMEN_UNAVAILABLE":
+                    raise
+                exact_replay_unavailable_reason = reason
+            else:
+                exact_replay.append(row)
+                bindings.append(binding)
+                authorities.append((row["id"], authority))
     preservation = []
     if plan.weakness_records:
         from bilqis_mlx.runtime.structural_weakness_capture import _provider_for_context
@@ -196,8 +246,11 @@ def materialize_rehearsal_rows(source_context, plan: RehearsalPlan, ordinal: int
                 capability=plan.target_capability_id, seed=match_seed, each=1))
             authorities.append((match["id"], match_authority))
     rows = RehearsalRows(
-        prior, tuple(preservation), support, tuple(bindings), tuple(authorities))
-    ids = [row["id"] for row in (*rows.prior, *rows.preservation, *rows.retention_support)]
+        prior, tuple(preservation), support, tuple(exact_replay),
+        tuple(bindings), tuple(authorities), exact_replay_unavailable_reason,
+        (None if plan.exact_miss is None else plan.exact_miss["exact_miss_sha256"]))
+    ids = [row["id"] for row in (
+        *rows.prior, *rows.preservation, *rows.retention_support, *rows.exact_replay)]
     if len(ids) != len(set(ids)):
         _invalid("BAMF_REHEARSAL_ROW_ID_COLLISION")
     if set(ids) != set(rows.bindings_by_id):

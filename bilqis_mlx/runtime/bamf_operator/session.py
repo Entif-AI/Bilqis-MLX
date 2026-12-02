@@ -228,6 +228,7 @@ def _make_session_visit_fn(
             })
         result = _visit(*args, **kwargs, **visit_kwargs)
         if result in {"ACCEPTED", "GRADE_TRANSITIONED"}:
+            planning_cache.accepted_publication()
             execution_context.accepted_publication()
         return result
     return visit_fn

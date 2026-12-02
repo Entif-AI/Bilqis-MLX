@@ -53,6 +53,7 @@ class CandidateLessonRows:
     prior: tuple = ()
     preservation: tuple = ()
     retention_support: tuple = ()
+    exact_replay: tuple = ()
     enrichment: tuple = ()
     rehearsal_bindings: tuple = ()
     rehearsal_authorities: tuple = ()
@@ -62,13 +63,16 @@ class CandidateLessonRows:
     fresh_support_unavailable_reason: str | None = None
     fresh_support_depth_control: str | None = None
     prefetch_identity: str | None = None
+    exact_replay_unavailable_reason: str | None = None
+    exact_replay_selected_sha256: str | None = None
     source_seed: int | None = None
 
     @property
     def delivered(self) -> tuple:
         return (
             *self.direct, *self.prior, *self.preservation,
-            *self.retention_support, *self.enrichment, *self.fresh_support)
+            *self.retention_support, *self.exact_replay, *self.enrichment,
+            *self.fresh_support)
 
     @property
     def rehearsal_by_id(self) -> dict[str, str]:
@@ -76,6 +80,7 @@ class CandidateLessonRows:
             **{row["id"]: "prior" for row in self.prior},
             **{row["id"]: "preservation" for row in self.preservation},
             **{row["id"]: "retention_support" for row in self.retention_support},
+            **{row["id"]: "exact_miss_replay" for row in self.exact_replay},
         }
 
     @property
@@ -113,6 +118,8 @@ class CandidateSourceLane:
         self.policy_support_enabled = policy_support_enabled
         self.pending = {}
         self.rehearsal_custody = {}
+        self.rehearsal_unavailable_custody = {}
+        self.rehearsal_selected_custody = {}
         self.fresh_support_custody = {}
         if workers:
             for ordinal in range(1, min(workers, horizon) + 1):
@@ -183,11 +190,15 @@ class CandidateSourceLane:
                 self.source_context, self.rehearsal_plan, ordinal))
         self.rehearsal_custody[ordinal] = (
             () if rehearsal is None else rehearsal.authorities)
+        self.rehearsal_unavailable_custody[ordinal] = (
+            None if rehearsal is None else rehearsal.exact_replay_unavailable_reason)
+        self.rehearsal_selected_custody[ordinal] = (
+            None if rehearsal is None else rehearsal.exact_replay_selected_sha256)
         fresh_support = None
         if self.policy_support_enabled:
             rehearsal_rows = () if rehearsal is None else (
                 *rehearsal.prior, *rehearsal.preservation,
-                *rehearsal.retention_support)
+                *rehearsal.retention_support, *rehearsal.exact_replay)
             fresh_support = materialize_fresh_support(
                 self.source_context, self.selection, self.rehearsal_plan, ordinal,
                 reserved_rows=(
@@ -232,7 +243,8 @@ class CandidateSourceLane:
                 or payload.get("identity") != request["identity"]
                 or not isinstance(payload.get("prior"), list)
                 or not isinstance(payload.get("preservation"), list)
-                or not isinstance(payload.get("retention_support"), list)):
+                or not isinstance(payload.get("retention_support"), list)
+                or not isinstance(payload.get("exact_replay", []), list)):
             _invalid("BAMF_SOURCE_PREFETCH_PACKET_INVALID")
         rows = payload.get("fresh")
         enrichment = payload.get("teaching_enrichment_rows")
@@ -253,11 +265,15 @@ class CandidateSourceLane:
             _invalid("BAMF_SOURCE_PREFETCH_FRESH_SUPPORT_AUTHORITY_MISSING")
         return CandidateLessonRows(
             tuple(rows), tuple(payload["prior"]), tuple(payload["preservation"]),
-            tuple(payload["retention_support"]), tuple(enrichment),
+            tuple(payload["retention_support"]), tuple(payload.get("exact_replay", ())),
+            tuple(enrichment),
             tuple(request.get("rehearsal_bindings", ())),
             tuple(self.rehearsal_custody.pop(ordinal, ())),
             tuple(fresh_support), fresh_binding, fresh_authority,
-            fresh_reason, fresh_control, request["identity"], request["source_seed"])
+            fresh_reason, fresh_control, request["identity"],
+            self.rehearsal_unavailable_custody.pop(ordinal, None),
+            self.rehearsal_selected_custody.pop(ordinal, None),
+            request["source_seed"])
 
     def rows(self, ordinal: int):
         return self.lesson(ordinal).direct

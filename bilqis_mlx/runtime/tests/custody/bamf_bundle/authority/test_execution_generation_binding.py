@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from tempfile import TemporaryDirectory
 import unittest
+import weakref
 from unittest.mock import patch
 
 import mlx.core as mx
@@ -26,8 +27,8 @@ from bilqis_mlx.runtime.bamf_bundle.currentness_transaction import (
     bind_accepted_currentness_transaction,
 )
 from bilqis_mlx.runtime.tests.custody.bamf_bundle.helpers import (
-    HP, NAME, candidate, execution_provenance, parent_state, publish_candidate,
-    shape_patch,
+    HP, NAME, accepted_state, candidate, execution_provenance, parent_state,
+    publish_candidate, shape_patch,
 )
 
 
@@ -71,6 +72,32 @@ class ExecutionGenerationBindingTests(unittest.TestCase):
                 self.run, self.parent, self.accepted)
         self.assertIs(transaction._bundle_currentness, self.accepted._bundle_currentness)
         current.assert_called_once_with(self.accepted._bundle_currentness)
+
+    def test_generation_advance_releases_retired_currentness_parent_without_gc(self):
+        with patch.object(
+                currentness_transaction, "bind_source_authority_currentness",
+                return_value=object()):
+            bind_accepted_currentness_transaction(
+                self.run, self.parent, self.accepted)
+        retired = weakref.ref(self.parent)
+        successor_state = accepted_state(
+            self.parent.retained_state, self.parent.extents, self.parent.topology)
+        successor = candidate(
+            successor_state, generation=1,
+            parent=self.accepted.accepted_manifest_sha256)
+
+        with shape_patch(), patch.object(mlx_checkpoint, "assert_headroom"):
+            publish_candidate(self.run, successor)
+
+        self.parent = None
+        self.accepted = None
+        self.assertIsNone(retired())
+
+        with shape_patch():
+            current = load_accepted_generation(self.run)
+            current_cache = bind_accepted_execution_cache(self.run)
+        self.assertEqual(current.generation, 1)
+        self.assertEqual(current_cache.generation, 1)
 
     def test_candidate_state_hashes_once_and_substitution_cannot_reuse_binding(self):
         transaction = begin_candidate(self.parent.retained_state)

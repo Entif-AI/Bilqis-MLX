@@ -16,6 +16,7 @@ import sys
 
 try:
     from scripts.bamf.detached.resource_governor import (
+        command_is_python,
         DEFAULT_TRAINER_MEMORY_CEILING_GIB, GOVERNOR_MODEL, GOVERNOR_NAME,
         TrainerMemoryPolicy,
     )
@@ -34,6 +35,7 @@ try:
     )
 except ModuleNotFoundError:  # direct execution from scripts/bamf
     from detached.resource_governor import (
+        command_is_python,
         DEFAULT_TRAINER_MEMORY_CEILING_GIB, GOVERNOR_MODEL, GOVERNOR_NAME,
         TrainerMemoryPolicy,
     )
@@ -70,8 +72,7 @@ def _initial_receipt(args) -> dict:
     snapshot_sha256 = _tree_digest(workdir)
     mutation_guard_sha256 = _tree_digest(
         workdir, ignored_names=MUTATION_IGNORED_NAMES)
-    command_name = Path(args.command[0]).name.lower() if args.command else ""
-    governed = command_name.startswith("python")
+    governed = command_is_python(args.command)
     policy = (
         TrainerMemoryPolicy.from_environment(
             getattr(args, "memory_ceiling_gib", DEFAULT_TRAINER_MEMORY_CEILING_GIB))

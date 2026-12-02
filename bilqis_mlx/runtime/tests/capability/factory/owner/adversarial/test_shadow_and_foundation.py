@@ -232,7 +232,7 @@ class FactoryRetentionOwnerShadowTests(unittest.TestCase):
         candidate = SimpleNamespace(
             retained_state=candidate_state, transition={}, parent_manifest_sha256="5" * 64)
         cache = SimpleNamespace(_candidate_identity_sha256="6" * 64)
-        result = (decision, parent, candidate, cache, None, None, None)
+        result = (decision, parent, candidate, cache, None, None, None, None)
         raw_issue = Mock(return_value=object())
         foundation, _, _ = retention_screen.bind_factory_evaluation_issuer(
             raw_issue, owner.CURRENT_EVIDENCE_STAGE)
@@ -270,7 +270,7 @@ class FactoryRetentionOwnerShadowTests(unittest.TestCase):
         candidate = SimpleNamespace(
             retained_state=candidate_state, transition={}, parent_manifest_sha256="5" * 64)
         cache = SimpleNamespace(_candidate_identity_sha256=None)
-        result = (decision, parent, candidate, cache, None, None, None)
+        result = (decision, parent, candidate, cache, None, None, None, None)
         raw_issue = Mock(return_value=object())
         foundation, _, _ = retention_screen.bind_factory_evaluation_issuer(
             raw_issue, owner.CURRENT_EVIDENCE_STAGE)

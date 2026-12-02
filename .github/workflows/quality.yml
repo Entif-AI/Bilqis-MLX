@@ -152,9 +152,10 @@ jobs:
     runs-on: macos-15
     # The readiness body normally finishes in about a minute once a runner is
     # assigned, but GitHub's macOS queue can consume the job timeout before any
-    # step starts. Keep enough queue headroom so runner scarcity cannot turn a
-    # never-executed gate into an "abandoned" portable-verification failure.
-    timeout-minutes: 45
+    # step starts. Forty-five minutes has now proven insufficient under runner
+    # scarcity, so keep a two-hour acquisition/runtime budget rather than turn
+    # a never-executed gate into an "abandoned" portable-verification failure.
+    timeout-minutes: 120
     env:
       BILQIS_VERIFICATION_FULL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     steps:

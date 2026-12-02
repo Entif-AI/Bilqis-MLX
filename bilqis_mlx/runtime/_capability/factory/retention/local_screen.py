@@ -13,6 +13,7 @@ from .local_evaluation import (
 from .local_screen_stages import protected_stage, target_stage
 from .local_screen_support import elapsed, foundation_policy
 from ..capability_evaluation import _invalid
+from bilqis_mlx.runtime.exact_miss_replay import capture_accepted_parent_exact_misses
 
 
 def foundation_local_retention_screen(
@@ -38,8 +39,17 @@ def foundation_local_retention_screen(
         release, plan, target_plan, training, cached_rows, cache, observer,
         authenticated=authenticated,
         mastery_debt_min_utility=mastery_debt_min_utility)
+    exact_misses = capture_accepted_parent_exact_misses(
+        target_pair.parent, target_instruments,
+        run_id=cache.run_id, accepted_generation=cache.generation,
+        accepted_manifest_sha256=cache.accepted_manifest_sha256,
+        factory_release_sha256=release.release_sha256,
+        retention_policy_epoch_sha256=plan.policy_epoch_sha256)
     if decision is not None:
-        return decision, parent, candidate_bundle, cache, comparison, None, None
+        return (
+            decision, parent, candidate_bundle, cache, comparison, None, None,
+            exact_misses,
+        )
 
     protected_pair, parent_cache, protected_instruments, coverage = protected_stage(
         source_context, parent, candidate_bundle, artifact_path,
@@ -67,7 +77,7 @@ def foundation_local_retention_screen(
     elapsed(observer, "retention_decision_finalize_wall_seconds", started)
     return (
         decision, parent, candidate_bundle, parent_cache, comparison,
-        None, None,
+        None, None, exact_misses,
     )
 
 

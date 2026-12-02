@@ -134,7 +134,8 @@ def row_source_inputs(
         if capability != delivery_capability:
             _invalid("DELIVERY_CAPABILITY_MISMATCH")
     elif rehearsal is not None:
-        if rehearsal not in {"prior", "preservation", "retention_support"}:
+        if rehearsal not in {
+                "prior", "preservation", "retention_support", "exact_miss_replay"}:
             _invalid("DELIVERY_CAPABILITY_MISMATCH")
     elif (capability not in {delivery_capability, *owner.prerequisites}
           or capabilities[capability].provider_id != owner.provider_id
