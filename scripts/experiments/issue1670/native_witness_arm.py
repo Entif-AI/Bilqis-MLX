@@ -41,6 +41,9 @@ from bilqis_mlx.runtime.tests.capability.factory.retention import retention_thro
 from bilqis_mlx.runtime.tests.custody.bamf_bundle.publication.publication_helpers import (
     host_source_authority_patch,
 )
+from scripts.experiments.issue1670.process_isolation import (
+    exact_miss_semantic_identity, select_semantic_exact_miss,
+)
 
 
 SCHEMA = "bilqis.bamf.issue1670-native-witness/v1"
@@ -178,7 +181,7 @@ def _run_arm(stage, artifact, capability, direct_each, miss_each, horizon, treat
     initial_identity = candidate_identity_digest(parent.retained_state)
     miss_seed, _miss_rows, instruments, cohort, parent_assessment, misses = _miss_cohort(
         context, parent, artifact, cache, protection, capability, miss_each)
-    exact_miss = misses[0]
+    exact_miss = select_semantic_exact_miss(misses)
     direct_seed = c16.SOURCE_SEED
     direct_rows = tuple(context.draw_rows(
         seed=direct_seed, capability=capability, each=direct_each))
@@ -224,8 +227,10 @@ def _run_arm(stage, artifact, capability, direct_each, miss_each, horizon, treat
         "target_capability": capability,
         "direct_row_ids": [row["id"] for row in direct_rows],
         "miss_seed": miss_seed,
+        "miss_cohort_case_ids": [case.case_id for case in cohort.cases],
         "replayable_misses_available": len(misses),
         "selected_exact_miss_sha256": exact_miss["exact_miss_sha256"],
+        "selected_exact_semantic_identity": exact_miss_semantic_identity(exact_miss),
         "selected_exact_case_id": replayed_case,
         "exact_misses_selected": int(treatment),
         "exact_misses_physically_delivered": horizon if treatment else 0,

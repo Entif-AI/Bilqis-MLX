@@ -38,7 +38,8 @@ def _matched_start(control: dict, treatment: dict) -> bool:
         "factory_release_sha256",
         "target_capability",
         "direct_row_ids",
-        "selected_exact_miss_sha256",
+        "miss_cohort_case_ids",
+        "selected_exact_semantic_identity",
         "selected_exact_case_id",
     ))
 
