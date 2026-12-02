@@ -15,6 +15,7 @@ def _learning_first_delivery(
         prepared_enrichment_rows,
         prepared_rehearsal_rows, rehearsal_by_id, rehearsal_bindings,
         rehearsal_authorities, observation, teacher_hparams,
+        exact_replay_unavailable_reason, exact_replay_selected_sha256,
         prepared_fresh_support_rows, fresh_support_by_id, fresh_support_binding,
         fresh_support_authority, fresh_support_unavailable_reason,
         fresh_support_depth_control):
@@ -25,6 +26,8 @@ def _learning_first_delivery(
         selection, source_context, prepared_source_rows,
         prepared_enrichment_rows, prepared_rehearsal_rows, rehearsal_by_id,
         rehearsal_bindings, rehearsal_authorities, observation, teacher_hparams,
+        exact_replay_unavailable_reason=exact_replay_unavailable_reason,
+        exact_replay_selected_sha256=exact_replay_selected_sha256,
         prepared_fresh_support_rows=prepared_fresh_support_rows,
         fresh_support_by_id=fresh_support_by_id,
         fresh_support_binding=fresh_support_binding,
@@ -65,6 +68,7 @@ def execute_learning_first_priority_candidate(
         prepared_source_seed=None,
         prepared_enrichment_rows=(), prepared_rehearsal_rows=(),
         rehearsal_by_id=None, rehearsal_bindings=None, rehearsal_authorities=None,
+        exact_replay_unavailable_reason=None, exact_replay_selected_sha256=None,
         prepared_fresh_support_rows=(), fresh_support_by_id=None,
         fresh_support_binding=None, fresh_support_authority=None,
         fresh_support_unavailable_reason=None, fresh_support_depth_control=None,
@@ -95,6 +99,7 @@ def execute_learning_first_priority_candidate(
         prepared_enrichment_rows,
         prepared_rehearsal_rows, rehearsal_by_id, rehearsal_bindings,
         rehearsal_authorities, observation, teacher_hparams,
+        exact_replay_unavailable_reason, exact_replay_selected_sha256,
         prepared_fresh_support_rows, fresh_support_by_id, fresh_support_binding,
         fresh_support_authority, fresh_support_unavailable_reason,
         fresh_support_depth_control)

@@ -65,6 +65,15 @@ def test_learning_first_horizon_never_prepares_strict_source_authority():
     assert _executor_from(captured) is native_session.execute_learning_first_priority_candidate
 
 
+def test_learning_first_candidate_accepts_exact_replay_pipeline_metadata():
+    from bilqis_mlx.runtime.bamf_operator.session_parts import native_session
+
+    parameters = inspect.signature(
+        native_session.execute_learning_first_priority_candidate).parameters
+    assert "exact_replay_unavailable_reason" in parameters
+    assert "exact_replay_selected_sha256" in parameters
+
+
 def test_learning_first_horizon_scopes_one_preparation_cache_to_the_candidate():
     from bilqis_mlx.runtime.bamf_operator.session_parts import native_session
     captured = {}
