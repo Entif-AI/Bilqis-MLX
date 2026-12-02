@@ -43,6 +43,9 @@ from bilqis_mlx.runtime.factory_retention_owner import (
 )
 from bilqis_mlx.runtime.mlx_memory import training_memory_policy
 from bilqis_mlx.runtime.memory_safety import capture_quiescent_memory_sample
+from bilqis_mlx.runtime.retention.championship_evidence import (
+    capability_championship_instruments,
+)
 from bilqis_mlx.runtime._factory_retention_support import _training_exclusions
 from bilqis_mlx.runtime.state import _fingerprint
 from bilqis_mlx.runtime.tests.capability.factory.owner.bamf_c16_2c_witness_support import (
@@ -60,9 +63,6 @@ from bilqis_mlx.state_dag import persist
 
 
 CAPABILITY = "A.IDENTITY"
-PANEL_SEED = 1609
-PANEL_EACH = 12
-TRAIN_EACH = PANEL_EACH
 
 
 def _foundation(root: Path, artifact: Path):
@@ -99,10 +99,9 @@ def _foundation(root: Path, artifact: Path):
     return context, source, target, parent, accepted, feature_path
 
 
-def _assessment(context, parent, artifact: Path):
-    rows = tuple(context.draw_rows(seed=PANEL_SEED, capability=CAPABILITY, each=PANEL_EACH))
+def _assessment(context, parent, artifact: Path, rows, seed: int):
     instruments = factory_evaluation_instruments(
-        context, parent, str(artifact), rows, seed=PANEL_SEED, release_prevalidated=True)
+        context, parent, str(artifact), rows, seed=seed, release_prevalidated=True)
     solver, generation = factory_complete_solver(context, parent, str(artifact), instruments)
     cases = tuple(item.case for item in instruments)
     cohort = EvaluationCohort(
@@ -110,13 +109,24 @@ def _assessment(context, parent, artifact: Path):
         "1" * 64, "2" * 64, "3" * 64, "4" * 64, (), (),
         case_census_digest(cases))
     assessment = evaluate_capabilities(solver, cohort, generation)
-    return assessment.score(CAPABILITY), rows
+    return assessment.score(CAPABILITY)
 
 
-def _qualifying_outcome(evaluation) -> bool:
-    return any(
-        capability == CAPABILITY and total > 0 and 10 * after > 9 * total
-        for capability, _before, after, total in evaluation.decision.outcome_scores)
+def _qualifies(score) -> bool:
+    correct, total = score
+    return total > 0 and 10 * correct > 9 * total
+
+
+def _championship_panel(context, parent, artifact: Path, cache):
+    instruments, _contract = capability_championship_instruments(
+        context, parent, str(artifact), cache, CAPABILITY)
+    if not instruments:
+        raise RuntimeError("ISSUE1609_CHAMPIONSHIP_PANEL_EMPTY")
+    seeds = {item.source_seed for item in instruments}
+    each = {item.source_each for item in instruments}
+    if len(seeds) != 1 or len(each) != 1:
+        raise RuntimeError("ISSUE1609_CHAMPIONSHIP_PANEL_SOURCE_DRIFT")
+    return tuple(item.source_row for item in instruments), seeds.pop(), each.pop()
 
 
 def _mlx_memory_sample() -> dict:
@@ -148,11 +158,14 @@ def run(args):
         initial_generation = parent.generation
         initial_optimizer_step = parent.retained_state.optimizer_step
         qualification_started = time.perf_counter()
-        before, panel_rows = _assessment(context, parent, artifact)
+        panel_cache = bind_accepted_execution_cache(target)
+        panel_rows, panel_seed, panel_each = _championship_panel(
+            context, parent, artifact, panel_cache)
+        before = _assessment(context, parent, artifact, panel_rows, panel_seed)
         report["foundation_score_before"] = list(before)
         report["qualification_panel_row_ids"] = [row["id"] for row in panel_rows]
-        report["training_source_seed"] = PANEL_SEED
-        report["training_source_each"] = TRAIN_EACH
+        report["training_source_seed"] = panel_seed
+        report["training_source_each"] = panel_each
         attempts = []
         for attempt in range(1, args.candidates + 1):
             cache = bind_accepted_execution_cache(target)
@@ -160,8 +173,8 @@ def run(args):
             bound, train_rows, steps = real_candidate_training_horizon(
                 target, parent, context, feature_path, artifact,
                 learning_rate=args.learning_rate, horizon=args.steps_per_candidate,
-                capability=CAPABILITY, source_each=TRAIN_EACH,
-                source_seed=PANEL_SEED, retain_step_history=False)
+                capability=CAPABILITY, source_each=panel_each,
+                source_seed=panel_seed, retain_step_history=False)
             transaction = steps[-1].transaction
             report["memory_samples"].append({
                 "stage": f"candidate_{attempt}_horizon_complete",
@@ -200,7 +213,10 @@ def run(args):
                                   "optimizer_step": retained.optimizer_step},),
                 candidate_transaction=transaction)
             successor = bind_factory_baseline_successor(evaluation, successor)
-            if _qualifying_outcome(evaluation):
+            qualification_score = _assessment(
+                context, successor, artifact, panel_rows, panel_seed)
+            entry["qualification_score"] = list(qualification_score)
+            if _qualifies(qualification_score):
                 successor = bind_accepted_championship_successor(
                     target, parent, cache, successor, context, str(artifact), CAPABILITY,
                     evaluation, checkpoint_origin_group="A",
@@ -222,7 +238,7 @@ def run(args):
             feature = bind_accepted_execution_feature_context(target, parent, None)
             object.__setattr__(context, "_accepted_feature_context", feature)
             feature_path = feature.feature_artifact_path
-            score, _ = _assessment(context, parent, artifact)
+            score = _assessment(context, parent, artifact, panel_rows, panel_seed)
             entry["panel_score"] = list(score)
             roles = (parent.championship_state or {}).get("active_roles", {})
             qualified_role = roles.get(CAPABILITY)
