@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import unittest
+import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import bilqis_mlx.runtime.atlas_model_microbatch as microbatch_impl
 import bilqis_mlx.runtime.b11_source_execution_authority as b11_authority_impl
+import bilqis_mlx.runtime.factory_candidate_training as factory_training
 import bilqis_mlx.learning._engram.atlas_engram_source_context as motif_context_impl
 import bilqis_mlx.learning.atlas_engram_reads.source_owner as motif_read_impl
 import bilqis_mlx.learning.source_atoms.embedding as source_embedding_impl
@@ -22,6 +24,33 @@ from bilqis_mlx.runtime.factory_candidate_microbatch import (
 from bilqis_mlx.runtime.factory_candidate_training import _resource_plan
 
 from .factory_training_bridge_support import FactoryTrainingBridgeFixture
+
+candidate_components = sys.modules[factory_training._resource_plan.__module__]
+
+
+class FactoryTrainingResourcePolicyTests(unittest.TestCase):
+    def test_default_resource_plan_inherits_cr8s_warning_budget_and_caps_physical_batch(self):
+        budget = object()
+        with patch.dict(
+                "os.environ",
+                {"BILQIS_TRAINER_MEMORY_CEILING_GIB": "12"},
+                clear=False), patch.object(
+                candidate_components, "bamf_parameter_census",
+                return_value="census") as census, patch.object(
+                candidate_components, "MemoryBudget",
+                return_value=budget) as memory_budget, patch.object(
+                candidate_components, "_resource_rows",
+                return_value=tuple(range(37))), patch.object(
+                candidate_components, "plan_microbatches",
+                return_value="plan") as planner:
+            plan, returned_budget = candidate_components._resource_plan(
+                object(), object(), None)
+
+        self.assertEqual(plan, "plan")
+        self.assertIs(returned_budget, budget)
+        census.assert_called_once()
+        self.assertEqual(memory_budget.call_args.kwargs["allocation_bytes"], 10 * 1024**3)
+        self.assertEqual(planner.call_args.kwargs["max_microbatch_size"], 16)
 
 
 class MentorDispatchContractTests(unittest.TestCase):
