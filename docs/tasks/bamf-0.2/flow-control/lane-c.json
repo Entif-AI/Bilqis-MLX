@@ -665,8 +665,8 @@
       "issue": 1628,
       "pr": null,
       "state": "ACTIVE",
-      "head_sha": "ee671e8065ab2ad7a5381562f819d572313554bb",
-      "head_sha_role": "exact #1628 implementation plus current-main/#1674 safety integration, CR-8s-aligned native witness, exact-replay pipeline compatibility, distinct parent-candidate/C05-assessment authority identities, and collision-safe exact replay materialization before this metadata-only flow-control receipt",
+      "head_sha": "53dcd028cec02653a08055665a21a2aacd91f024",
+      "head_sha_role": "exact #1628 implementation plus current-main/#1674 safety integration, CR-8s-aligned native witness, exact-replay pipeline compatibility, distinct parent-candidate/C05-assessment authority identities, collision-safe exact replay materialization, and bounded retained-memory plateau probe before this metadata-only flow-control receipt",
       "summary": "#1628 resumes after #1657/#1674 closed the detached descendant-tree memory-containment blocker. Current accepted-learner competence evidence drives ordinary WHAT priority with typed deficient/competent/unmeasured/stale/incompatible states; deterministic owner tests are present. One bounded matched native comparison remains before final turn-in. IPR-0220.",
       "resume_trigger": null,
       "preserved_branch": "codex/1628-competence-priority-20261124"
