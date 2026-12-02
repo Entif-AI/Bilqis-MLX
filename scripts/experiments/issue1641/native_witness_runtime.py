@@ -14,9 +14,6 @@ from bilqis_mlx.runtime.bamf_bundle.publication.events import reconcile_bamf_out
 from bilqis_mlx.runtime.bamf_operator import session
 from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
 from bilqis_mlx.runtime.bamf_operator.session_parts.session_support import _execution_context
-from bilqis_mlx.runtime.active_grade_cadence import (
-    record_active_grade_cadence_attempt,
-)
 from bilqis_mlx.runtime.retention import local_preflight
 
 import bilqis_mlx.runtime.bamf_operator.session_parts.native_session as native_session
@@ -109,6 +106,7 @@ def prepare_candidate(run_dir, holds: frozenset[str], horizon: int):
         "parent_correct": correct,
         "total": total,
         "measured": TARGET in preflight.coverage.measured_capabilities,
+        "prospective_seed": preflight.seed,
         "candidate_optimizer_steps": steps,
         "case_census_sha256": preflight.assessment.cohort.expected_case_digest,
         "prepare_wall_seconds": wall,
@@ -142,9 +140,9 @@ def _require_trace(prepared, trace):
         raise AssertionError("skip-ready preflight was not measured-perfect zero-step")
 
 
-def publish_baseline_only(run_dir, prepared, evaluation):
+def publish_baseline_fixture(run_dir, prepared, evaluation):
     if prepared.status != "ACCEPTED" or evaluation is None:
-        raise AssertionError("baseline-only publication requires accepted C05 evaluation")
+        raise AssertionError("baseline fixture publication requires accepted C05 evaluation")
     candidate = prepared.successor
     if candidate is None or candidate.baseline_evidence != evaluation.baseline_ledger.to_record():
         raise AssertionError("prepared accepted successor lost C05 baseline custody")
@@ -153,10 +151,6 @@ def publish_baseline_only(run_dir, prepared, evaluation):
         feature_sha256=candidate.extents.factor_map_digest,
         reserve_gib=0.0,
         training_authorities=prepared.step.transaction.training_authorities)
-    cadence = (getattr(prepared.selection, "metadata", None) or {}).get("cadence")
-    if cadence is not None:
-        record_active_grade_cadence_attempt(
-            run_dir, cadence, prepared.capability, "RETAINED")
     current = load_accepted_generation(run_dir)
     if (current.generation != prepared.parent.generation + 1
             or current.baseline_evidence is None
@@ -227,6 +221,8 @@ def _skip_receipt(run_dir, before, before_identity, before_baseline,
     return {
         "result": result, "parent_correct": correct, "total": total,
         "candidate_optimizer_steps": 0,
+        "case_census_sha256": preflight.assessment.cohort.expected_case_digest,
+        "prospective_seed": preflight.seed,
         "generation_before": before.generation, "generation_after": after.generation,
         "optimizer_step_before": before.retained_state.optimizer_step,
         "optimizer_step_after": after.retained_state.optimizer_step,
