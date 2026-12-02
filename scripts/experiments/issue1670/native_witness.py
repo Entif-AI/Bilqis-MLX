@@ -174,14 +174,21 @@ def _candidate_horizon(
     return bound, exact_rows, tuple(steps), max(0.0, time.perf_counter() - started)
 
 
-def _run_arm(stage, artifact, capability, direct_each, miss_each, horizon, treatment):
+def _prepare_arm(stage, artifact, capability, *, treatment):
     stage.mkdir(parents=True, exist_ok=True)
     run_dir, parent, context = fixture._prepare_run(
-        stage, ROOT, ROOT / "vendor/legacy-v16", artifact)
+        stage, ROOT, ROOT / "vendor/legacy-v16", artifact,
+        run_id=f"issue1670-{'treatment' if treatment else 'control'}")
     parent, context, _atlas_path, feature_path = fixture._execution_context(run_dir)
     cache = bind_accepted_execution_cache(run_dir)
     protection = bind_current_retention_protection_plan(context, parent, cache)
     bind_current_retention_source_rows(context, cache, capability)
+    return run_dir, parent, context, feature_path, cache, protection
+
+
+def _run_arm(stage, artifact, capability, direct_each, miss_each, horizon, treatment):
+    run_dir, parent, context, feature_path, cache, protection = _prepare_arm(
+        stage, artifact, capability, treatment=treatment)
     initial_identity = candidate_identity_digest(parent.retained_state)
     miss_seed, _miss_rows, instruments, cohort, parent_assessment, misses = _miss_cohort(
         context, parent, artifact, cache, protection, capability, miss_each)
