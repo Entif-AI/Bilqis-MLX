@@ -30,6 +30,13 @@ AdamWHyperparameters.__module__ = __name__
 AdamWStateTree.__module__ = __name__
 
 
+# Keep one optimizer graph cut far below the process-level safety ceiling. A
+# single declared parameter leaf remains atomic, but ordinary successor trees
+# are materialized incrementally instead of asking MLX to realize the complete
+# parameter + AdamW-moment tree in one batch.
+OPTIMIZER_MATERIALIZATION_BATCH_BYTES = 256 * 1024 ** 2
+
+
 def _validated_max_norm(max_norm):
     if max_norm is not None and (not _finite_number(max_norm) or max_norm <= 0):
         _invalid()
@@ -90,6 +97,17 @@ def _apply_adamw_updates(
     parameters, first, second, counts = (dict(tree) for tree in
                                          (parent.parameters, parent.m, parent.v,
                                           parent.update_counts))
+    pending_materialization = []
+    pending_bytes = 0
+
+    def flush_materialization():
+        nonlocal pending_bytes
+        if not pending_materialization:
+            return
+        mx.eval(*pending_materialization)
+        pending_materialization.clear()
+        pending_bytes = 0
+
     for name, parameter in parent.parameters.items():
         mask = participation[name]
         count = parent.update_counts[name]
@@ -110,10 +128,21 @@ def _apply_adamw_updates(
             updated, next_first, next_second, next_count = adamw_leaf_update(
                 parameter, parent.m[name], parent.v[name], count,
                 gradients[name], mask, **kwargs)
+        successor = (updated, next_first, next_second, next_count)
+        successor_bytes = sum(int(value.nbytes) for value in successor)
+        if (pending_materialization
+                and pending_bytes + successor_bytes
+                > OPTIMIZER_MATERIALIZATION_BATCH_BYTES):
+            flush_materialization()
+        pending_materialization.extend(successor)
+        pending_bytes += successor_bytes
+        if successor_bytes >= OPTIMIZER_MATERIALIZATION_BATCH_BYTES:
+            flush_materialization()
         parameters[name] = updated
         first[name] = next_first
         second[name] = next_second
         counts[name] = next_count
+    flush_materialization()
     return parameters, first, second, counts
 
 
@@ -152,11 +181,6 @@ def _adamw_update(parent: AdamWStateTree, gradients: Mapping[str, mx.array],
     parameters, first, second, counts = _apply_adamw_updates(
         parent, gradients, participation, hyperparameters, decay,
         participation_authority)
-    # MLX is lazy: without an explicit boundary here the next candidate step
-    # can extend a graph that still reaches through every prior AdamW update.
-    # Materialize the complete successor state before it crosses the
-    # optimizer-step boundary so each step has bounded retained ancestry.
-    mx.eval(parameters, first, second, counts)
     if learning_first:
         return _issue_learning_first_state(parameters, first, second, counts)
     return AdamWStateTree(parameters, first, second, counts)
