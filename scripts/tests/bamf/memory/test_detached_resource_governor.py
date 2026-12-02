@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts.bamf.detached_long_run import _snapshot_workdir, _worker
 
@@ -100,6 +102,52 @@ class DetachedResourceGovernorTests(unittest.TestCase):
             self.assertEqual(_worker(args), 0)
             result = json.loads(receipt.read_text(encoding="utf-8"))
             self.assertEqual(result["resource_governor"]["model"], "CR-8s")
+
+    def test_env_wrapped_new_session_descendant_trips_outer_tree_governor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            snapshot = root / "snapshot"
+            source.mkdir()
+            (source / "subject.py").write_text("VALUE = 'before'\n", encoding="utf-8")
+            snapshot_receipt = _snapshot_workdir(source, snapshot)
+            receipt = root / "receipt.json"
+            child = "import time; payload=bytearray(256*1024*1024); time.sleep(5)"
+            parent = (
+                "import subprocess,sys,time; "
+                f"subprocess.Popen([sys.executable,'-B','-c',{child!r}],"
+                "start_new_session=True); time.sleep(5)"
+            )
+            args = SimpleNamespace(
+                label="env-tree-resource-governor-test",
+                workdir=snapshot,
+                source_workdir=source,
+                source_sha256=snapshot_receipt["source_sha256"],
+                snapshot_sha256=snapshot_receipt["snapshot_sha256"],
+                log=root / "run.log",
+                receipt=receipt,
+                pid_file=root / "pid",
+                no_notify=True,
+                memory_ceiling_gib=0.25,
+                command=[
+                    "/usr/bin/env", sys.executable, "-B", "-c", parent,
+                ],
+            )
+            margins = {
+                "BILQIS_TRAINER_MEMORY_WARNING_MARGIN_MIB": "128",
+                "BILQIS_TRAINER_MEMORY_TRIP_MARGIN_MIB": "64",
+            }
+
+            with patch.dict(os.environ, margins):
+                self.assertNotEqual(_worker(args), 0)
+
+            result = json.loads(receipt.read_text(encoding="utf-8"))
+            governor = result["resource_governor"]
+            self.assertEqual(governor["status"], "RESOURCE_ENVELOPE_EXCEEDED")
+            self.assertGreaterEqual(
+                governor["max_physical_footprint_bytes"],
+                governor["policy"]["trip_bytes"],
+            )
 
 
 if __name__ == "__main__":
