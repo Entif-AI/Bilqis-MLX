@@ -60,7 +60,7 @@ from bilqis_mlx.state_dag import persist
 CAPABILITY = "A.IDENTITY"
 PANEL_SEED = 1609
 PANEL_EACH = 12
-TRAIN_EACH = 2
+TRAIN_EACH = PANEL_EACH
 
 
 def _foundation(root: Path, artifact: Path):
@@ -132,6 +132,9 @@ def run(args):
         base, source, target, parent, context, feature_path = _foundation(root, artifact)
         before, panel_rows = _assessment(context, parent, artifact)
         report["foundation_score_before"] = list(before)
+        report["qualification_panel_row_ids"] = [row["id"] for row in panel_rows]
+        report["training_source_seed"] = PANEL_SEED
+        report["training_source_each"] = TRAIN_EACH
         attempts = []
         for attempt in range(1, args.candidates + 1):
             cache = bind_accepted_execution_cache(target)
@@ -139,7 +142,8 @@ def run(args):
             bound, train_rows, steps = real_candidate_training_horizon(
                 target, parent, context, feature_path, artifact,
                 learning_rate=args.learning_rate, horizon=args.steps_per_candidate,
-                capability=CAPABILITY, source_each=TRAIN_EACH)
+                capability=CAPABILITY, source_each=TRAIN_EACH,
+                source_seed=PANEL_SEED)
             transaction = steps[-1].transaction
             evaluation = evaluate_factory_retention_candidate(
                 context, transaction, str(artifact), CAPABILITY, run_dir=target,
@@ -149,6 +153,7 @@ def run(args):
                 "attempt": attempt, "steps": transaction.update_steps,
                 "accepted": decision.accepted, "reason": decision.reason,
                 "outcome_scores": [list(item) for item in evaluation.decision.outcome_scores],
+                "training_row_ids": [row["id"] for row in train_rows],
             }
             attempts.append(entry)
             if not decision.accepted:
