@@ -49,6 +49,14 @@ def _validated_c03_rejection_evidence(student: CompleteStudent, pointer: dict,
         validate_rejection_weaknesses,
     )
     validate_rejection_weaknesses(evidence)
+    exact_misses = evidence.get("exact_misses", ())
+    exact_authority = evidence.get("exact_miss_authority")
+    if exact_misses:
+        from bilqis_mlx.runtime.exact_miss_replay import require_exact_miss_authority
+        durable_authority = require_exact_miss_authority(exact_authority, evidence)
+        evidence = {**evidence, "exact_miss_authority": durable_authority}
+    elif exact_authority is not None:
+        invalid("BAMF_EXACT_MISS_AUTHORITY_WITHOUT_MISSES")
     return {**evidence, "teacher_visit": identity.to_record()}
 
 

@@ -148,6 +148,36 @@ def _stage_learning_first_outcome(observer, strict, how_outcome, decision):
     )
 
 
+def _exact_replay_evidence(decision, evaluation, strict, candidate_evidence, learning_summary):
+    exact_misses = (
+        () if decision.accepted else
+        tuple(getattr(evaluation, "accepted_parent_exact_misses", ())))
+    if exact_misses:
+        from bilqis_mlx.runtime.exact_miss_replay import issue_exact_miss_authority
+        exact_miss_authority = issue_exact_miss_authority(evaluation)
+    else:
+        exact_miss_authority = None
+    if not strict:
+        summary = learning_summary or {}
+        return (
+            exact_misses, exact_miss_authority,
+            tuple(summary.get("exact_replay_attempted", ())),
+            tuple(summary.get("exact_replay_delivered", ())),
+        )
+    controls = tuple(
+        item.get("controls", {}) for item in (candidate_evidence or {}).get("steps", ())
+        if isinstance(item, dict) and isinstance(item.get("controls", {}), dict))
+    attempted = tuple(dict.fromkeys(
+        item["exact_miss_replay_sha256"] for item in controls
+        if item.get("exact_miss_replay_selected", 0) > 0
+        and isinstance(item.get("exact_miss_replay_sha256"), str)))
+    delivered = tuple(dict.fromkeys(
+        item["exact_miss_replay_sha256"] for item in controls
+        if item.get("exact_miss_replay_delivered", 0) > 0
+        and isinstance(item.get("exact_miss_replay_sha256"), str)))
+    return exact_misses, exact_miss_authority, attempted, delivered
+
+
 def retention_result(
         run_dir, parent, context, atlas_path, selection, capability, cache, steps,
         capture, rejection_journal_ordinal, rejection_attempt_ordinal,
@@ -188,6 +218,9 @@ def retention_result(
     _stage_learning_first_outcome(observer, strict, how_outcome, decision)
     structural_weaknesses = (() if decision.accepted else _rejected_structural_weaknesses(
         run_dir, context, selection, candidate_evidence, decision, how_outcome))
+    (exact_misses, exact_miss_authority,
+     exact_replay_attempted, exact_replay_delivered) = _exact_replay_evidence(
+        decision, evaluation, strict, candidate_evidence, learning_summary)
     successor, learning_health = _accepted_successor(
         decision, run_dir, parent, context, atlas_path, selection, capability,
         cache, retained, step.transaction, observer,
@@ -202,6 +235,10 @@ def retention_result(
         identity_metrics=identity_metrics, resource=resource,
         candidate_evidence=candidate_evidence, how_outcome=how_outcome,
         structural_weaknesses=structural_weaknesses,
+        exact_misses=exact_misses,
+        exact_miss_authority=exact_miss_authority,
+        exact_replay_delivered=exact_replay_delivered,
+        exact_replay_attempted=exact_replay_attempted,
         learning_health=learning_health,
         rejection_journal_ordinal=rejection_journal_ordinal,
         rejection_attempt_ordinal=rejection_attempt_ordinal)

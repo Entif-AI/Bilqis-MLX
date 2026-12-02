@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import time
 
 from bilqis_mlx.errors import ErrorBus, SCHOOL
@@ -12,6 +13,7 @@ from bilqis_mlx.runtime.source_prefetch import (
     SOURCE_WORKER_COUNTS,
     thaw_source_packet,
 )
+from bilqis_mlx.semantics.domains import contract_digest
 from .session_parts.rehearsal import materialize_rehearsal_rows
 from .session_parts.fresh_support import materialize_fresh_support
 from .source_prefetch_contracts import (
@@ -21,6 +23,7 @@ from .source_prefetch_contracts import (
 
 SERIAL_SOURCE_WORKERS = 0
 NATIVE_SOURCE_WORKER_COUNTS = (SERIAL_SOURCE_WORKERS, *SOURCE_WORKER_COUNTS)
+PRIMARY_TARGET_STEP_SEED_SCHEMA = "bilqis.bamf.primary-target-step-seed/v1"
 
 
 def _invalid(reason: str):
@@ -50,6 +53,7 @@ class CandidateLessonRows:
     prior: tuple = ()
     preservation: tuple = ()
     retention_support: tuple = ()
+    exact_replay: tuple = ()
     enrichment: tuple = ()
     rehearsal_bindings: tuple = ()
     rehearsal_authorities: tuple = ()
@@ -59,12 +63,16 @@ class CandidateLessonRows:
     fresh_support_unavailable_reason: str | None = None
     fresh_support_depth_control: str | None = None
     prefetch_identity: str | None = None
+    exact_replay_unavailable_reason: str | None = None
+    exact_replay_selected_sha256: str | None = None
+    source_seed: int | None = None
 
     @property
     def delivered(self) -> tuple:
         return (
             *self.direct, *self.prior, *self.preservation,
-            *self.retention_support, *self.enrichment, *self.fresh_support)
+            *self.retention_support, *self.exact_replay, *self.enrichment,
+            *self.fresh_support)
 
     @property
     def rehearsal_by_id(self) -> dict[str, str]:
@@ -72,6 +80,7 @@ class CandidateLessonRows:
             **{row["id"]: "prior" for row in self.prior},
             **{row["id"]: "preservation" for row in self.preservation},
             **{row["id"]: "retention_support" for row in self.retention_support},
+            **{row["id"]: "exact_miss_replay" for row in self.exact_replay},
         }
 
     @property
@@ -109,43 +118,97 @@ class CandidateSourceLane:
         self.policy_support_enabled = policy_support_enabled
         self.pending = {}
         self.rehearsal_custody = {}
+        self.rehearsal_unavailable_custody = {}
+        self.rehearsal_selected_custody = {}
         self.fresh_support_custody = {}
-        source_registry = getattr(source_context, "source_registry", None)
-        graph = getattr(source_context, "graph", None)
-        self.enrichment_rows = (
-            () if source_registry is None or graph is None else
-            optional_teaching_rows(
-                getattr(source_context, "source_root", None), graph,
-                source_context.release, source_registry,
-                capability=selection.offer.capability_id,
-                seed=selection.offer.source_seed, enabled=True))
         if workers:
             for ordinal in range(1, min(workers, horizon) + 1):
                 self._submit(ordinal)
 
+    def _step_target_seed(self, ordinal):
+        offer = self.selection.offer
+        authority = offer.source_authority
+        payload = "|".join((
+            PRIMARY_TARGET_STEP_SEED_SCHEMA,
+            self.selection.visit.identity.visit_id,
+            offer.accepted_manifest_sha256,
+            offer.generation_binding,
+            offer.release_sha256,
+            offer.capability_id,
+            str(offer.source_seed),
+            str(offer.source_each),
+            offer.source_family_id,
+            offer.source_binding_digest,
+            authority.content_sha256,
+            str(ordinal),
+        ))
+        return int.from_bytes(hashlib.sha256(payload.encode()).digest()[:8], "big")
+
+    def _require_current_offer(self):
+        offer = self.selection.offer
+        require_current = getattr(offer, "require_qualified_current", None)
+        if callable(require_current):
+            require_current(self.source_context, self.parent)
+        release = self.source_context.release
+        binding = release.source_bindings.by_capability[offer.capability_id]
+        if (release.release_sha256 != offer.release_sha256
+                or contract_digest(binding) != offer.source_binding_digest):
+            _invalid("BAMF_SOURCE_PREFETCH_CURRENTNESS_DRIFT")
+
+    def _target_batch(self, ordinal):
+        offer = self.selection.offer
+        if not self.policy_support_enabled or ordinal == 1:
+            return None
+        seed = self._step_target_seed(ordinal)
+        rows, authority = self.source_context.draw_bound_rows(
+            seed=seed, capability=offer.capability_id, each=offer.source_each)
+        return rows, authority, seed
+
+    def _enrichment_rows(self, seed):
+        source_registry = getattr(self.source_context, "source_registry", None)
+        graph = getattr(self.source_context, "graph", None)
+        if source_registry is None or graph is None:
+            return ()
+        return optional_teaching_rows(
+            getattr(self.source_context, "source_root", None), graph,
+            self.source_context.release, source_registry,
+            capability=self.selection.offer.capability_id,
+            seed=seed, enabled=True)
+
     def _request(self, ordinal):
+        self._require_current_offer()
+        target_batch = self._target_batch(ordinal)
+        if target_batch is None:
+            target_rows = self.selection.offer.rows()
+            target_seed = self.selection.offer.source_seed
+        else:
+            target_rows, _target_authority, target_seed = target_batch
+        enrichment_rows = self._enrichment_rows(target_seed)
         rehearsal = (
             None if self.rehearsal_plan is None else
             materialize_rehearsal_rows(
                 self.source_context, self.rehearsal_plan, ordinal))
         self.rehearsal_custody[ordinal] = (
             () if rehearsal is None else rehearsal.authorities)
+        self.rehearsal_unavailable_custody[ordinal] = (
+            None if rehearsal is None else rehearsal.exact_replay_unavailable_reason)
+        self.rehearsal_selected_custody[ordinal] = (
+            None if rehearsal is None else rehearsal.exact_replay_selected_sha256)
         fresh_support = None
         if self.policy_support_enabled:
             rehearsal_rows = () if rehearsal is None else (
                 *rehearsal.prior, *rehearsal.preservation,
-                *rehearsal.retention_support)
+                *rehearsal.retention_support, *rehearsal.exact_replay)
             fresh_support = materialize_fresh_support(
                 self.source_context, self.selection, self.rehearsal_plan, ordinal,
                 reserved_rows=(
-                    *self.selection.offer.rows(), *rehearsal_rows,
-                    *self.enrichment_rows))
+                    *target_rows, *rehearsal_rows, *enrichment_rows))
             self.fresh_support_custody[ordinal] = fresh_support.authority
         return priority_source_request(
             self.selection, self.source_context, self.parent, ordinal,
-            enrichment_rows=self.enrichment_rows,
+            enrichment_rows=enrichment_rows,
             rehearsal_plan=self.rehearsal_plan, rehearsal=rehearsal,
-            fresh_support=fresh_support)
+            fresh_support=fresh_support, target_batch=target_batch)
 
     def _submit(self, ordinal):
         request = self._request(ordinal)
@@ -171,6 +234,7 @@ class CandidateSourceLane:
             packet = prepare_priority_source_packet(request)
             self.metrics.wait_seconds += time.monotonic() - wait_started
             self.metrics.serial_steps += 1
+        self._require_current_offer()
         if (type(packet) is not ImmutableSourcePacket
                 or packet.identity != request["identity"]):
             _invalid("BAMF_SOURCE_PREFETCH_PACKET_IDENTITY_DRIFT")
@@ -179,7 +243,8 @@ class CandidateSourceLane:
                 or payload.get("identity") != request["identity"]
                 or not isinstance(payload.get("prior"), list)
                 or not isinstance(payload.get("preservation"), list)
-                or not isinstance(payload.get("retention_support"), list)):
+                or not isinstance(payload.get("retention_support"), list)
+                or not isinstance(payload.get("exact_replay", []), list)):
             _invalid("BAMF_SOURCE_PREFETCH_PACKET_INVALID")
         rows = payload.get("fresh")
         enrichment = payload.get("teaching_enrichment_rows")
@@ -200,11 +265,15 @@ class CandidateSourceLane:
             _invalid("BAMF_SOURCE_PREFETCH_FRESH_SUPPORT_AUTHORITY_MISSING")
         return CandidateLessonRows(
             tuple(rows), tuple(payload["prior"]), tuple(payload["preservation"]),
-            tuple(payload["retention_support"]), tuple(enrichment),
+            tuple(payload["retention_support"]), tuple(payload.get("exact_replay", ())),
+            tuple(enrichment),
             tuple(request.get("rehearsal_bindings", ())),
             tuple(self.rehearsal_custody.pop(ordinal, ())),
             tuple(fresh_support), fresh_binding, fresh_authority,
-            fresh_reason, fresh_control, request["identity"])
+            fresh_reason, fresh_control, request["identity"],
+            self.rehearsal_unavailable_custody.pop(ordinal, None),
+            self.rehearsal_selected_custody.pop(ordinal, None),
+            request["source_seed"])
 
     def rows(self, ordinal: int):
         return self.lesson(ordinal).direct

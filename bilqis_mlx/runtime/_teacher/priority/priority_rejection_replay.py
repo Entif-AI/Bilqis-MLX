@@ -193,6 +193,42 @@ def current_rejection_outcomes(run_dir, parent, cache):
     return _current_projection(run_dir, parent, cache).outcomes_view()
 
 
+def current_exact_misses(run_dir, parent, cache, capability):
+    """Return authenticated current-generation accepted-parent exact misses.
+
+    Rejection evidence may carry a miss only after C05 minted it from the accepted
+    parent's independently scored assessment.  Candidate-side failures never mint
+    replay debt here.  A physically exercised miss is bounded to one candidate
+    horizon in the same accepted generation.
+    """
+    from bilqis_mlx.runtime.exact_miss_replay import (
+        validate_exact_miss_authority_record, validate_exact_miss_record,
+    )
+    projection = _current_projection(run_dir, parent, cache)
+    available, attempted = {}, set()
+    for evidence in tuple(projection.evidence_rows):
+        for digest in (*tuple(evidence.get("exact_replay_delivered", ())),
+                       *tuple(evidence.get("exact_replay_attempted", ()))):
+            if isinstance(digest, str):
+                attempted.add(digest)
+        records = evidence.get("exact_misses", ())
+        if not isinstance(records, (tuple, list)):
+            _invalid("BAMF_EXACT_MISS_REPLAY_EVIDENCE_INVALID")
+        validated = tuple(validate_exact_miss_record(raw) for raw in records)
+        if validated:
+            validate_exact_miss_authority_record(
+                evidence.get("exact_miss_authority"), validated)
+        for miss in validated:
+            if (miss["run_id"] != cache.run_id
+                    or miss["accepted_generation"] != cache.generation
+                    or miss["accepted_manifest_sha256"] != cache.accepted_manifest_sha256):
+                _invalid("BAMF_EXACT_MISS_REPLAY_CURRENTNESS_DRIFT")
+            if miss["capability_id"] == capability:
+                available[miss["exact_miss_sha256"]] = miss
+    return tuple(
+        available[key] for key in sorted(available) if key not in attempted)
+
+
 def authenticated_rejection_event(event, parent, manifest_sha256):
     """Validate one persisted C16.3 rejection against its accepted generation."""
     cache = SimpleNamespace(
@@ -283,7 +319,8 @@ def candidate_step_horizon(run_dir, parent, cache, capability, configured_steps)
 
 __all__ = (
     "authenticated_rejection_event", "candidate_step_horizon",
-    "current_rejections", "current_rejection_outcomes", "ordered_rejections",
+    "current_rejections", "current_rejection_outcomes", "current_exact_misses",
+    "ordered_rejections",
     "current_structural_weaknesses",
     "rejection_attempt_ordinals",
     "rejection_pressure", "rejection_recency",

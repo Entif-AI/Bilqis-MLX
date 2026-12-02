@@ -124,6 +124,85 @@ def test_future_grade_factory_enrichment_reaches_native_lesson_without_runtime_b
     assert lesson.delivered == (*rows, *expected)
 
 
+def test_fresh_target_step_rebinds_enrichment_to_the_same_step_seed():
+    from bilqis_mlx.factory.tests.lifecycle.test_teaching import closed_source_fixture
+
+    _course, graph, sources, answers, release = closed_source_fixture()
+    context = SourceExecutionContext(release, graph, None, sources, answers)
+    capability, seed = "Z.C0", 17
+    rows, authority = context.draw_bound_rows(
+        seed=seed, capability=capability, each=1)
+    selection, _fixture_context, parent = _fixture(capability)
+    selection.offer.release_sha256 = release.release_sha256
+    selection.offer.source_seed = seed
+    selection.offer.source_each = 1
+    selection.offer.source_family_id = authority.source_family_id
+    selection.offer.source_authority = authority
+    selection.offer.rows = lambda: tuple(rows)
+    selection.offer.source_binding_digest = contract_digest(
+        release.source_bindings.by_capability[capability])
+
+    lane = CandidateSourceLane(
+        selection, context, parent, 2, workers=0, executor=None,
+        metrics=SourcePrefetchMetrics(), policy_support_enabled=True)
+    first = lane.lesson(1)
+    second = lane.lesson(2)
+
+    assert second.source_seed != first.source_seed
+    rebound = context.bind_delivery_rows(
+        (*second.direct, *second.enrichment),
+        seed=second.source_seed, capability=capability,
+        direct_each=len(second.direct))
+    assert rebound.seed == second.source_seed
+    assert rebound.content_sha256 == source_content_digest(
+        (*second.direct, *second.enrichment))
+
+
+def test_fresh_target_step_preserves_typed_direct_answer_provider_contract():
+    from bilqis_mlx.curriculum import BOOLEAN_OPERATORS
+    from bilqis_mlx.factory.curriculum_definition import from_legacy_course
+    from bilqis_mlx.factory.executable_release import compile_executable_factory_release
+    from bilqis_mlx.factory.execution import CurriculumProfile
+    from bilqis_mlx.factory.tests.lifecycle.test_answer_modalities import modalities
+    from bilqis_mlx.factory.tests.test_execution_plan import _synthetic_boolean_course
+
+    course, sources = _synthetic_boolean_course()
+    curriculum, bindings = from_legacy_course(course)
+    answers = modalities()
+    graph = {"tokens": [
+        "padding", "cogal.value.false", "cogal.value.true",
+        *("cogal.operator." + operator for operator in BOOLEAN_OPERATORS),
+    ]}
+    release = compile_executable_factory_release(
+        curriculum, bindings, CurriculumProfile.full(), sources, answers,
+        source_root=None, graph=graph, verification_seed=17)
+    context = SourceExecutionContext(release, graph, None, sources, answers)
+    capability, seed, each = "B.IDBOOLOPS", 17, 12
+    rows, authority = context.draw_bound_rows(
+        seed=seed, capability=capability, each=each)
+    selection, _fixture_context, parent = _fixture(capability)
+    selection.offer.release_sha256 = release.release_sha256
+    selection.offer.source_seed = seed
+    selection.offer.source_each = each
+    selection.offer.source_family_id = authority.source_family_id
+    selection.offer.source_authority = authority
+    selection.offer.rows = lambda: tuple(rows)
+    selection.offer.source_binding_digest = contract_digest(
+        release.source_bindings.by_capability[capability])
+
+    lane = CandidateSourceLane(
+        selection, context, parent, 2, workers=0, executor=None,
+        metrics=SourcePrefetchMetrics(), policy_support_enabled=True)
+    first, second = lane.lesson(1), lane.lesson(2)
+
+    assert first.source_seed != second.source_seed
+    assert all(row["answer_kind"] == "boolean_operator" for row in second.direct)
+    assert {row["gold"] for row in second.direct} <= set(BOOLEAN_OPERATORS)
+    rebound = context.bind_rows(
+        second.direct, seed=second.source_seed, capability=capability, each=each)
+    assert rebound.content_sha256 == source_content_digest(second.direct)
+
+
 def test_sixteen_step_horizon_reuses_one_source_draw_and_one_content_identity():
     from bilqis_mlx.factory import generation
     from bilqis_mlx.factory.tests.lifecycle.test_teaching import closed_source_fixture
@@ -206,3 +285,51 @@ def test_spawned_native_prefetch_preserves_real_a_identity_source_content():
     assert prepared == tuple(rows)
     assert context.bind_rows(
         prepared, seed=seed, capability=capability, each=each) == authority
+
+
+def test_live_grade_a_fresh_step_is_source_authorized():
+    import json
+    from bilqis_mlx.factory.curriculum_definition import from_legacy_course
+    from bilqis_mlx.factory.executable_release import compile_executable_factory_release
+    from bilqis_mlx.factory.execution import CurriculumProfile
+    from bilqis_mlx.factory.live_answers import live_answer_registry
+    from bilqis_mlx.grade_a_probe import read_sources
+    from bilqis_mlx.grade_a_release import accepted_grade_a
+    from bilqis_mlx.live_grade_a import live_course as initial_course
+    from bilqis_mlx.source_adapters.school import live_source_registry
+
+    root = Path(__file__).resolve().parents[5]
+    source_root = root / "vendor" / "legacy-v16"
+    graph = read_sources(source_root)[2]
+    manifest = json.loads((
+        root / "docs/provenance/GRADE_A_CANDIDATE_MANIFEST_V2.json").read_text())
+    curriculum, bindings = from_legacy_course(initial_course(accepted_grade_a(manifest)))
+    sources, answers = live_source_registry(), live_answer_registry()
+    release = compile_executable_factory_release(
+        curriculum, bindings, CurriculumProfile.full(), sources, answers,
+        source_root=source_root, graph=graph, verification_seed=31)
+    context = SourceExecutionContext(release, graph, source_root, sources, answers)
+    capability, seed, each = "A.IDENTITY", 31, 4
+    rows, authority = context.draw_bound_rows(
+        seed=seed, capability=capability, each=each)
+    selection, _fixture_context, parent = _fixture(capability)
+    selection.offer.release_sha256 = release.release_sha256
+    selection.offer.source_seed = seed
+    selection.offer.source_each = each
+    selection.offer.source_family_id = authority.source_family_id
+    selection.offer.source_authority = authority
+    selection.offer.rows = lambda: tuple(rows)
+    selection.offer.source_binding_digest = contract_digest(
+        release.source_bindings.by_capability[capability])
+
+    lane = CandidateSourceLane(
+        selection, context, parent, 2, workers=0, executor=None,
+        metrics=SourcePrefetchMetrics(), policy_support_enabled=True)
+    first, second = lane.lesson(1), lane.lesson(2)
+
+    assert first.source_seed == seed
+    assert second.source_seed != seed
+    assert first.direct != second.direct
+    rebound = context.bind_rows(
+        second.direct, seed=second.source_seed, capability=capability, each=each)
+    assert rebound.content_sha256 == source_content_digest(second.direct)

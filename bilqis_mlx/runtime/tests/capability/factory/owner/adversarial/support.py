@@ -109,6 +109,7 @@ def _evaluate_foundation_owner(source, candidate, target, fixed, fresh,
                         }),
                     object(), SimpleNamespace(
                         run_id="fixture-run",
+                        generation=0,
                         accepted_manifest_sha256="0" * 64,
                         source_authority_registry_sha256=None))),
                 require_current_retention_source_rows=Mock(
@@ -139,8 +140,12 @@ def _evaluate_foundation_owner(source, candidate, target, fixed, fresh,
                 factory_complete_solver=Mock(side_effect=(
                     (object(), "b" * 64), (object(), "c" * 64))),
                 evaluate_capabilities=Mock(return_value=object()),
-                AssessmentPair=Mock(return_value=object()),
+                AssessmentPair=Mock(return_value=SimpleNamespace(
+                    parent=object(), candidate=object())),
                 evaluate_target_gate=Mock(return_value=target_gate_decision),
+            ), patch.object(
+                local_screen, "capture_accepted_parent_exact_misses",
+                return_value=None,
             ), patch.multiple(
                 local_screen,
                 _cohort=Mock(return_value=SimpleNamespace(

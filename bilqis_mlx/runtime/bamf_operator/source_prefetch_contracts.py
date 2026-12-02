@@ -24,7 +24,8 @@ _BASE_REQUEST_FIELDS = frozenset({
     "rehearsal_rows_sha256", "content_identity", "visit_id",
     "candidate_step", "parent_optimizer_step", "executable_release",
     "source_rows", "prior_rows", "preservation_rows",
-    "retention_support_rows", "rehearsal_bindings", "teaching_enrichment_rows",
+    "retention_support_rows", "exact_replay_rows", "rehearsal_bindings",
+    "teaching_enrichment_rows",
 })
 _FRESH_REQUEST_FIELDS = frozenset({
     "fresh_support_rows", "fresh_support_binding", "fresh_support_depth_control",
@@ -64,6 +65,7 @@ def _lesson_rows(selection, source_context, ordinal, enrichment_rows,
         "preservation": () if rehearsal is None else tuple(rehearsal.preservation),
         "retention_support": (
             () if rehearsal is None else tuple(rehearsal.retention_support)),
+        "exact_replay": (() if rehearsal is None else tuple(rehearsal.exact_replay)),
     }
     bindings = () if rehearsal is None else tuple(rehearsal.bindings)
     return tuple(enrichment_rows), role_rows, bindings
@@ -90,7 +92,7 @@ def _fresh_request_payload(fresh_support: FreshSupportSpecimen | None) -> dict:
 def priority_source_request(
         selection, source_context, parent, ordinal: int, *, enrichment_rows=None,
         rehearsal_plan=None, rehearsal=None,
-        fresh_support: FreshSupportSpecimen | None = None) -> dict:
+        fresh_support: FreshSupportSpecimen | None = None, target_batch=None) -> dict:
     """Bind one pure worker request to the exact accepted candidate step."""
     if type(ordinal) is not int or ordinal < 1:
         _invalid("BAMF_SOURCE_PREFETCH_STEP_INVALID")
@@ -98,12 +100,21 @@ def priority_source_request(
     enrichment, role_rows, bindings = _lesson_rows(
         selection, source_context, ordinal, enrichment_rows, rehearsal_plan, rehearsal)
     fresh = _fresh_request_payload(fresh_support)
+    rows, authority, seed = (
+        (offer.rows(), offer.source_authority, offer.source_seed)
+        if target_batch is None else target_batch)
+    if (len(rows) != offer.source_each
+            or any(row.get("capability") != offer.capability_id for row in rows)):
+        _invalid("BAMF_SOURCE_PREFETCH_TARGET_SCOPE_DRIFT")
+    source_family_id = (
+        offer.source_family_id
+        if target_batch is None else authority.source_family_id)
     content_binding = {
         "release_sha256": offer.release_sha256, "capability": offer.capability_id,
-        "source_seed": offer.source_seed, "source_each": offer.source_each,
-        "source_family_id": offer.source_family_id,
+        "source_seed": seed, "source_each": offer.source_each,
+        "source_family_id": source_family_id,
         "source_binding_digest": offer.source_binding_digest,
-        "source_content_sha256": offer.source_authority.content_sha256,
+        "source_content_sha256": authority.content_sha256,
         "teaching_enrichment_sha256": contract_digest(enrichment),
         "rehearsal_plan_sha256": None if rehearsal_plan is None else rehearsal_plan.identity,
         "rehearsal_rows_sha256": contract_digest({"rows": role_rows, "bindings": bindings}),
@@ -120,10 +131,11 @@ def priority_source_request(
     }
     return {
         **binding, "identity": _fingerprint(binding),
-        "executable_release": source_context.release, "source_rows": offer.rows(),
+        "executable_release": source_context.release, "source_rows": rows,
         "prior_rows": list(role_rows["prior"]),
         "preservation_rows": list(role_rows["preservation"]),
         "retention_support_rows": list(role_rows["retention_support"]),
+        "exact_replay_rows": list(role_rows["exact_replay"]),
         "rehearsal_bindings": list(bindings),
         "teaching_enrichment_rows": list(enrichment), **fresh,
     }
@@ -168,7 +180,7 @@ def _validate_base_rows(request):
             or contract_digest(enrichment) != request["teaching_enrichment_sha256"]):
         _invalid("BAMF_SOURCE_PREFETCH_ENRICHMENT_DRIFT")
     roles = {name: tuple(request[name + "_rows"]) for name in (
-        "prior", "preservation", "retention_support")}
+        "prior", "preservation", "retention_support", "exact_replay")}
     bindings = tuple(request["rehearsal_bindings"])
     if (any(type(row) is not dict for rows_ in roles.values() for row in rows_)
             or any(type(item) is not dict for item in bindings)
@@ -222,6 +234,7 @@ def prepare_priority_source_packet(request: dict) -> ImmutableSourcePacket:
         "schema": SCHEMA, "identity": request["identity"], "fresh": list(rows),
         "prior": list(roles["prior"]), "preservation": list(roles["preservation"]),
         "retention_support": list(roles["retention_support"]),
+        "exact_replay": list(roles["exact_replay"]),
         "teaching_enrichment_rows": list(enrichment), **fresh,
     })
 

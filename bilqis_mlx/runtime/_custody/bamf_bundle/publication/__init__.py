@@ -267,6 +267,10 @@ def _publish_locked(
             authority, "parent_candidate_identity_sha256", None))
     _atomic_pointer(pointer_path, pointer)
     reconcile_bamf_outbox(run_dir, published_student)
+    if current is not None:
+        from ..accepted_execution_cache import _accepted_execution_publication
+        _accepted_execution_publication(
+            run_dir, current["manifest_sha256"])
     return pointer
 
 

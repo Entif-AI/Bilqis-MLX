@@ -1,8 +1,8 @@
 {
   "schema": "bilqis.bamf.flow-control-lane/v1",
   "lane": "C",
-  "observed_unified": "7e34256381a1d40707284e0be466dcb15092ec26",
-  "updated_at": "2026-11-23T12:03:00+00:00",
+  "observed_unified": "814114b4ef378ced38585bc89be764b221b4d885",
+  "updated_at": "2026-11-30T22:07:50Z",
   "exception": null,
   "items": [
     {
@@ -650,6 +650,25 @@
       "summary": "#1578 is turned in as ready PR #1601 after consuming current main bb86a59fb (#1597). The audit proves that >32 distinct row-count work items cannot preserve the fixed 32-row logical optimizer objective/update order without crossing sequential AdamW state; a true fused two-step path would be a new cross-owner architecture. Disposable physical 8/16/32 caps preserve the 32-row objective within C08 FP32 atol=1e-6 while reporting separate analytical and actual MLX peak memory. The explicit equal-96-row 8/16/24/32 logical-policy comparison passed the C05 disposable screen in all arms, with 32 rows giving the highest retained-candidate throughput (3.899/hour); durable useful-retentions/hour remains NOT_MEASURED, so the default stays 32. OOM/resource semantics are unchanged. Final reconciled proof is 12 passed + 2 skipped + 5 subtests, zero new smell findings, green structure/module-size/flow-control/py_compile/diff gates. Hosted portable-core then exposed five raw ValueError validation identities as new opaque operator-contract debt; 613932cd routes all five through SCHOOL.BAMF_RESOURCES.INVALID with explicit C08 reason codes. Failing-before produced 5 failures; post-fix focused proof is 2 passed + 4 subtests and error-control-plane reports new debt 0. No human --human-run or production learner mutation occurred.",
       "resume_trigger": null,
       "preserved_branch": "codex/1578-accelerator-work-units-20261123"
+    },
+    {
+      "issue": 1670,
+      "pr": 1673,
+      "state": "TURNED_IN",
+      "head_sha": "abc595ee6fc7ddab84a775bdb25d95e479ba5bf7",
+      "head_sha_role": "final verified implementation/test head before this metadata-only turn-in receipt; native production-semantic witness ran at 408ed42e1d66996cecd1ac7ba57f134f786f01cd before test-fixture and named-constant-only closeout repairs",
+      "summary": "#1670 is turned in as PR #1673 after consuming current main through #1672 and preserving exact failed-specimen replay alongside fresh per-step target semantics. The final native comparison physically delivered exact replay on 4/4 treatment steps from a matched authenticated start with no protected regressions or sovereign learner mutation; retained taught-foundation and exact-specimen deltas were both 0, preserving the issue-required honest null result. Focused exact-replay, merged-fixture, source-prefetch composition, quality, memory-safety and full pre-push gates are green.",
+      "resume_trigger": null,
+      "preserved_branch": "codex/1670-exact-miss-replay-20261130"
+    },
+    {
+      "issue": 1608,
+      "pr": null,
+      "state": "ACTIVE",
+      "head_sha": "f3bc4dd3f8a403cef323f448d11dc74e5f137502",
+      "summary": "Owner continuation of authenticated per-step fresh target rows and seed propagation; retain prior negative treatment evidence without new neural execution. IPR-0220.",
+      "resume_trigger": null,
+      "preserved_branch": "codex/1608-fresh-target-lessons-20261124"
     }
   ]
 }
