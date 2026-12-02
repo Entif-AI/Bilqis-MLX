@@ -129,7 +129,12 @@ def run(args):
     report = {"schema": "bilqis.issue1609-native-qualification/v1", "capability": CAPABILITY}
     with patch.dict(os.environ, {"BILQIS_DATA_PLANE": str(root / "plane.sqlite3")}), \
             host_source_authority_patch(), evidence_mode(strict=False), championship_adviser_session():
+        foundation_started = time.perf_counter()
         base, source, target, parent, context, feature_path = _foundation(root, artifact)
+        report["foundation_wall_seconds"] = time.perf_counter() - foundation_started
+        initial_generation = parent.generation
+        initial_optimizer_step = parent.retained_state.optimizer_step
+        qualification_started = time.perf_counter()
         before, panel_rows = _assessment(context, parent, artifact)
         report["foundation_score_before"] = list(before)
         report["qualification_panel_row_ids"] = [row["id"] for row in panel_rows]
@@ -155,6 +160,15 @@ def run(args):
                 "outcome_scores": [list(item) for item in evaluation.decision.outcome_scores],
                 "training_row_ids": [row["id"] for row in train_rows],
             }
+            target_scores = tuple(
+                item for item in evaluation.decision.outcome_scores
+                if item[0] == CAPABILITY)
+            entry["target_delta"] = (
+                target_scores[0][2] - target_scores[0][1]
+                if len(target_scores) == 1 else None)
+            entry["protected_regressions"] = [
+                list(item) for item in evaluation.decision.outcome_scores
+                if item[0] != CAPABILITY and item[2] < item[1]]
             attempts.append(entry)
             if not decision.accepted:
                 break
@@ -189,28 +203,47 @@ def run(args):
                 report["qualified_role"] = roles[CAPABILITY]
                 break
         report["candidates"] = attempts
+        report["qualification_wall_seconds"] = time.perf_counter() - qualification_started
+        report["accepted_candidate_count"] = sum(
+            1 for item in attempts if item["accepted"])
+        report["retained_generation_count"] = parent.generation - initial_generation
+        report["retained_optimizer_steps"] = (
+            parent.retained_state.optimizer_step - initial_optimizer_step)
+        report["protected_regressions"] = [
+            item for attempt in attempts for item in attempt["protected_regressions"]]
         roles = (parent.championship_state or {}).get("active_roles", {})
         if CAPABILITY not in roles:
             report["result"] = "NO_QUALIFIED_ROLE"
         else:
+            adviser_started = time.perf_counter()
             cache = bind_accepted_execution_cache(target)
             pool = prepare_championship_adviser_pool(
                 target, parent, context, str(artifact), cache, reserve_gib=0.0)
+            report["adviser_pool_wall_seconds"] = time.perf_counter() - adviser_started
             no_op = championship_mentor_supervision(
                 pool, panel_rows[:TRAIN_EACH], source_seed=PANEL_SEED,
                 teacher_strategy={"distill": 0.0})
+            inference_started = time.perf_counter()
             advice = championship_mentor_supervision(
                 pool, panel_rows[:TRAIN_EACH], source_seed=PANEL_SEED,
                 teacher_strategy={"distill": 1.0})
+            report["adviser_inference_wall_seconds"] = time.perf_counter() - inference_started
             after, _ = _assessment(context, parent, artifact)
+            adviser_rows = [row.to_record() for row in advice.rows]
             report.update({
                 "result": "PASS" if advice.physical_inference_launches > 0 else "NO_ADVISER_LAUNCH",
                 "foundation_score_after": list(after),
+                "foundation_correct_delta": after[0] - before[0],
                 "adviser_pool": {"direct": len(pool.direct), "soups": len(pool.soups),
                                  "eligible_roles": pool.eligible_roles},
                 "zero_distill_no_op": no_op is None,
                 "adviser_physical_inference_launches": advice.physical_inference_launches,
-                "adviser_rows": [row.to_record() for row in advice.rows],
+                "adviser_logical_direct_votes": advice.logical_direct_votes,
+                "adviser_logical_soup_votes": advice.logical_soup_votes,
+                "adviser_eligible_rows": len(adviser_rows),
+                "adviser_influenced_rows": sum(
+                    1 for row in adviser_rows if row["influence"] > 0.0),
+                "adviser_rows": adviser_rows,
             })
     report["wall_seconds"] = time.perf_counter() - started
     report["peak_mlx_bytes"] = int(mx.get_peak_memory())
