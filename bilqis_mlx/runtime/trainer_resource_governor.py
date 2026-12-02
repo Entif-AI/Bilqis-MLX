@@ -41,15 +41,90 @@ def governor_active() -> bool:
     return os.environ.get(GOVERNOR_ENV) == GOVERNOR_MODEL
 
 
+def _process_parent_map() -> dict[int, int] | None:
+    completed = subprocess.run(
+        ["ps", "-axo", "pid=,ppid="],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        check=False,
+    )
+    if completed.returncode:
+        return None
+    result = {}
+    for row in completed.stdout.splitlines():
+        fields = row.split()
+        if len(fields) != 2:
+            continue
+        try:
+            pid, parent = (int(value) for value in fields)
+        except ValueError:
+            continue
+        if pid > 0 and parent >= 0:
+            result[pid] = parent
+    return result
+
+
+def _owned_process_ids(root_pid: int) -> tuple[int, ...] | None:
+    parents = _process_parent_map()
+    if parents is None or root_pid not in parents:
+        return None
+    owned = [root_pid]
+    seen = {root_pid}
+    cursor = 0
+    while cursor < len(owned):
+        parent = owned[cursor]
+        cursor += 1
+        for pid, candidate_parent in parents.items():
+            if candidate_parent == parent and pid not in seen:
+                seen.add(pid)
+                owned.append(pid)
+    return tuple(owned)
+
+
+def _owned_process_tree_footprint_bytes(root_pid: int) -> int | None:
+    owned = _owned_process_ids(root_pid)
+    if owned is None:
+        return None
+    total = 0
+    for pid in owned:
+        sample = process_memory_snapshot(pid)
+        if sample is None:
+            refreshed = _process_parent_map()
+            if refreshed is None or pid == root_pid or pid in refreshed:
+                return None
+            continue
+        total += sample.physical_footprint_bytes
+    return total
+
+
+def _kill_owned_process_tree(root_pid: int, signum: int) -> None:
+    owned = _owned_process_ids(root_pid)
+    if owned is not None:
+        for pid in reversed(owned):
+            if pid == root_pid:
+                continue
+            try:
+                os.kill(pid, signum)
+            except ProcessLookupError:
+                pass
+    try:
+        os.killpg(root_pid, signum)
+    except ProcessLookupError:
+        try:
+            os.kill(root_pid, signum)
+        except ProcessLookupError:
+            pass
+
+
 def _physical_footprint_bytes(pid: int) -> int | None:
-    sample = process_memory_snapshot(pid)
-    return None if sample is None else sample.physical_footprint_bytes
+    return _owned_process_tree_footprint_bytes(pid)
 
 
 def supervise_running_process(
         process, *, policy: TrainerMemoryPolicy,
         footprint_bytes=_physical_footprint_bytes, sleep=time.sleep,
-        kill_process_group=os.killpg, on_sample=None) -> GovernorResult:
+        kill_process_group=_kill_owned_process_tree, on_sample=None) -> GovernorResult:
     maximum = 0
     count = 0
     warned = False
@@ -70,7 +145,7 @@ def supervise_running_process(
                 code = process.wait()
                 return GovernorResult(
                     "RESOURCE_GOVERNOR_UNAVAILABLE", code,
-                    "process physical footprint measurement unavailable",
+                    "owned process tree physical footprint measurement unavailable",
                     maximum, count, warned, policy.to_dict())
         else:
             unavailable = 0
@@ -88,7 +163,7 @@ def supervise_running_process(
                 code = process.wait()
                 return GovernorResult(
                     "RESOURCE_ENVELOPE_EXCEEDED", code,
-                    "process physical footprint ceiling", maximum, count, warned,
+                    "owned process tree physical footprint ceiling", maximum, count, warned,
                     policy.to_dict())
         sleep(policy.sample_interval_seconds)
 

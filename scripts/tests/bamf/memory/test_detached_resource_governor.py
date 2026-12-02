@@ -73,6 +73,34 @@ class DetachedResourceGovernorTests(unittest.TestCase):
                 12 * 1024**3,
             )
 
+    def test_env_wrapped_python_worker_records_resource_governor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            snapshot = root / "snapshot"
+            source.mkdir()
+            (source / "subject.py").write_text("VALUE = 'before'\n", encoding="utf-8")
+            snapshot_receipt = _snapshot_workdir(source, snapshot)
+            receipt = root / "receipt.json"
+            args = SimpleNamespace(
+                label="env-resource-governor-test",
+                workdir=snapshot,
+                source_workdir=source,
+                source_sha256=snapshot_receipt["source_sha256"],
+                snapshot_sha256=snapshot_receipt["snapshot_sha256"],
+                log=root / "run.log",
+                receipt=receipt,
+                pid_file=root / "pid",
+                no_notify=True,
+                command=[
+                    "/usr/bin/env", sys.executable, "-B", "-c", "print('bounded')",
+                ],
+            )
+
+            self.assertEqual(_worker(args), 0)
+            result = json.loads(receipt.read_text(encoding="utf-8"))
+            self.assertEqual(result["resource_governor"]["model"], "CR-8s")
+
 
 if __name__ == "__main__":
     unittest.main()

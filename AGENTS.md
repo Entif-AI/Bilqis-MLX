@@ -209,11 +209,15 @@ single successful step does not prove a plateau.
 All human trainer commands and detached Python trainer/research runs must execute
 under **Deh Guhbohnayhituh (CR-8s)**. Its configurable policy ceiling defaults to
 12 GiB and refuses values above 16 GiB. The governor warns at 10 GiB and kills the
-owned process group at 11 GiB, leaving one GiB of sampling/burst headroom below the
-12 GiB policy ceiling. The default sample interval is 20 ms. MLX `set_memory_limit`
-and `set_wired_limit` are secondary allocator controls, not substitutes for this
-external physical-footprint governor. A governor trip is execution-invalid resource
-evidence and never a failed neural treatment.
+owned descendant process tree at 11 GiB, including descendants that create a new
+session/process group, leaving one GiB of sampling/burst headroom below the 12 GiB
+policy ceiling. The default sample interval is 20 ms. Python governance follows the
+effective executable through supported launch wrappers such as `/usr/bin/env`; a
+wrapper must not bypass CR-8s. If the owned tree cannot be enumerated or measured,
+the governor fails closed. MLX `set_memory_limit` and `set_wired_limit` are secondary
+allocator controls, not substitutes for this external aggregate physical-footprint
+governor. A governor trip is execution-invalid resource evidence and never a failed
+neural treatment.
 
 Run `npm run verify:premerge` only when the changed dependency closure is genuinely
 broad enough to justify the repository aggregate runner, or when the human explicitly
