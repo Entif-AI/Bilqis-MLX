@@ -52,7 +52,7 @@ def main() -> int:
 
     def sample(phase: str, **facts) -> dict:
         mx.synchronize()
-        process = process_memory_snapshot()
+        process = process_memory_snapshot(os.getpid())
         record = {
             "phase": phase,
             "wall_seconds": time.perf_counter() - started,
