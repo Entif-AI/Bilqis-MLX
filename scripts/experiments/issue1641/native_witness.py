@@ -75,7 +75,6 @@ def _phase_context(stage: Path, rt):
     source = root / "vendor/legacy-v16"
     if not artifact.is_dir() or not source.is_dir():
         raise SystemExit("retained A01 artifact and pinned legacy source are required")
-    output.parent.mkdir(parents=True, exist_ok=True)
     with rt.host_source_authority_patch(rt.COMBINED_REGISTRY), rt.patch(
             "bilqis_mlx.runtime.foundation_teacher_owner.live_authority",
             return_value=(
@@ -126,6 +125,7 @@ def _execute_phase(stage: Path, horizon: int, output: Path, rt, mode: str) -> di
 
 def _phase(stage: Path, horizon: int, output: Path, mode: str) -> int:
     rt = _phase_runtime()
+    output.parent.mkdir(parents=True, exist_ok=True)
     previous_device = rt.mx.default_device()
     rt.mx.set_default_device(rt.mx.gpu)
     try:
