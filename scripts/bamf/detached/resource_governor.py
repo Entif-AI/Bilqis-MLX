@@ -198,11 +198,12 @@ except ModuleNotFoundError:
             return None
         result = {}
         for row in completed.stdout.splitlines():
-            fields = row.split()
-            if len(fields) != 2:
+            try:
+                pid_text, parent_text = row.split()
+            except ValueError:
                 continue
             try:
-                pid, parent = (int(value) for value in fields)
+                pid, parent = int(pid_text), int(parent_text)
             except ValueError:
                 continue
             if pid > 0 and parent >= 0:
