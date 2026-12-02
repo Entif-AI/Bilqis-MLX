@@ -37,6 +37,7 @@ from scripts.bamf.profiling.issue1628_competence_priority import (
 
 PROBE_VISITS = 10
 PLATEAU_SAMPLES = 6
+LOADED_MLX_FLOOR_BYTES = 256 * 1024**2
 
 
 def _write(path: Path, payload: dict) -> None:
@@ -47,7 +48,8 @@ def _loaded_low_water(samples):
     """Return the latest comparable quiescent states with the learner resident."""
     loaded = tuple(
         sample for sample in samples
-        if sample.mlx_active_bytes is not None and sample.mlx_active_bytes > 0)
+        if sample.mlx_active_bytes is not None
+        and sample.mlx_active_bytes >= LOADED_MLX_FLOOR_BYTES)
     return loaded[-PLATEAU_SAMPLES:]
 
 
