@@ -26,6 +26,7 @@ from bilqis_mlx.runtime.exact_miss_replay import (
 from bilqis_mlx.runtime._factory_identity_evaluation import _raw_issue_owner_evaluation
 from bilqis_mlx.runtime.baseline.lifecycle import BaselineLedger
 from bilqis_mlx.runtime.capability_retention import Decision, DecisionStatus
+from bilqis_mlx.learning.atlas_retention_decision import issue_factory_retention_decision
 from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection_support import (
     CountingPlane, _cache, _parent, _record, _rejection,
 )
@@ -135,15 +136,16 @@ def test_exact_miss_authority_rejects_self_consistent_forged_parent_assessment()
         DecisionStatus.REJECT, "NO_MEASURABLE_TARGET_GAIN",
         miss["parent_generation_sha256"], "b" * 64,
         "c" * 64, "d" * 64)
+    parent_candidate_sha256 = "e" * 64
     evaluation = _raw_issue_owner_evaluation(
-        decision, "e" * 64, "f" * 64, None,
+        decision, parent_candidate_sha256, "f" * 64, None,
         parent_state=object(), candidate_state=object(),
         baseline_ledger=BaselineLedger.empty(),
         accepted_parent_exact_miss_capture=captured)
     authority = issue_exact_miss_authority(evaluation)
     decision_record = {
         "evidence_sha256": decision.evidence_sha256,
-        "parent_generation": decision.parent_generation,
+        "parent_generation": parent_candidate_sha256,
     }
     evidence = {"decision": decision_record, "exact_misses": [miss]}
     durable = require_exact_miss_authority(authority, evidence)
@@ -157,6 +159,34 @@ def test_exact_miss_authority_rejects_self_consistent_forged_parent_assessment()
         require_exact_miss_authority(
             authority, {"decision": decision_record, "exact_misses": [forged]})
     assert exc.value.context["reason"] == "BAMF_EXACT_MISS_AUTHORITY_DRIFT"
+
+
+def test_exact_miss_authority_keeps_parent_candidate_and_assessment_generation_distinct():
+    assessment, instruments, _rows = _fixture()
+    captured = capture_accepted_parent_exact_misses(
+        assessment, instruments, run_id="run", accepted_generation=2,
+        accepted_manifest_sha256="f" * 64,
+        factory_release_sha256="9" * 64,
+        retention_policy_epoch_sha256="a" * 64)
+    miss = captured[0]
+    raw_decision = Decision(
+        DecisionStatus.REJECT, "NO_MEASURABLE_TARGET_GAIN",
+        miss["parent_generation_sha256"], "b" * 64,
+        "c" * 64, "d" * 64)
+    parent_candidate_sha256 = "e" * 64
+    evaluation = _raw_issue_owner_evaluation(
+        raw_decision, parent_candidate_sha256, "f" * 64, None,
+        parent_state=object(), candidate_state=object(),
+        baseline_ledger=BaselineLedger.empty(),
+        accepted_parent_exact_miss_capture=captured)
+    authority = issue_exact_miss_authority(evaluation)
+    published_decision = issue_factory_retention_decision(evaluation).to_record()
+
+    assert published_decision["parent_generation"] == parent_candidate_sha256
+    assert miss["parent_generation_sha256"] != parent_candidate_sha256
+    durable = require_exact_miss_authority(
+        authority, {"decision": published_decision, "exact_misses": [miss]})
+    assert durable["parent_generation_sha256"] == miss["parent_generation_sha256"]
 
 
 def test_live_foundation_provider_rebind_covers_binary_and_typed_numeric(tmp_path):
