@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -41,14 +42,46 @@ def governor_active() -> bool:
     return os.environ.get(GOVERNOR_ENV) == GOVERNOR_MODEL
 
 
-def _physical_footprint_bytes(pid: int) -> int | None:
-    sample = process_memory_snapshot(pid)
-    return None if sample is None else sample.physical_footprint_bytes
+_PROC_LISTALLPIDS = None
+if sys.platform == "darwin":
+    _libproc = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+    _PROC_LISTALLPIDS = _libproc.proc_listallpids
+    _PROC_LISTALLPIDS.argtypes = (ctypes.c_void_p, ctypes.c_int)
+    _PROC_LISTALLPIDS.restype = ctypes.c_int
+
+
+def _process_group_pids(pgid: int) -> tuple[int, ...]:
+    if sys.platform == "darwin":
+        capacity = max(int(_PROC_LISTALLPIDS(None, 0)) + 64, 128)
+        buffer = (ctypes.c_int * capacity)()
+        count = int(_PROC_LISTALLPIDS(buffer, ctypes.sizeof(buffer)))
+        candidates = tuple(pid for pid in buffer[:count] if pid > 0)
+    else:
+        candidates = tuple(
+            int(path.name) for path in Path("/proc").iterdir()
+            if path.name.isdigit())
+    result = []
+    for pid in candidates:
+        try:
+            if os.getpgid(pid) == pgid:
+                result.append(pid)
+        except (OSError, ProcessLookupError, PermissionError):
+            continue
+    return tuple(result)
+
+
+def _process_group_footprint_bytes(pgid: int) -> int | None:
+    samples = tuple(
+        process_memory_snapshot(pid) for pid in _process_group_pids(pgid))
+    measured = tuple(sample for sample in samples if sample is not None)
+    if not measured:
+        return None
+    return sum(sample.physical_footprint_bytes for sample in measured)
 
 
 def supervise_running_process(
         process, *, policy: TrainerMemoryPolicy,
-        footprint_bytes=_physical_footprint_bytes, sleep=time.sleep,
+        footprint_bytes=_process_group_footprint_bytes, sleep=time.sleep,
         kill_process_group=os.killpg, on_sample=None) -> GovernorResult:
     maximum = 0
     count = 0

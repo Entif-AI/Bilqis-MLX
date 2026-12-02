@@ -24,7 +24,8 @@ _BASE_REQUEST_FIELDS = frozenset({
     "rehearsal_rows_sha256", "content_identity", "visit_id",
     "candidate_step", "parent_optimizer_step", "executable_release",
     "source_rows", "prior_rows", "preservation_rows",
-    "retention_support_rows", "rehearsal_bindings", "teaching_enrichment_rows",
+    "retention_support_rows", "exact_replay_rows", "rehearsal_bindings",
+    "teaching_enrichment_rows",
 })
 _FRESH_REQUEST_FIELDS = frozenset({
     "fresh_support_rows", "fresh_support_binding", "fresh_support_depth_control",
@@ -64,6 +65,7 @@ def _lesson_rows(selection, source_context, ordinal, enrichment_rows,
         "preservation": () if rehearsal is None else tuple(rehearsal.preservation),
         "retention_support": (
             () if rehearsal is None else tuple(rehearsal.retention_support)),
+        "exact_replay": (() if rehearsal is None else tuple(rehearsal.exact_replay)),
     }
     bindings = () if rehearsal is None else tuple(rehearsal.bindings)
     return tuple(enrichment_rows), role_rows, bindings
@@ -133,6 +135,7 @@ def priority_source_request(
         "prior_rows": list(role_rows["prior"]),
         "preservation_rows": list(role_rows["preservation"]),
         "retention_support_rows": list(role_rows["retention_support"]),
+        "exact_replay_rows": list(role_rows["exact_replay"]),
         "rehearsal_bindings": list(bindings),
         "teaching_enrichment_rows": list(enrichment), **fresh,
     }
@@ -177,7 +180,7 @@ def _validate_base_rows(request):
             or contract_digest(enrichment) != request["teaching_enrichment_sha256"]):
         _invalid("BAMF_SOURCE_PREFETCH_ENRICHMENT_DRIFT")
     roles = {name: tuple(request[name + "_rows"]) for name in (
-        "prior", "preservation", "retention_support")}
+        "prior", "preservation", "retention_support", "exact_replay")}
     bindings = tuple(request["rehearsal_bindings"])
     if (any(type(row) is not dict for rows_ in roles.values() for row in rows_)
             or any(type(item) is not dict for item in bindings)
@@ -231,6 +234,7 @@ def prepare_priority_source_packet(request: dict) -> ImmutableSourcePacket:
         "schema": SCHEMA, "identity": request["identity"], "fresh": list(rows),
         "prior": list(roles["prior"]), "preservation": list(roles["preservation"]),
         "retention_support": list(roles["retention_support"]),
+        "exact_replay": list(roles["exact_replay"]),
         "teaching_enrichment_rows": list(enrichment), **fresh,
     })
 

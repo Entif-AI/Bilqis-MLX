@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from bilqis_mlx.data_plane import DataPlane
 from bilqis_mlx.runtime import checkpoint_outbox, checkpoints
 from bilqis_mlx.runtime.bamf_bundle.records import canonical
+from bilqis_mlx.semantics.domains import contract_digest
 class CountingPlane:
     def __init__(self, root):
         self.objects = {}
@@ -57,7 +58,19 @@ def _cache(generation=2):
 
 def _rejection(
         plane, ordinal, *, capability="capability:beta", generation=2,
-        journal_ordinal=None):
+        journal_ordinal=None, exact_misses=(), exact_replay_delivered=(),
+        exact_replay_attempted=()):
+    exact_authority = None
+    if exact_misses:
+        body = {
+            "schema": "bilqis.bamf.exact-miss-authority/v1",
+            "decision_evidence_sha256": "d" * 64,
+            "parent_generation_sha256": exact_misses[0]["parent_generation_sha256"],
+            "exact_miss_sha256": [item["exact_miss_sha256"] for item in exact_misses],
+            "parent_assessment_sha256": sorted({
+                item["parent_assessment_sha256"] for item in exact_misses}),
+        }
+        exact_authority = {**body, "authority_sha256": contract_digest(body)}
     evidence = {
         "schema": "bilqis.bamf.c16.3-rejection/v2",
         "rejection_attempt_ordinal": ordinal,
@@ -70,6 +83,12 @@ def _rejection(
         "candidate_optimizer_step": 11 + ordinal,
         "retained_optimizer_step": 11,
         "retention_reason": "retention_gate",
+        **({"exact_misses": list(exact_misses)} if exact_misses else {}),
+        **({"exact_miss_authority": exact_authority} if exact_authority else {}),
+        **({"exact_replay_delivered": list(exact_replay_delivered)}
+           if exact_replay_delivered else {}),
+        **({"exact_replay_attempted": list(exact_replay_attempted)}
+           if exact_replay_attempted else {}),
     }
     authority = {
         "schema": "bilqis.mlx.bamf-rejection-authority/v1",

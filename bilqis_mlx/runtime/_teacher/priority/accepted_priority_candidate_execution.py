@@ -64,6 +64,8 @@ def _candidate_delivery_inputs(
         selection, source_context, prepared_source_rows, prepared_enrichment_rows,
         prepared_rehearsal_rows, rehearsal_by_id, rehearsal_bindings,
         rehearsal_authorities, observation, *, prepared_fresh_support_rows=(),
+        exact_replay_unavailable_reason=None,
+        exact_replay_selected_sha256=None,
         fresh_support_by_id=None, fresh_support_binding=None,
         fresh_support_authority=None, fresh_support_unavailable_reason=None,
         fresh_support_depth_control=None):
@@ -80,6 +82,28 @@ def _candidate_delivery_inputs(
         row for row in rehearsal if role_bindings[row["id"]] == "preservation")
     support = tuple(
         row for row in rehearsal if role_bindings[row["id"]] == "retention_support")
+    exact_replay = tuple(
+        row for row in rehearsal if role_bindings[row["id"]] == "exact_miss_replay")
+    if exact_replay:
+        delivered_sha = binding_records[exact_replay[0]["id"]].get("exact_miss_sha256")
+        if exact_replay_selected_sha256 is None:
+            exact_replay_selected_sha256 = delivered_sha
+        elif exact_replay_selected_sha256 != delivered_sha:
+            _invalid("BAMF_EXACT_MISS_REPLAY_REALIZATION_CONFLICT")
+    if exact_replay and exact_replay_unavailable_reason is not None:
+        _invalid("BAMF_EXACT_MISS_REPLAY_REALIZATION_CONFLICT")
+    exact_controls = {
+        "exact_miss_replay_selected": int(exact_replay_selected_sha256 is not None),
+        "exact_miss_replay_delivered": len(exact_replay),
+    }
+    if exact_replay_selected_sha256 is not None:
+        exact_controls["exact_miss_replay_sha256"] = exact_replay_selected_sha256
+    if exact_replay_unavailable_reason is not None:
+        if (not isinstance(exact_replay_unavailable_reason, str)
+                or not exact_replay_unavailable_reason):
+            _invalid("BAMF_EXACT_MISS_REPLAY_REALIZATION_CONFLICT")
+        exact_controls["exact_miss_replay_unavailable_reason"] = (
+            exact_replay_unavailable_reason)
     fresh_support, fresh_roles, fresh_controls = _fresh_support_inputs(
         source_context, prepared_fresh_support_rows, fresh_support_by_id,
         fresh_support_binding, fresh_support_authority,
@@ -91,10 +115,12 @@ def _candidate_delivery_inputs(
     observation = replace(
         observation, option_rows=rows, seed=offer.source_seed,
         prior=prior, preservation=preservation, support=support,
+        exact_replay=exact_replay,
         controls={
             **observation.controls,
             "fragile_preservation_delivered": len(preservation),
             "retention_support_delivered": len(support), **fresh_controls,
+            **exact_controls,
         },
         **({"enrichment": enrichment} if enrichment else {}),
         **({"fresh_support": fresh_support} if fresh_support else {}))
@@ -196,6 +222,8 @@ def execute_accepted_priority_candidate(selection, source_context,
         prepared_source_rows=None, prepared_enrichment_rows=(),
         prepared_rehearsal_rows=(), rehearsal_by_id=None, rehearsal_bindings=None,
         rehearsal_authorities=None, prepared_fresh_support_rows=(),
+        exact_replay_unavailable_reason=None,
+        exact_replay_selected_sha256=None,
         fresh_support_by_id=None, fresh_support_binding=None, fresh_support_authority=None,
         fresh_support_unavailable_reason=None, fresh_support_depth_control=None,
         candidate_step_started_at=None, source_prepare_wall_seconds=0.0,
@@ -211,6 +239,8 @@ def execute_accepted_priority_candidate(selection, source_context,
      prepared_source, timings, visit_binding) = _candidate_visit_inputs(
         selection, source_context, prepared_source_rows, candidate_visit)
     fresh = dict(
+        exact_replay_unavailable_reason=exact_replay_unavailable_reason,
+        exact_replay_selected_sha256=exact_replay_selected_sha256,
         prepared_fresh_support_rows=prepared_fresh_support_rows,
         fresh_support_by_id=fresh_support_by_id, fresh_support_binding=fresh_support_binding,
         fresh_support_authority=fresh_support_authority,

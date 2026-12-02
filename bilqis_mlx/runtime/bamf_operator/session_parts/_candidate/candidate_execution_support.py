@@ -14,6 +14,7 @@ def _mentor_observation(
         "prior": tuple(getattr(lesson, "prior", ())),
         "preservation": tuple(getattr(lesson, "preservation", ())),
         "support": tuple(getattr(lesson, "retention_support", ())),
+        "exact_replay": tuple(getattr(lesson, "exact_replay", ())),
         "fresh_support": tuple(getattr(lesson, "fresh_support", ())),
     }
     if adviser_pool is None:
@@ -60,6 +61,7 @@ def _lesson_for_step(source_lane, rows, ordinal):
         *tuple(getattr(lesson, "prior", ())),
         *tuple(getattr(lesson, "preservation", ())),
         *tuple(getattr(lesson, "retention_support", ())),
+        *tuple(getattr(lesson, "exact_replay", ())),
     )
     return lesson, lesson.direct, lesson.enrichment, rehearsal_rows
 
@@ -159,6 +161,7 @@ def _step_source_inputs(source_lane, rows, ordinal, prepared_host_step, *, measu
             *tuple(getattr(lesson, "prior", ())),
             *tuple(getattr(lesson, "preservation", ())),
             *tuple(getattr(lesson, "retention_support", ())),
+            *tuple(getattr(lesson, "exact_replay", ())),
         )
         pipeline_kwargs = {
             "prepared_learning_first_source_inputs":
