@@ -233,8 +233,6 @@ def _worker(args) -> int:
     run = folder / "run"
     plane = folder / "plane.sqlite3"
     mx.set_default_device(mx.gpu)
-    mx.set_cache_limit(0)
-    mx.set_memory_limit(32 * 1024**3)
     before_parent = load_accepted_generation(run)
     before_step = before_parent.retained_state.optimizer_step
     before_manifest = json.loads((run / "bamf-state.json").read_text())["manifest_sha256"]
