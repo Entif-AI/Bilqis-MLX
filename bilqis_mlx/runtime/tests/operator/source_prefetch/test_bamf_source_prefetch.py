@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from bilqis_mlx.errors import BilqisError
+from bilqis_mlx.errors import BilqisError, ErrorBus, SCHOOL
 from bilqis_mlx.runtime.bamf_operator.session import operate_bamf
 from bilqis_mlx.runtime.bamf_operator.source_prefetch import (
     CandidateSourceLane,
@@ -320,7 +320,9 @@ def test_prefetched_lesson_rechecks_offer_currentness_before_use():
     def require_current(source_context, current_parent):
         calls.append((source_context, current_parent))
         if stale["value"]:
-            raise RuntimeError("stale accepted/source authority")
+            ErrorBus.raise_(
+                SCHOOL.BAMF_RESOURCES.INVALID,
+                reason="BAMF_SOURCE_PREFETCH_STALE_AUTHORITY_TEST")
 
     selection.offer.require_qualified_current = require_current
     with ThreadPoolExecutor(max_workers=1) as executor:
@@ -328,7 +330,9 @@ def test_prefetched_lesson_rechecks_offer_currentness_before_use():
             selection, context, parent, 1, workers=1, executor=executor,
             metrics=SourcePrefetchMetrics())
         stale["value"] = True
-        with pytest.raises(RuntimeError, match="stale accepted/source authority"):
+        with pytest.raises(BilqisError) as failure:
             lane.lesson(1)
+
+    assert failure.value.context["reason"] == "BAMF_SOURCE_PREFETCH_STALE_AUTHORITY_TEST"
 
     assert calls == [(context, parent), (context, parent)]
