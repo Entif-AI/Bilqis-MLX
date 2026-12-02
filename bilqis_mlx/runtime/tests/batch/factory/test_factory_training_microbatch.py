@@ -31,6 +31,7 @@ candidate_components = sys.modules[factory_training._resource_plan.__module__]
 class FactoryTrainingResourcePolicyTests(unittest.TestCase):
     def test_default_resource_plan_inherits_cr8s_warning_budget_and_caps_physical_batch(self):
         budget = object()
+        parent = SimpleNamespace(topology=object(), extents=object())
         with patch.dict(
                 "os.environ",
                 {"BILQIS_TRAINER_MEMORY_CEILING_GIB": "12"},
@@ -44,7 +45,7 @@ class FactoryTrainingResourcePolicyTests(unittest.TestCase):
                 candidate_components, "plan_microbatches",
                 return_value="plan") as planner:
             plan, returned_budget = candidate_components._resource_plan(
-                object(), object(), None)
+                object(), parent, None)
 
         self.assertEqual(plan, "plan")
         self.assertIs(returned_budget, budget)
