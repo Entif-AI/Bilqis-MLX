@@ -660,6 +660,15 @@
       "summary": "Restore bounded exact failed-specimen remedial replay from current accepted learner evidence through current source authority and realized optimizer delivery. Independent #1670 branch/worktree; no sovereign learner mutation.",
       "resume_trigger": null,
       "preserved_branch": "codex/1670-exact-miss-replay-20261130"
+    },
+    {
+      "issue": 1608,
+      "pr": null,
+      "state": "ACTIVE",
+      "head_sha": "f3bc4dd3f8a403cef323f448d11dc74e5f137502",
+      "summary": "Owner continuation of authenticated per-step fresh target rows and seed propagation; retain prior negative treatment evidence without new neural execution. IPR-0220.",
+      "resume_trigger": null,
+      "preserved_branch": "codex/1608-fresh-target-lessons-20261124"
     }
   ]
 }
