@@ -35,7 +35,6 @@ from bilqis_mlx.runtime.factory_task_authority import (
     factory_task_training_goal,
 )
 from bilqis_mlx.runtime.model_topology_v2 import bamf_parameter_census
-from bilqis_mlx.runtime.memory_safety import TrainerMemoryPolicy
 from bilqis_mlx.runtime.task_goal_readout import (
     task_goal_route_plan, task_goal_training_targets,
 )
@@ -50,9 +49,6 @@ from .factory_training_bridge import (
     PreparedFactoryTrainingBatch, prepare_factory_training_batch,
 )
 from .atlas_visit_provenance import BamfVisitProvenance
-
-
-_GOVERNED_MICROBATCH_CAP = 16
 
 
 def _invalid(reason: str):
@@ -169,12 +165,9 @@ def _resource_rows(prepared):
 
 
 def _resource_plan(prepared, parent, memory_budget):
-    governed_default = memory_budget is None
     if memory_budget is None:
-        policy = TrainerMemoryPolicy.from_environment()
         memory_budget = MemoryBudget(
-            bamf_parameter_census(parent.topology, parent.extents),
-            allocation_bytes=policy.warning_bytes)
+            bamf_parameter_census(parent.topology, parent.extents))
     elif not isinstance(memory_budget, MemoryBudget):
         _invalid("FACTORY_TRAINING_MEMORY_BUDGET_INVALID")
     rows = _resource_rows(prepared)
@@ -184,8 +177,6 @@ def _resource_plan(prepared, parent, memory_budget):
         (size for size in reversed(MICROBATCH_SIZES) if size >= len(rows)),
         MICROBATCH_SIZES[0],
     )
-    if governed_default:
-        size_cap = min(size_cap, _GOVERNED_MICROBATCH_CAP)
     return plan_microbatches(
         rows, parent.topology, memory_budget, max_microbatch_size=size_cap,
     ), memory_budget
