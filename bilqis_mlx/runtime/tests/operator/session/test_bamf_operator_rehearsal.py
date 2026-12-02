@@ -206,3 +206,24 @@ def test_exact_replay_unavailable_is_typed_and_keeps_selected_identity_for_backo
     assert rows.exact_replay_unavailable_reason == (
         "BAMF_EXACT_MISS_REPLAY_SPECIMEN_UNAVAILABLE")
     assert rows.exact_replay_selected_sha256 == "e" * 64
+
+
+def test_exact_replay_does_not_duplicate_a_reserved_primary_lesson_row():
+    plan = RehearsalPlan(
+        "Z.C2", "GENERATED-ZETA", (), (), (),
+        "a" * 64, "c" * 64, "d" * 64, "b" * 64,
+        exact_miss={"exact_miss_sha256": "e" * 64})
+    row = {"id": "same-row", "capability": "Z.C2"}
+    authority = NS()
+    binding = {"row_id": "same-row", "exact_miss_sha256": "e" * 64}
+
+    with patch(
+            "bilqis_mlx.runtime.exact_miss_replay.materialize_exact_miss",
+            return_value=(row, authority, binding)):
+        rows = materialize_rehearsal_rows(
+            _BoundSourceContext(), plan, 1, reserved_rows=(row,))
+
+    assert rows.exact_replay == ()
+    assert rows.exact_replay_unavailable_reason == (
+        "BAMF_EXACT_MISS_REPLAY_ALREADY_IN_LESSON")
+    assert rows.exact_replay_selected_sha256 == "e" * 64

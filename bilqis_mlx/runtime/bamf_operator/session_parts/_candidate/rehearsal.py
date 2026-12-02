@@ -177,8 +177,14 @@ def _draw_one(source_context, plan, role, capability, ordinal):
         seed=seed, each=1), authority
 
 
-def materialize_rehearsal_rows(source_context, plan: RehearsalPlan, ordinal: int) -> RehearsalRows:
+def materialize_rehearsal_rows(
+        source_context, plan: RehearsalPlan, ordinal: int, *,
+        reserved_rows=()) -> RehearsalRows:
     """Materialize fresh rows for an already-compiled plan; never expand its scope."""
+    reserved_ids = {
+        row.get("id") for row in tuple(reserved_rows)
+        if isinstance(row, dict) and isinstance(row.get("id"), str)
+    }
     prior_pairs = tuple(_draw_one(source_context, plan, "prior", cap, ordinal)
                         for cap in plan.prior_capability_ids)
     support_pairs = tuple(_draw_one(source_context, plan, "retention_support", cap, ordinal)
@@ -203,9 +209,13 @@ def materialize_rehearsal_rows(source_context, plan: RehearsalPlan, ordinal: int
                     raise
                 exact_replay_unavailable_reason = reason
             else:
-                exact_replay.append(row)
-                bindings.append(binding)
-                authorities.append((row["id"], authority))
+                if row["id"] in reserved_ids:
+                    exact_replay_unavailable_reason = (
+                        "BAMF_EXACT_MISS_REPLAY_ALREADY_IN_LESSON")
+                else:
+                    exact_replay.append(row)
+                    bindings.append(binding)
+                    authorities.append((row["id"], authority))
     preservation = []
     if plan.weakness_records:
         from bilqis_mlx.runtime.structural_weakness_capture import _provider_for_context
