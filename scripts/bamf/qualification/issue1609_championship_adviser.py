@@ -273,14 +273,14 @@ def run(args):
                 target, parent, context, str(artifact), cache, reserve_gib=0.0)
             report["adviser_pool_wall_seconds"] = time.perf_counter() - adviser_started
             no_op = championship_mentor_supervision(
-                pool, panel_rows[:TRAIN_EACH], source_seed=PANEL_SEED,
+                pool, panel_rows[:panel_each], source_seed=panel_seed,
                 teacher_strategy={"distill": 0.0})
             inference_started = time.perf_counter()
             advice = championship_mentor_supervision(
-                pool, panel_rows[:TRAIN_EACH], source_seed=PANEL_SEED,
+                pool, panel_rows[:panel_each], source_seed=panel_seed,
                 teacher_strategy={"distill": 1.0})
             report["adviser_inference_wall_seconds"] = time.perf_counter() - inference_started
-            after, _ = _assessment(context, parent, artifact)
+            after = _assessment(context, parent, artifact, panel_rows, panel_seed)
             adviser_rows = [row.to_record() for row in advice.rows]
             report.update({
                 "result": "PASS" if advice.physical_inference_launches > 0 else "NO_ADVISER_LAUNCH",
