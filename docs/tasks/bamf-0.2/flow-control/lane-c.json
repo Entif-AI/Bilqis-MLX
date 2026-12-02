@@ -662,6 +662,16 @@
       "preserved_branch": "codex/1670-exact-miss-replay-20261130"
     },
     {
+      "issue": 1628,
+      "pr": null,
+      "state": "ACTIVE",
+      "head_sha": "06fbac3294bb7c72b8ee24e48071aebdbd5e88be",
+      "head_sha_role": "exact #1628 implementation plus current-main/#1674 safety integration and CR-8s-aligned native witness head before this metadata-only flow-control receipt",
+      "summary": "#1628 resumes after #1657/#1674 closed the detached descendant-tree memory-containment blocker. Current accepted-learner competence evidence drives ordinary WHAT priority with typed deficient/competent/unmeasured/stale/incompatible states; deterministic owner tests are present. One bounded matched native comparison remains before final turn-in. IPR-0220.",
+      "resume_trigger": null,
+      "preserved_branch": "codex/1628-competence-priority-20261124"
+    },
+    {
       "issue": 1608,
       "pr": null,
       "state": "ACTIVE",
