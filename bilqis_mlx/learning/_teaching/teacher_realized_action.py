@@ -67,6 +67,12 @@ def describe(policy: dict, *, candidate_steps: int, batch_size: int,
         "retention_support_delivered": delivered_total(
             "retention_support_delivered"),
         "fresh_support_delivered": delivered_total("fresh_support_delivered"),
+        "exact_miss_replay_delivered": delivered_total(
+            "exact_miss_replay_delivered"),
+        "exact_miss_replay_selected": delivered_total(
+            "exact_miss_replay_selected"),
+        "exact_miss_replay_unavailable_reasons": mode_counts(
+            "exact_miss_replay_unavailable_reason"),
         "weakness_targets_delivered": delivered_total(
             "weakness_targets_delivered"),
         "priority_weakness_targets_delivered": delivered_total(

@@ -176,7 +176,7 @@ class ObservationCapture:
 
     def delivery(self, release, capability, step, rows, *, option_rows, priority,
                  preservation, support, enrichment, guidance, controls, seed, prior=(),
-                 fresh_support=(), mentors=None):
+                 exact_replay=(), fresh_support=(), mentors=None):
         if not self.enabled:
             return
         source_ids = {row["id"] for row in option_rows}
@@ -188,6 +188,7 @@ class ObservationCapture:
                  "retention_support": {row["id"] for row in support},
                  "enrichment": {row["id"] for row in enrichment},
                  "fresh_support": {row["id"] for row in fresh_support},
+                 "exact_miss_replay": {row["id"] for row in exact_replay},
                  "prior_rehearsal": {row["id"] for row in prior}}
         positioned = []
         for row in rows:

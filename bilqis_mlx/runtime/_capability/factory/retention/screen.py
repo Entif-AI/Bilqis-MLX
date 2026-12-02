@@ -120,7 +120,7 @@ def broad_foundation_retention_screen(
     return (
         decision, parent, candidate_bundle, parent_assessment_cache, comparison,
         fixed_cohort if championship_assessment is not None else None,
-        championship_assessment,
+        championship_assessment, (),
     )
 
 
@@ -187,7 +187,7 @@ def adaptive_retention_screen(
         )
     return (
         decision, parent, candidate_bundle, cache, epoch.identity(target_capability),
-        None, None,
+        None, None, (),
     )
 
 
@@ -200,7 +200,12 @@ def _issue_factory_evaluation(
         is_motif_allocation_transition,
     )
     (decision, parent, candidate, cache, comparison,
-     championship_cohort, championship_assessment) = result
+     championship_cohort, championship_assessment, exact_misses) = result
+    from bilqis_mlx.runtime.exact_miss_replay import AcceptedParentExactMissCapture
+    exact_miss_capture = (
+        exact_misses if type(exact_misses) is AcceptedParentExactMissCapture else None)
+    if exact_miss_capture is None and exact_misses:
+        _invalid("BAMF_C05_EXACT_MISS_CAPTURE_REQUIRED")
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
         strict_mode_enabled,
     )
@@ -263,7 +268,8 @@ def _issue_factory_evaluation(
         parent_binding=parent_binding, candidate_binding=candidate_binding,
         baseline_transition=baseline_transition, baseline_ledger=baseline,
         championship_cohort=championship_cohort,
-        championship_assessment=championship_assessment)
+        championship_assessment=championship_assessment,
+        accepted_parent_exact_miss_capture=exact_miss_capture)
 
 
 def bind_factory_evaluation_issuer(raw_issue, evidence_stage):

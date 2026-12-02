@@ -16,6 +16,9 @@ from bilqis_mlx.runtime.atlas_training_adapter import (
 from bilqis_mlx.runtime.model_topology_v2 import ModelTopologySpecV2
 from bilqis_mlx.runtime.source_execution import SourceExecutionContext
 from bilqis_mlx.runtime.tests.batch.training.visit_provenance_support import visit_provenance
+from bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal import (
+    RehearsalPlan, materialize_rehearsal_rows,
+)
 from bilqis_mlx.semantics.atlas_features import AtlasFeatures, ConceptFeature
 from bilqis_mlx.semantics.cognitive_dependencies import DependencyKind, DependencyRef
 from bilqis_mlx.semantics.context_eligibility import (
@@ -88,6 +91,67 @@ class AtlasTrainingAdapterTest(AtlasTrainingAdapterCase):
         self.assertEqual(
             batch.rows[1].provenance.source_family_id,
             preservation_authority.source_family_id)
+
+    def test_exact_miss_replay_is_a_distinct_authorized_optimizer_row(self):
+        target = self.context.draw_rows(seed=17, capability='Z.C0', each=1)
+        replay_batch, parent_authority = self.context.draw_bound_rows(
+            seed=23, capability='Z.C0', each=2)
+        replay = replay_batch[:1]
+        replay_authority = self.context.bind_authorized_subset_rows(
+            replay_batch, replay, parent_authority)
+        target_authority = self.context.bind_rows(
+            target, seed=17, capability='Z.C0', each=1)
+        rows = (*target, *replay)
+
+        batch = self.compile(
+            rows, delivery_capability='Z.C0', source_authority=target_authority,
+            rehearsal_by_id={replay[0]['id']: 'exact_miss_replay'},
+            rehearsal_authorities={replay[0]['id']: replay_authority})
+
+        self.assertEqual(
+            tuple(row.provenance.row_id for row in batch.rows),
+            (target[0]['id'], replay[0]['id']))
+        self.assertEqual(batch.rows[1].provenance.rehearsal, 'exact_miss_replay')
+        self.assertEqual(
+            batch.rows[1].provenance.source_family_id,
+            replay_authority.source_family_id)
+
+    def test_selected_exact_replay_materializes_into_optimizer_input_end_to_end(self):
+        target = self.context.draw_rows(seed=17, capability='Z.C0', each=1)
+        replay_batch, parent_authority = self.context.draw_bound_rows(
+            seed=23, capability='Z.C0', each=2)
+        replay = replay_batch[:1]
+        replay_authority = self.context.bind_authorized_subset_rows(
+            replay_batch, replay, parent_authority)
+        target_authority = self.context.bind_rows(
+            target, seed=17, capability='Z.C0', each=1)
+        selected = {'exact_miss_sha256': 'e' * 64}
+        plan = RehearsalPlan(
+            'Z.C0', 'Z', (), (), (), 'a' * 64, 'b' * 64, 'c' * 64,
+            'd' * 64, exact_miss=selected)
+        binding = {
+            'row_id': replay[0]['id'], 'role': 'exact_miss_replay',
+            'capability': 'Z.C0', 'seed': replay_authority.seed,
+            'each': replay_authority.each,
+            'source_family_id': replay_authority.source_family_id,
+            'episode_id': replay[0]['episode_id'],
+            'exact_miss_sha256': selected['exact_miss_sha256'],
+        }
+        with patch(
+                'bilqis_mlx.runtime.exact_miss_replay.materialize_exact_miss',
+                return_value=(replay[0], replay_authority, binding)):
+            materialized = materialize_rehearsal_rows(self.context, plan, 1)
+
+        rows = (*target, *materialized.exact_replay)
+        batch = self.compile(
+            rows, delivery_capability='Z.C0', source_authority=target_authority,
+            rehearsal_by_id=materialized.by_id,
+            rehearsal_authorities=materialized.authorities_by_id)
+
+        self.assertEqual(materialized.exact_replay_selected_sha256, 'e' * 64)
+        self.assertEqual(materialized.exact_replay, replay)
+        self.assertEqual(batch.rows[1].provenance.row_id, replay[0]['id'])
+        self.assertEqual(batch.rows[1].provenance.rehearsal, 'exact_miss_replay')
 
     def test_prepared_source_prefix_is_reused_while_step_provenance_changes(self):
         first = self.compile(self.rows, optimizer_step_seed=42)

@@ -68,6 +68,7 @@ def _capture_candidate_result(
         support=observation.support, enrichment=observation.enrichment,
         guidance=observation.guidance, controls=observation.controls,
         seed=observation.seed, cost=cost, prior=observation.prior,
+        exact_replay=observation.exact_replay,
         fresh_support=observation.fresh_support,
         mentors=observation.mentors)
     if strict:

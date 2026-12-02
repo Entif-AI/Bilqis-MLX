@@ -72,7 +72,9 @@ def _artifact() -> Path:
     return artifact
 
 
-def _prepare_run(stage_root: Path, root: Path, source: Path, artifact: Path):
+def _prepare_run(
+        stage_root: Path, root: Path, source: Path, artifact: Path, *,
+        run_id: str = "c05-throughput-profile"):
     run_dir = stage_root / "target"
     source_run = stage_root / "source"
     source_context, _manifest = live_factory_context(root, source)
@@ -93,7 +95,7 @@ def _prepare_run(stage_root: Path, root: Path, source: Path, artifact: Path):
         "result": "READY_FOR_HUMAN_START",
     })
     config = BamfFoundationConfig(
-        source_run_dir=str(source_run), run_id="c05-throughput-profile",
+        source_run_dir=str(source_run), run_id=run_id,
         run_seed=993, semantic_graph=source_context.graph,
         atlas_artifact=identity, optimizer_hyperparameters=HP)
     preflight_bamf_foundation(config, source_context.release, run_dir)

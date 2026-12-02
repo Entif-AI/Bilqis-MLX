@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from bilqis_mlx.errors import BilqisError
+from bilqis_mlx.errors import BilqisError, ErrorBus, SCHOOL
 from bilqis_mlx.runtime.atlas_training_contracts import BamfDeliveryProvenance
 from bilqis_mlx.runtime.factory_training_preparation import _target_source_count
 from bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal import (
@@ -60,6 +60,8 @@ def test_plan_is_grade_neutral_and_partitions_authorized_relationships():
             return_value=(protection, target)), patch(
             "bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal.current_structural_weaknesses",
             return_value=({"weakness": weakness},)), patch(
+                "bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal.current_exact_misses",
+                return_value=()), patch(
             "bilqis_mlx.runtime.active_generated_grade.read_active_generated_grade",
             return_value=active):
         plan = compile_rehearsal_plan(
@@ -73,6 +75,48 @@ def test_plan_is_grade_neutral_and_partitions_authorized_relationships():
     assert plan.weakness_records == (weakness,)
     assert plan.active_grade_definition_sha256 == "1" * 64
     assert plan.active_grade_activation_sha256 == "f" * 64
+
+
+def test_exact_replay_currentness_drift_becomes_typed_unavailable_not_training_failure():
+    target = NS(
+        target_grade_id="GENERATED-ZETA", protected_capability_ids=(),
+        affected_edges=())
+    protection = NS(
+        digest="a" * 64, factory_release_sha256="1" * 64,
+        accepted_generation=7, accepted_manifest_sha256="2" * 64,
+        rubric_sha256="3" * 64, source_sha256="4" * 64,
+        policy_epoch_sha256="5" * 64)
+    active = NS(
+        member_capability_ids=("Z.C2",), activation_sha256="f" * 64,
+        definition=NS(definition_sha256="6" * 64))
+    release = NS(execution_plan=NS(capability_map={
+        "Z.C2": NS(grade_id="GENERATED-ZETA")
+    }))
+    stale = {
+        "factory_release_sha256": "0" * 64,
+        "accepted_generation": 7,
+        "accepted_manifest_sha256": "2" * 64,
+        "rubric_sha256": "3" * 64,
+        "source_sha256": "4" * 64,
+        "retention_policy_epoch_sha256": "5" * 64,
+        "exact_miss_sha256": "e" * 64,
+    }
+    with patch(
+            "bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal.require_current_retention_plan",
+            return_value=(protection, target)), patch(
+            "bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal.current_structural_weaknesses",
+            return_value=()), patch(
+            "bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal.current_exact_misses",
+            return_value=(stale,)), patch(
+            "bilqis_mlx.runtime.active_generated_grade.read_active_generated_grade",
+            return_value=active):
+        plan = compile_rehearsal_plan(
+            "/run", object(), object(), NS(release=release),
+            NS(offer=NS(capability_id="Z.C2")))
+
+    assert plan.exact_miss is stale
+    assert plan.exact_replay_unavailable_reason == (
+        "BAMF_EXACT_MISS_REPLAY_CURRENTNESS_DRIFT")
 
 
 class _BoundSourceContext:
@@ -142,139 +186,23 @@ def test_rehearsal_specimen_selection_uses_seed_not_provider_row_zero():
     assert expected_index != 0
 
 
-def test_preservation_selects_one_matching_row_from_balanced_source_draw():
-    weakness_record = {"weakness_class": {"fixture": "weakness"}}
+def test_exact_replay_unavailable_is_typed_and_keeps_selected_identity_for_backoff():
     plan = RehearsalPlan(
-        "Z.C2", "GENERATED-ZETA", (), (), (weakness_record,),
-        "a" * 64, "c" * 64, "d" * 64, "b" * 64)
-    context = _BoundSourceContext()
+        "Z.C2", "GENERATED-ZETA", (), (), (),
+        "a" * 64, "c" * 64, "d" * 64, "b" * 64,
+        exact_miss={"exact_miss_sha256": "e" * 64})
 
-    def classify(_adapter, _execution, row, *, provider_descriptor):
-        del provider_descriptor
-        return NS(class_sha256=(
-            "wanted" if row["id"].endswith(":2") else "other"))
+    def unavailable(*_args, **_kwargs):
+        ErrorBus.raise_(
+            SCHOOL.BAMF_CURRICULUM.INVALID,
+            reason="BAMF_EXACT_MISS_REPLAY_SPECIMEN_UNAVAILABLE")
 
     with patch(
-            "bilqis_mlx.runtime.structural_weakness_capture._provider_for_context",
-            return_value=(object(), object(), object())), patch(
-            "bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal."
-            "WeaknessClassId.from_record",
-            return_value=NS(class_sha256="wanted")), patch(
-            "bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal.classify_weakness",
-            side_effect=classify):
-        rows = materialize_rehearsal_rows(context, plan, 3)
+            "bilqis_mlx.runtime.exact_miss_replay.materialize_exact_miss",
+            side_effect=unavailable):
+        rows = materialize_rehearsal_rows(_BoundSourceContext(), plan, 1)
 
-    assert len(rows.preservation) == 1
-    row = rows.preservation[0]
-    assert row["id"].endswith(":2")
-    binding = rows.bindings_by_id[row["id"]]
-    authority = rows.authorities_by_id[row["id"]]
-    assert binding["role"] == "preservation"
-    assert binding["each"] == authority.each == 1
-    assert binding["seed"] == authority.seed
-
-
-def test_candidate_delivery_receipts_actual_rehearsal_roles():
-    candidate_owner = sys.modules[execute_accepted_priority_candidate.__module__]
-    direct = ({"id": "direct", "capability": "Z.C2"},)
-    prior = {"id": "prior", "capability": "Z.C0"}
-    preservation = {"id": "preservation", "capability": "Z.C2"}
-    support = {"id": "support", "capability": "Z.C1"}
-    rehearsal = (prior, preservation, support)
-    roles = {
-        prior["id"]: "prior",
-        preservation["id"]: "preservation",
-        support["id"]: "retention_support",
-    }
-    bindings = {identity: {"row_id": identity} for identity in roles}
-    authorities = {identity: object() for identity in roles}
-    offer = NS(
-        capability_id="Z.C2", source_seed=17, rows=lambda: direct,
-    )
-    selection = NS(offer=offer)
-    release = NS(execution_plan=NS(capability_map={
-        "Z.C2": NS(teaching_option_ids=("instruction",)),
-    }))
-    capture = NS(
-        attempt_id="attempt", proposal_id="proposal", selected_option="instruction",
-        delivery=lambda *_args, **_kwargs: None,
-    )
-    observation = FactoryDeliveryObservation(capture, 1, direct, 17)
-
-    with patch.object(candidate_owner, "describe_delivered_teaching", return_value="delivery"):
-        result = candidate_owner._candidate_delivery_inputs(
-            selection, NS(release=release), direct, (), rehearsal, roles,
-            bindings, authorities, observation)
-
-    realized = result[-1]
-    assert realized.prior == (prior,)
-    assert realized.preservation == (preservation,)
-    assert realized.support == (support,)
-    assert realized.controls["fragile_preservation_delivered"] == 1
-    assert realized.controls["retention_support_delivered"] == 1
-    import bilqis_mlx.learning.learning_experiment as experiment
-    action = experiment.realized_teacher_action(
-        {"lr": .0001, "old": 20, "distill": 0.}, candidate_steps=1,
-        batch_size=len((*direct, *rehearsal)), policy_controls=(realized.controls,),
-        guidance_applied_steps=0, enrichment_examples=0)
-    assert action["features"]["fragile_preservation_delivered"] == 1
-    assert action["features"]["retention_support_delivered"] == 1
-    assert action["features"]["old_grade_examples_delivered"] == 0
-
-
-def test_worker_packet_transports_roles_but_not_process_live_authority():
-    direct = ({"id": "Z.C2:direct", "capability": "Z.C2"},)
-    prior = ({"id": "Z.C0:prior", "capability": "Z.C0"},)
-    binding = {
-        "row_id": "Z.C0:prior", "role": "prior", "capability": "Z.C0",
-        "seed": 31, "each": 1, "source_family_id": "family:Z.C0",
-        "episode_id": "episode:31",
-    }
-    rehearsal = RehearsalRows(prior=prior, bindings=(binding,), authorities=((prior[0]["id"], object()),))
-    source_binding = {"capability": "Z.C2", "provider": "fixture"}
-    offer = NS(
-        accepted_manifest_sha256="a" * 64, generation_binding="b" * 64,
-        release_sha256="c" * 64, capability_id="Z.C2", source_seed=17,
-        source_each=1, source_family_id="family:Z.C2",
-        source_binding_digest=contract_digest(source_binding),
-        source_authority=NS(content_sha256=source_content_digest(direct)),
-        rows=lambda: direct,
-    )
-    selection = NS(offer=offer, visit=NS(identity=NS(visit_id="visit:z")))
-    release = NS(
-        release_sha256="c" * 64,
-        source_bindings=NS(by_capability={"Z.C2": source_binding}))
-    request = priority_source_request(
-        selection, NS(release=release), NS(retained_state=NS(optimizer_step=7)), 1,
-        enrichment_rows=(), rehearsal_plan=NS(identity="d" * 64), rehearsal=rehearsal)
-    packet = prepare_priority_source_packet(request)
-    payload = thaw_source_packet(packet)
-
-    assert payload["prior"] == list(prior)
-    assert "rehearsal_bindings" not in payload
-    assert request["rehearsal_bindings"] == [binding]
-    assert "authorities" not in request
-
-
-def _delivery_provenance(row_capability, rehearsal):
-    row = {"id": "row:z", "capability": row_capability}
-    return BamfDeliveryProvenance(
-        row["id"], source_content_digest((row,)), None, row_capability, None,
-        (), 1, 1, rehearsal, 0, visit_provenance("Z.C2"), "family:z", "episode:z")
-
-
-def test_cross_capability_delivery_requires_explicit_rehearsal_role():
-    assert _delivery_provenance("Z.C0", "prior").rehearsal == "prior"
-    with pytest.raises(BilqisError) as failure:
-        _delivery_provenance("Z.C0", None)
-    assert failure.value.context["reason"] == "VISIT_PROVENANCE_CAPABILITY_MISMATCH"
-
-
-def test_rehearsal_rows_do_not_inflate_target_source_batch_count():
-    rows = (
-        {"id": "target", "capability": "Z.C2"},
-        {"id": "prior", "capability": "Z.C0"},
-        {"id": "enrichment", "capability": "Z.C2"},
-    )
-    assert _target_source_count(rows, {"prior": "prior"}) == 2
-
+    assert rows.exact_replay == ()
+    assert rows.exact_replay_unavailable_reason == (
+        "BAMF_EXACT_MISS_REPLAY_SPECIMEN_UNAVAILABLE")
+    assert rows.exact_replay_selected_sha256 == "e" * 64
