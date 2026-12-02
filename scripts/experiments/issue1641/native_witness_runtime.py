@@ -8,12 +8,14 @@ from unittest.mock import patch
 from bilqis_mlx.data_plane import data_plane
 from bilqis_mlx.learning.atlas_acceptance import candidate_identity_digest
 from bilqis_mlx.runtime.bamf_bundle.admission import (
-    accept_and_publish, derive_successor_bundle, load_accepted_generation,
+    accept_and_publish, load_accepted_generation,
 )
 from bilqis_mlx.runtime.bamf_operator import session
 from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
 from bilqis_mlx.runtime.bamf_operator.session_parts.session_support import _execution_context
-from bilqis_mlx.runtime.factory_retention_owner import bind_factory_baseline_successor
+from bilqis_mlx.runtime.active_grade_cadence import (
+    record_active_grade_cadence_attempt,
+)
 from bilqis_mlx.runtime.retention import local_preflight
 
 import bilqis_mlx.runtime.bamf_operator.session_parts.native_session as native_session
@@ -142,16 +144,18 @@ def _require_trace(prepared, trace):
 def publish_baseline_only(run_dir, prepared, evaluation):
     if prepared.status != "ACCEPTED" or evaluation is None:
         raise AssertionError("baseline-only publication requires accepted C05 evaluation")
-    candidate = derive_successor_bundle(
-        prepared.parent, prepared.retained,
-        parent_manifest_sha256=prepared.successor.parent_manifest_sha256,
-        delivery_events=())
-    candidate = bind_factory_baseline_successor(evaluation, candidate)
+    candidate = prepared.successor
+    if candidate is None or candidate.baseline_evidence != evaluation.baseline_ledger.to_record():
+        raise AssertionError("prepared accepted successor lost C05 baseline custody")
     publication = accept_and_publish(
         run_dir, candidate, prepared.retained, decision=prepared.decision,
         feature_sha256=candidate.extents.factor_map_digest,
         reserve_gib=0.0,
         training_authorities=prepared.step.transaction.training_authorities)
+    cadence = (getattr(prepared.selection, "metadata", None) or {}).get("cadence")
+    if cadence is not None:
+        record_active_grade_cadence_attempt(
+            run_dir, cadence, prepared.capability, "RETAINED")
     current = load_accepted_generation(run_dir)
     if (current.generation != prepared.parent.generation + 1
             or current.baseline_evidence is None or current.outbox):
