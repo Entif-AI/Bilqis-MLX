@@ -10,6 +10,7 @@ from bilqis_mlx.learning.atlas_acceptance import candidate_identity_digest
 from bilqis_mlx.runtime.bamf_bundle.admission import (
     accept_and_publish, load_accepted_generation,
 )
+from bilqis_mlx.runtime.bamf_bundle.publication.events import reconcile_bamf_outbox
 from bilqis_mlx.runtime.bamf_operator import session
 from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
 from bilqis_mlx.runtime.bamf_operator.session_parts.session_support import _execution_context
@@ -158,7 +159,9 @@ def publish_baseline_only(run_dir, prepared, evaluation):
             run_dir, cadence, prepared.capability, "RETAINED")
     current = load_accepted_generation(run_dir)
     if (current.generation != prepared.parent.generation + 1
-            or current.baseline_evidence is None or current.outbox):
+            or current.baseline_evidence is None
+            or not reconcile_bamf_outbox(
+                run_dir, current, publish_missing=False)):
         raise AssertionError("disposable baseline-only accepted state is not clean")
     return publication, current
 
