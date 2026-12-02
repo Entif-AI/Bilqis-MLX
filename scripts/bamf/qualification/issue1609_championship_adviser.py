@@ -41,6 +41,7 @@ from bilqis_mlx.runtime.factory_retention_owner import (
     bind_factory_baseline_successor,
     evaluate_factory_retention_candidate,
 )
+from bilqis_mlx.runtime.mlx_memory import training_memory_policy
 from bilqis_mlx.runtime._factory_retention_support import _training_exclusions
 from bilqis_mlx.runtime.state import _fingerprint
 from bilqis_mlx.runtime.tests.capability.factory.owner.bamf_c16_2c_witness_support import (
@@ -117,6 +118,14 @@ def _qualifying_outcome(evaluation) -> bool:
         for capability, _before, after, total in evaluation.decision.outcome_scores)
 
 
+def _mlx_memory_sample() -> dict:
+    return {
+        "active_bytes": int(mx.get_active_memory()),
+        "cache_bytes": int(mx.get_cache_memory()),
+        "peak_bytes": int(mx.get_peak_memory()),
+    }
+
+
 def run(args):
     started = time.perf_counter()
     root = Path(args.run_root).resolve()
@@ -128,7 +137,10 @@ def run(args):
     mx.reset_peak_memory()
     report = {"schema": "bilqis.issue1609-native-qualification/v1", "capability": CAPABILITY}
     with patch.dict(os.environ, {"BILQIS_DATA_PLANE": str(root / "plane.sqlite3")}), \
-            host_source_authority_patch(), evidence_mode(strict=False), championship_adviser_session():
+            training_memory_policy(mx) as memory_policy, host_source_authority_patch(), \
+            evidence_mode(strict=False), championship_adviser_session():
+        report["memory_policy"] = memory_policy
+        report["memory_samples"] = [{"stage": "policy_entered", **_mlx_memory_sample()}]
         foundation_started = time.perf_counter()
         base, source, target, parent, context, feature_path = _foundation(root, artifact)
         report["foundation_wall_seconds"] = time.perf_counter() - foundation_started
@@ -148,8 +160,14 @@ def run(args):
                 target, parent, context, feature_path, artifact,
                 learning_rate=args.learning_rate, horizon=args.steps_per_candidate,
                 capability=CAPABILITY, source_each=TRAIN_EACH,
-                source_seed=PANEL_SEED)
+                source_seed=PANEL_SEED, retain_step_history=False)
             transaction = steps[-1].transaction
+            report["memory_samples"].append({
+                "stage": f"candidate_{attempt}_horizon_complete",
+                **_mlx_memory_sample(),
+            })
+            feature = bind_accepted_execution_feature_context(target, parent, None)
+            object.__setattr__(context, "_accepted_feature_context", feature)
             evaluation = evaluate_factory_retention_candidate(
                 context, transaction, str(artifact), CAPABILITY, run_dir=target,
                 accepted_parent=parent, execution_cache=cache)
@@ -192,10 +210,17 @@ def run(args):
                 target, successor, retained, decision=decision,
                 feature_sha256=successor.extents.factor_map_digest,
                 training_authorities=transaction.training_authorities)
+            report["memory_samples"].append({
+                "stage": f"candidate_{attempt}_published",
+                **_mlx_memory_sample(),
+            })
             entry["generation"] = published["generation"]
             parent = load_accepted_generation(target)
             context = AcceptedRuntimeHost(target).source_context(
                 graph=base.graph, source_root=source)
+            feature = bind_accepted_execution_feature_context(target, parent, None)
+            object.__setattr__(context, "_accepted_feature_context", feature)
+            feature_path = feature.feature_artifact_path
             score, _ = _assessment(context, parent, artifact)
             entry["panel_score"] = list(score)
             roles = (parent.championship_state or {}).get("active_roles", {})
