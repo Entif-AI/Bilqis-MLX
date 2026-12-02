@@ -10,6 +10,9 @@ from bilqis_mlx.semantics.domains import contract_digest
 from .identity import EXACT_REPLAY_ROLE, _invalid, validate_exact_miss_record
 
 
+EXACT_REPLAY_LOWERED_ARITY = 2
+
+
 def materialize_exact_miss(source_context, miss: Mapping):
     """Redraw the bounded source cohort and bind only the exact failed specimen."""
     miss = validate_exact_miss_record(miss)
@@ -60,7 +63,7 @@ def materialize_exact_miss(source_context, miss: Mapping):
         source_root=source_context.source_root, graph=source_context.graph,
         release=source_context.release, capability=execution,
         operator_registry=source_context.operator_registry_for(semantic_release))
-    if (not isinstance(lowered, tuple) or len(lowered) != 2
+    if (not isinstance(lowered, tuple) or len(lowered) != EXACT_REPLAY_LOWERED_ARITY
             or lowerer.implementation_sha256 != miss["lowerer_sha256"]
             or contract_digest(lowered[0]) != miss["goal_sha256"]
             or contract_digest(lowered[1]) != miss["source_binding_sha256"]):
