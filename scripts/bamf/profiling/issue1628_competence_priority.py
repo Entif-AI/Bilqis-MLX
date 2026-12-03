@@ -27,21 +27,6 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import mlx.core as mx
-
-from bilqis_mlx.presentation.operator_cli.bamf_resume_dispatch import (
-    _live_bamf_dashboard_refresh,
-)
-from bilqis_mlx.runtime.bamf_bundle.admission import load_accepted_generation
-from bilqis_mlx.runtime.bamf_operator.session import operate_bamf
-from scripts.bamf.profiling.issue1566_teacher_yield_witness import (
-    SOVEREIGN,
-    _clone_data_plane,
-    _dashboard,
-    _frozen_baseline,
-    _seed_cadence_projection,
-)
-
 VISIT_HORIZON = 12
 BATCH_SIZE = 32
 WALL_MINUTES = 5
@@ -66,6 +51,7 @@ def _publish_clone_owner(plane: Path, obj: Path, digest: str) -> None:
 
 def _seed_curated_projections(run: Path, plane_path: Path, config: dict) -> None:
     from bilqis_mlx.data_plane import data_plane
+    from bilqis_mlx.runtime.bamf_bundle.admission import load_accepted_generation
     from bilqis_mlx.runtime.active_grade_cadence_replay import (
         _canonical, authenticated_cadence_attempts,
     )
@@ -124,6 +110,8 @@ def _seed_curated_projections(run: Path, plane_path: Path, config: dict) -> None
 
 
 def _clone_curated_baseline(folder: Path, baseline_root: Path, config: dict) -> None:
+    from scripts.bamf.profiling.issue1566_teacher_yield_witness import _clone_data_plane
+
     matched = json.loads((baseline_root / "matched-start.json").read_text())
     source_run = Path(matched["baseline"]["run"])
     source_plane = Path(matched["baseline"]["plane"])
@@ -229,6 +217,15 @@ def _reference_summary(events: list[dict]) -> dict:
 
 
 def _worker(args) -> int:
+    import mlx.core as mx
+
+    from bilqis_mlx.presentation.operator_cli.bamf_resume_dispatch import (
+        _live_bamf_dashboard_refresh,
+    )
+    from bilqis_mlx.runtime.bamf_bundle.admission import load_accepted_generation
+    from bilqis_mlx.runtime.bamf_operator.session import operate_bamf
+    from scripts.bamf.profiling.issue1566_teacher_yield_witness import _dashboard
+
     folder = args.output / args.arm
     folder.mkdir(parents=True, exist_ok=True)
     source_guard = None
@@ -350,6 +347,14 @@ def main() -> int:
         source_unchanged = guard == (
             _sha(frozen_run / "bamf-state.json"), _sha(frozen_run / "events.jsonl"))
     else:
+        from bilqis_mlx.runtime.bamf_bundle.admission import load_accepted_generation
+        from scripts.bamf.profiling.issue1566_teacher_yield_witness import (
+            SOVEREIGN,
+            _clone_data_plane,
+            _frozen_baseline,
+            _seed_cadence_projection,
+        )
+
         sovereign_step = load_accepted_generation(SOVEREIGN).retained_state.optimizer_step
         sovereign_bytes = (SOVEREIGN / "events.jsonl").stat().st_size
         with tempfile.TemporaryDirectory(prefix="issue1628-frozen-") as temporary:
