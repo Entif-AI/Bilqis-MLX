@@ -230,6 +230,11 @@ def _reference_summary(events: list[dict]) -> dict:
 
 def _worker(args) -> int:
     folder = args.output / args.arm
+    folder.mkdir(parents=True, exist_ok=True)
+    if args.baseline_root is not None and not (folder / "run").exists():
+        baseline_root = args.baseline_root.resolve()
+        config = json.loads((baseline_root / "configuration.json").read_text())
+        _clone_curated_baseline(folder, baseline_root, config)
     run = folder / "run"
     plane = folder / "plane.sqlite3"
     mx.set_default_device(mx.gpu)
@@ -301,8 +306,6 @@ def main() -> int:
         guard = (_sha(frozen_run / "bamf-state.json"), _sha(frozen_run / "events.jsonl"))
         for arm in ("control", "treatment"):
             folder = args.output / arm
-            folder.mkdir(parents=True)
-            _clone_curated_baseline(folder, baseline_root, config)
             command = [
                 sys.executable, "-B", str(Path(__file__).resolve()),
                 "--output", str(args.output), "--control-module", str(args.control_module),
