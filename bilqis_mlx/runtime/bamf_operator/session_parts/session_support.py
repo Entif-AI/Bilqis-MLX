@@ -48,6 +48,7 @@ class BamfPreparedVisit:
     learning_health: dict | None = None
     rejection_journal_ordinal: int | None = None
     rejection_attempt_ordinal: int | None = None
+    preflight: object | None = None
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,7 @@ class BamfOperatorResult:
     admission_advances: int = 0
     elapsed_seconds: float = 0.0
     stop_receipt_sha256: str | None = None
+    skipped: int = 0
 
 
 def _execution_context(
