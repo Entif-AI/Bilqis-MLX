@@ -8,6 +8,17 @@ from .candidate_execution_support import (
     _observe_shadow_rung, _step_source_inputs,
 )
 
+
+def _retain_completed_step(steps, step):
+    """Keep full strict evidence, but only the live heavy step in ordinary training."""
+    from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
+        strict_mode_enabled,
+    )
+    if strict_mode_enabled():
+        steps.append(step)
+    else:
+        steps[:] = [step]
+
 def _execute_horizon_step(
         ordinal, horizon, source_lane, rows, selection, context, parent,
         atlas_path, feature_path, capture, observer, adviser_pool, candidate,
@@ -142,7 +153,7 @@ def execute_horizon(
                 progress, observe_completed_step_fn, invalid,
                 prepared_host_step=prepared_host_step,
                 candidate_step_started_at=candidate_step_started_at)
-            steps.append(step)
+            _retain_completed_step(steps, step)
             if getattr(candidate, "motif_transition", None) is not None:
                 break
     finally:

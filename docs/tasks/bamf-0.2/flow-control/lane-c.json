@@ -2,7 +2,7 @@
   "schema": "bilqis.bamf.flow-control-lane/v1",
   "lane": "C",
   "observed_unified": "814114b4ef378ced38585bc89be764b221b4d885",
-  "updated_at": "2026-11-30T22:07:50Z",
+  "updated_at": "2026-12-03T19:01:25Z",
   "exception": null,
   "items": [
     {
@@ -660,6 +660,16 @@
       "summary": "#1670 is turned in as PR #1673 after consuming current main through #1672 and preserving exact failed-specimen replay alongside fresh per-step target semantics. The final native comparison physically delivered exact replay on 4/4 treatment steps from a matched authenticated start with no protected regressions or sovereign learner mutation; retained taught-foundation and exact-specimen deltas were both 0, preserving the issue-required honest null result. Focused exact-replay, merged-fixture, source-prefetch composition, quality, memory-safety and full pre-push gates are green.",
       "resume_trigger": null,
       "preserved_branch": "codex/1670-exact-miss-replay-20261130"
+    },
+    {
+      "issue": 1628,
+      "pr": 1676,
+      "state": "TURNED_IN",
+      "head_sha": "c64e11eee06cb63497f78453809934c1766aaa3e",
+      "head_sha_role": "exact reviewed #1628 semantic implementation and witness head before this metadata-only turn-in receipt; includes current-main/#1674 safety integration, CR-8s-aligned native witnesses, exact-replay pipeline compatibility, distinct parent-candidate/C05-assessment authority identities, collision-safe exact replay materialization, retained-memory probes, ordinary-horizon lifetime repair, separately governed matched native arms, and a lightweight compare-only finalizer",
+      "summary": "#1628 is turned in as ready PR #1676 after consuming current main through 8b07f3bf5. Current accepted-learner competence evidence drives ordinary WHAT priority with typed deficient/competent/unmeasured/stale/incompatible states and shared recovery semantics. Focused closeout proof is 34 passed with one disk-reserve-gated live fixture intentionally deselected; diff and flow-control checks are clean. The retained-memory plateau passes. The final matched native campaign kept both arms under the 8 GiB CR-8s envelope and immutable frozen source: control retained 60 steps at 11.456/min, treatment retained 60 at 11.037/min, treatment-minus-control -0.419/min. This is the issue-required honest null/negative result; no sibling HOW/freshness/adviser/maintenance mechanism was added to rescue it. No sovereign learner mutation or self-merge. IPR-0220.",
+      "resume_trigger": null,
+      "preserved_branch": "codex/1628-competence-priority-20261124"
     },
     {
       "issue": 1608,

@@ -10,7 +10,8 @@ from bilqis_mlx.runtime.active_grade_cadence_contracts import ActiveGradeCadence
 from bilqis_mlx.runtime.active_grade_cadence_policy import recovery_members
 from bilqis_mlx.runtime.outcomes.issuance import selection_context
 from bilqis_mlx.runtime.priority_competence import (
-    CapabilityCompetence, CompetenceScore, current_competence, instructional_members,
+    CapabilityCompetence, CompetenceEvidenceState, CompetenceScore,
+    current_competence, instructional_members,
 )
 
 from bilqis_mlx.runtime.tests.teacher.priority.test_active_grade_cadence import (
@@ -116,15 +117,20 @@ def test_current_rejection_uses_parent_not_candidate_and_stale_scores_do_not_sur
     parent.retained_state.optimizer_step += 12
     cache.generation += 1
     cache.accepted_manifest_sha256 = "d" * 64
-    assert all(score == CapabilityCompetence()
-               for score in _project(fixture, (rejection,)).values())
+    stale = _project(fixture, (rejection,))
+    assert all(score.reference is None and score.target is None for score in stale.values())
+    assert stale[PERFECT].to_record()["reason"] == "STALE"
+    assert stale[WEAK].to_record()["reason"] == "STALE"
+    assert stale[UNMEASURED].to_record()["reason"] == "UNMEASURED"
 
 
 def test_incompatible_rubric_and_conflicting_reference_do_not_supply_perfection():
     fixture = _accepted_fixture()
-    wrong = _rejection(fixture, PERFECT, [(PERFECT, 1, 6, 6)])
+    wrong = _rejection(fixture, UNMEASURED, [(UNMEASURED, 1, 6, 6)])
     wrong[4]["how_outcome"]["context"]["rubric_sha256"] = "d" * 64
-    assert _project(fixture, (wrong,))[PERFECT].target is None
+    incompatible = _project(fixture, (wrong,))[UNMEASURED]
+    assert incompatible.target is None
+    assert incompatible.to_record()["reason"] == "INCOMPATIBLE"
     conflict = _rejection(fixture, MEDIUM, [(MEDIUM, 4, 5, 6), (WEAK, 6, 6, 6)])
     weak = _project(fixture, (conflict,))[WEAK]
     assert weak.reference is None
@@ -161,7 +167,29 @@ def test_all_perfect_is_not_grade_certification():
     scores = {cap: CapabilityCompetence(CompetenceScore(6, 6, "FIXED_REFERENCE", SHA))
               for cap in MEMBERS}
     assert instructional_members(MEMBERS, scores) == MEMBERS
-    assert scores[WEAK].to_record()["reason"] == "REFERENCE_PERFECT_CERTIFICATION_DEBT"
+    assert scores[WEAK].to_record()["reason"] == "REFERENCE_PERFECT_NONDEFICIT"
+
+
+def test_charter_fixture_orders_deficits_without_faking_unknown_or_stale_weakness():
+    capabilities = ("A", "B", "C", "D", "E")
+    competence = {
+        "A": CapabilityCompetence(CompetenceScore(2, 6, "FIXED_REFERENCE", SHA)),
+        "B": CapabilityCompetence(CompetenceScore(5, 6, "FIXED_REFERENCE", SHA)),
+        "C": CapabilityCompetence(CompetenceScore(6, 6, "FIXED_REFERENCE", SHA)),
+        "D": CapabilityCompetence(),
+        "E": CapabilityCompetence(currentness_issue=CompetenceEvidenceState.STALE),
+    }
+    _, frontier = learning_first_priority_frontier(
+        SHA, tuple((cap, None) for cap in capabilities), SimpleNamespace(selection=None),
+        0, {}, 0, {}, competence=competence)
+    assert tuple(option.stable_id for option in frontier.options) == (
+        "A", "B", "D", "E", "C")
+    assert competence["A"].to_record()["reason"] == "FIXED_REFERENCE_DEFICIT"
+    assert competence["C"].to_record()["reason"] == "REFERENCE_PERFECT_NONDEFICIT"
+    assert competence["D"].to_record()["reason"] == "UNMEASURED"
+    assert competence["E"].to_record()["reason"] == "STALE"
+    assert competence["A"].to_record()["state"] == "MEASURED_DEFICIENT"
+    assert competence["C"].to_record()["state"] == "MEASURED_COMPETENT"
 
 
 def test_legacy_cadence_migrates_once_and_preserves_history(tmp_path):
@@ -208,3 +236,40 @@ def test_recovery_rotates_equally_weak_members_after_rejected_attempts():
                             recovery_attempt_counts=((WEAK, 2),))
     assert recovery_members(state, MEMBERS, {WEAK: 99}, MEMBERS, scores) == (
         PERFECT, MEDIUM, UNMEASURED)
+
+
+def test_explicit_fixed_reference_for_target_overrides_fresh_sample_priority():
+    fixture = _fixture()
+    rejected = _rejection(fixture, WEAK,
+                          [(WEAK, 6, 6, 6), (MEDIUM, 5, 5, 6)],
+                          fixed_reference_scores=[(WEAK, 2, 4, 6), (MEDIUM, 5, 5, 6)],
+                          fixed_reference_cohort_sha256=SHA)
+    competence = _project(fixture, (rejected,))
+    assert competence[WEAK].reference.correct == 2
+    assert competence[WEAK].target.correct == 6
+    assert competence[MEDIUM].reference.correct == 5
+    assert competence[WEAK].priority < competence[MEDIUM].priority
+
+
+def test_incomplete_explicit_reference_cannot_fall_back_to_inferred_peers():
+    fixture = _fixture()
+    rejected = _rejection(fixture, WEAK,
+                          [(WEAK, 3, 6, 6), (MEDIUM, 5, 5, 6)],
+                          fixed_reference_scores=[(WEAK, 2, 4, 6), (MEDIUM, 6, 6, 6)],
+                          fixed_reference_cohort_sha256=SHA)
+    competence = _project(fixture, (rejected,))
+    assert competence[WEAK].reference is None
+    assert competence[WEAK].target.correct == 3
+    assert competence[MEDIUM].reference is None
+
+
+def test_accepted_target_reference_uses_successor_score_not_fresh_or_parent():
+    fixture = _accepted_fixture()
+    parent, _, _, _ = fixture
+    observation = parent.outbox[0]["how_outcome"]
+    observation["fixed_reference_scores"] = [
+        (MEDIUM, 2, 3, 6), (PERFECT, 5, 6, 6), (WEAK, 3, 2, 6)]
+    observation["fixed_reference_cohort_sha256"] = SHA
+    competence = _project(fixture)
+    assert competence[MEDIUM].reference.correct == 3
+    assert competence[MEDIUM].target.correct == 5

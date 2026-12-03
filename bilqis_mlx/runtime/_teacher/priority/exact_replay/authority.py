@@ -28,6 +28,7 @@ def _sha(value) -> bool:
 class ExactMissAuthority:
     """Process-local proof that an issued C05 evaluation minted these misses."""
     decision_evidence_sha256: str
+    parent_candidate_sha256: str
     parent_generation_sha256: str
     exact_miss_sha256: tuple[str, ...]
     parent_assessment_sha256: tuple[str, ...]
@@ -49,6 +50,7 @@ def _new_authority_owner():
         records = tuple(validate_exact_miss_record(item) for item in misses)
         item = object.__new__(ExactMissAuthority)
         object.__setattr__(item, "decision_evidence_sha256", evaluation.decision.evidence_sha256)
+        object.__setattr__(item, "parent_candidate_sha256", evaluation.parent_candidate_sha256)
         object.__setattr__(item, "parent_generation_sha256", evaluation.decision.parent_generation)
         object.__setattr__(item, "exact_miss_sha256", tuple(
             record["exact_miss_sha256"] for record in records))
@@ -57,14 +59,16 @@ def _new_authority_owner():
         identity = id(item)
         issued[identity] = item
         issued_state[identity] = (
-            item.decision_evidence_sha256, item.parent_generation_sha256,
+            item.decision_evidence_sha256, item.parent_candidate_sha256,
+            item.parent_generation_sha256,
             item.exact_miss_sha256, item.parent_assessment_sha256)
         finalize(item, issued_state.pop, identity, None)
         return item
 
     def require(value, evidence):
         state = (
-            value.decision_evidence_sha256, value.parent_generation_sha256,
+            value.decision_evidence_sha256, value.parent_candidate_sha256,
+            value.parent_generation_sha256,
             value.exact_miss_sha256, value.parent_assessment_sha256,
         ) if type(value) is ExactMissAuthority else None
         if (type(value) is not ExactMissAuthority
@@ -76,7 +80,7 @@ def _new_authority_owner():
         decision = evidence.get("decision")
         if (not isinstance(decision, dict)
                 or decision.get("evidence_sha256") != value.decision_evidence_sha256
-                or decision.get("parent_generation") != value.parent_generation_sha256
+                or decision.get("parent_generation") != value.parent_candidate_sha256
                 or tuple(item["exact_miss_sha256"] for item in misses)
                 != value.exact_miss_sha256
                 or tuple(sorted({item["parent_assessment_sha256"] for item in misses}))

@@ -10,6 +10,9 @@ from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidenc
 from bilqis_mlx.runtime.bamf_operator.session_parts.native_session import (
     candidate_horizon_execution, execute_horizon,
 )
+from bilqis_mlx.runtime.bamf_operator.session_parts._candidate.candidate_execution import (
+    _retain_completed_step,
+)
 from bilqis_mlx.runtime.factory_training_bridge import LearningFirstPreparationCache
 from bilqis_mlx.runtime.bamf_bundle.execution_cache import AcceptedExecutionCache
 
@@ -72,6 +75,24 @@ def test_learning_first_candidate_accepts_exact_replay_pipeline_metadata():
         native_session.execute_learning_first_priority_candidate).parameters
     assert "exact_replay_unavailable_reason" in parameters
     assert "exact_replay_selected_sha256" in parameters
+
+
+def test_learning_first_horizon_retains_only_latest_heavy_step():
+    first, second = object(), object()
+    steps = []
+    with evidence_mode(strict=False):
+        _retain_completed_step(steps, first)
+        _retain_completed_step(steps, second)
+    assert steps == [second]
+
+
+def test_strict_horizon_retains_full_step_ledger():
+    first, second = object(), object()
+    steps = []
+    with evidence_mode(strict=True):
+        _retain_completed_step(steps, first)
+        _retain_completed_step(steps, second)
+    assert steps == [first, second]
 
 
 def test_learning_first_horizon_scopes_one_preparation_cache_to_the_candidate():

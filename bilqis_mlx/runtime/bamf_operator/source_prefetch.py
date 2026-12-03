@@ -187,7 +187,8 @@ class CandidateSourceLane:
         rehearsal = (
             None if self.rehearsal_plan is None else
             materialize_rehearsal_rows(
-                self.source_context, self.rehearsal_plan, ordinal))
+                self.source_context, self.rehearsal_plan, ordinal,
+                reserved_rows=(*target_rows, *enrichment_rows)))
         self.rehearsal_custody[ordinal] = (
             () if rehearsal is None else rehearsal.authorities)
         self.rehearsal_unavailable_custody[ordinal] = (
