@@ -4263,3 +4263,58 @@ valid reuse or materially regressing production-shaped retained-learning through
 
 Object deletion, garbage collection, cache flushing, or a lower isolated memory reading
 alone does not prove the preferred design.
+
+## ADR-160 | 2026-12-03 | Replay-critical durable events close their immutable-evidence dependency graph
+
+**Status:** Accepted by direct owner confirmation on 2026-12-03 while recovering
+the merged #1641 prospective perfect-target preflight path. This refines ADR-147's
+reachability-retention contract without making event ledgers generic retention roots.
+
+**Problem:** ADR-147 intentionally excludes event-ledger paths from data-plane GC
+roots because those ledgers also contain transient benchmarks, replayed observations,
+and other history that must not pin every content-addressed payload forever. The
+`BAMF_PERFECT_TARGET_SKIPPED` receipt introduced by #1641 nevertheless wrote its
+canonical preflight authority to immutable CAS, embedded the complete same authority
+plus its digest in the durable event, and later required the separate CAS object during
+replay. Automatic post-operator maintenance could therefore collect an object that a
+surviving durable event still required, causing a neural-inert resume to fail with
+`BILQIS_DATA_PLANE_OBJECT_MISSING` even though the accepted learner and its own AdamW
+remained intact.
+
+**Decision:** Event ledgers remain excluded as blanket GC roots. Every durable event
+family whose authenticated replay depends on immutable content-addressed evidence MUST
+instead close that dependency explicitly. The owner must choose one of two bounded
+forms: keep the referenced object reachable for the event's governed replay lifetime,
+or make the event self-contained enough to reconstruct the exact canonical object
+bytes and require their digest to equal the recorded content address before restoring
+the immutable object.
+
+For `BAMF_PERFECT_TARGET_SKIPPED`, publication binds exactly two stable named
+data-plane references: the C03 teacher-visit issuance receipt and the C05
+preflight-authority object. ADR-147 already treats named object references as retention
+roots, so ordinary GC needs no event-specific traversal rule. This is targeted
+dependency closure at the owner boundary, not blanket retention of every object
+mentioned by every historical event.
+
+Historical recovery is narrower still. The C03 issuance receipt remains independent
+provenance and MUST already exist. Replay first validates that receipt, the accepted
+run/generation/checkpoint coordinates, the recorded authority digest, ordinary outbox
+lineage, and the complete C05 evidence contract. If and only if the separate C05
+preflight-authority object is then absent, replay may republish the canonical authority
+bytes reconstructed from that authenticated event under the same recorded digest.
+After successful authentication, replay installs the same two named references so the
+recovered dependency closure survives later maintenance. A
+missing C03 receipt, present-but-corrupted object, digest mismatch, incomplete event,
+invalid lineage, or semantically invalid evidence remains fail-closed. Recovery MUST
+NOT synthesize substitute evidence, alter the event, advance cadence, mutate the
+learner/optimizer, or reinterpret a missing object as permission to weaken
+authentication.
+
+**Acceptance:** Regression proof must publish a real neutral skip event, run ordinary
+reachability GC, prove both named replay dependencies remain readable while an
+unrelated transient CAS object is collected, then remove the new named references and
+the C05 authority object to model a pre-repair durable event. After a fresh data-plane
+process boundary, replay must restore byte-identical C05 authority, reinstall both
+references, survive another GC cycle, and preserve neutral cadence behavior. Missing
+independent C03 issuance, tampered event authority, and incompatible current
+learner/source/rubric state must continue to fail closed.

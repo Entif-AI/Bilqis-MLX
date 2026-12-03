@@ -84,21 +84,20 @@ def test_seed_changes_only_with_attempt_identity_and_unissued_token_fails(monkey
         pre.require_preflight(replace(issued))
 
 
-def test_skip_receipt_replays_neutrally_from_real_journal_and_cas(monkeypatch, tmp_path):
+def _skip_replay_fixture(monkeypatch, tmp_path):
     from contextlib import nullcontext
     from bilqis_mlx.data_plane import DataPlane
-    from bilqis_mlx.learning.teacher_visit_identity import record_teacher_visit_receipt
     from bilqis_mlx.runtime import active_grade_cadence_custody, active_grade_cadence_replay
     from bilqis_mlx.runtime.bamf_bundle.publication import preflight as journal
+
     issued, parent, cache, _, _, _, _ = _fixture(monkeypatch, True, True)
     parent.run_identity = N(digest=issued.visit.run_identity_sha256, run_seed=1)
     parent.teacher_state = {'next_seed': 0, 'cursor': 'cursor'}
     parent.parent_manifest_sha256 = 'a'*64
     parent.outbox = ()
     parent.retained_state.custody = N(manifest_sha256=cache.accepted_manifest_sha256)
-    # The deterministic assessment fixture uses a stand-in for authenticated bundle
-    # hydration, but the C03 receipt, event identity, CAS and replay are real.
-    pointer = {'run_id': 'run', 'generation': 1, 'manifest_sha256': cache.accepted_manifest_sha256,
+    pointer = {'run_id': 'run', 'generation': 1,
+               'manifest_sha256': cache.accepted_manifest_sha256,
                'acceptance_sha256': 'b'*64}
     (tmp_path / 'bamf-state.json').write_text('{}')
     plane = DataPlane(tmp_path / 'plane.sqlite3')
@@ -111,8 +110,23 @@ def test_skip_receipt_replays_neutrally_from_real_journal_and_cas(monkeypatch, t
     monkeypatch.setattr(journal, '_live_bundle_manifest', lambda *_: {'optimizer': {'step': 4}})
     monkeypatch.setattr(active_grade_cadence_custody, 'read_current_cadence',
                         lambda _: N(cadence_sha256='a'*64))
-    monkeypatch.setattr(active_grade_cadence_replay, '_accepted_chain', lambda _: {1: (parent, cache.accepted_manifest_sha256)})
-    monkeypatch.setattr(active_grade_cadence_replay, '_current_accepted', lambda _: (pointer, parent))
+    monkeypatch.setattr(active_grade_cadence_replay, '_accepted_chain',
+                        lambda _: {1: (parent, cache.accepted_manifest_sha256)})
+    monkeypatch.setattr(active_grade_cadence_replay, '_current_accepted',
+                        lambda _: (pointer, parent))
+    return issued, parent, cache, plane, journal, active_grade_cadence_replay
+
+
+def test_skip_receipt_replays_neutrally_from_real_journal_and_cas(monkeypatch, tmp_path):
+    from bilqis_mlx.data_plane import DataPlane, REBUILDABLE_OBJECT_REFERENCE_PREFIX
+    from bilqis_mlx._data_plane.maintenance import gc_report
+    from bilqis_mlx.learning.teacher_visit_identity import (
+        record_teacher_visit_receipt, teacher_visit_receipt_sha256,
+    )
+    # The deterministic assessment fixture uses a stand-in for authenticated bundle
+    # hydration, but the C03 receipt, event identity, CAS and replay are real.
+    issued, parent, cache, plane, journal, active_grade_cadence_replay = (
+        _skip_replay_fixture(monkeypatch, tmp_path))
     try:
         record_teacher_visit_receipt(issued.visit)
         receipt = journal.record_perfect_target_skip(tmp_path, parent, issued)
@@ -121,9 +135,51 @@ def test_skip_receipt_replays_neutrally_from_real_journal_and_cas(monkeypatch, t
         assert len(events) == 1
         assert events[0]['event'] == journal.EVENT
         assert journal.authenticate_perfect_target_skip(events[0], parent, cache.accepted_manifest_sha256)['parent_correct'] == pre.C05_PROBE_EACH
+        teacher_receipt = teacher_visit_receipt_sha256(issued.visit)
+        cache_reference = REBUILDABLE_OBJECT_REFERENCE_PREFIX + 'perfect-target-gc-fixture'
+        dead = plane.put_object_reference(cache_reference, b'ordinary transient object')
+        plane.discard_rebuildable_object_reference(cache_reference)
+        (tmp_path / 'bamf-state.json').unlink()
+        gc_report(plane, (tmp_path,), apply=True)
+        assert plane.get_object(receipt)
+        assert plane.get_object(teacher_receipt)
+        with pytest.raises(ValueError, match='BILQIS_DATA_PLANE_OBJECT_MISSING'):
+            plane.get_object(dead)
+        with plane.transaction():
+            plane._db.execute(
+                "DELETE FROM meta WHERE key LIKE 'object_reference_v1:bamf-perfect-target-skip-v1:%'")
+            plane._db.execute("DELETE FROM objects WHERE sha256=?", (receipt,))
+            plane._db.execute("DELETE FROM archived_objects WHERE sha256=?", (receipt,))
+        with pytest.raises(ValueError, match='BILQIS_DATA_PLANE_OBJECT_MISSING'):
+            plane.get_object(receipt)
+        plane.close()
+        plane = DataPlane(tmp_path / 'plane.sqlite3')
+        monkeypatch.setattr('bilqis_mlx.data_plane.data_plane', lambda: plane)
+        monkeypatch.setattr(journal, 'data_plane', lambda: plane)
+        (tmp_path / 'bamf-state.json').write_text('{}')
+        assert journal.authenticate_perfect_target_skip(
+            events[0], parent, cache.accepted_manifest_sha256)['parent_correct'] == pre.C05_PROBE_EACH
+        assert plane.get_object(receipt) == journal.canonical({
+            'run_id': parent.run_id,
+            'generation': parent.generation,
+            'student_manifest_sha256': cache.accepted_manifest_sha256,
+            'optimizer_step': parent.retained_state.optimizer_step,
+            'evidence': events[0]['evidence'],
+        })
+        (tmp_path / 'bamf-state.json').unlink()
+        gc_report(plane, (tmp_path,), apply=True)
+        assert plane.get_object(receipt)
+        assert plane.get_object(teacher_receipt)
+        (tmp_path / 'bamf-state.json').write_text('{}')
         assert active_grade_cadence_replay.rebuild_authenticated_cadence_attempts(tmp_path) == ((issued.cadence, 'target', journal.PERFECT_TARGET_SKIPPED),)
         with pytest.raises(BilqisError):
             journal.authenticate_perfect_target_skip({**events[0], 'optimizer_step': 5}, parent, cache.accepted_manifest_sha256)
+        with plane.transaction():
+            plane._db.execute("DELETE FROM objects WHERE sha256=?", (teacher_receipt,))
+            plane._db.execute("DELETE FROM archived_objects WHERE sha256=?", (teacher_receipt,))
+        with pytest.raises(BilqisError):
+            journal.authenticate_perfect_target_skip(
+                events[0], parent, cache.accepted_manifest_sha256)
     finally:
         plane.close()
 
