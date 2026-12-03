@@ -19,7 +19,7 @@ from bilqis_mlx.runtime.exact_miss_replay import capture_accepted_parent_exact_m
 def foundation_local_retention_screen(
         source_context, parent, candidate_bundle, candidate_state, artifact_path,
         release, plan, target_plan, training, cached_rows, cache, *,
-        observer=None, mastery_debt_min_utility=0.05):
+        observer=None, mastery_debt_min_utility=0.05, preflight=None):
     """Resolve a fresh target pair before any protected candidate inference."""
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
         strict_evidence_enabled,
@@ -38,7 +38,8 @@ def foundation_local_retention_screen(
         source_context, parent, candidate_bundle, candidate_state, artifact_path,
         release, plan, target_plan, training, cached_rows, cache, observer,
         authenticated=authenticated,
-        mastery_debt_min_utility=mastery_debt_min_utility)
+        mastery_debt_min_utility=mastery_debt_min_utility,
+        **({"preflight": preflight} if preflight is not None else {}))
     exact_misses = capture_accepted_parent_exact_misses(
         target_pair.parent, target_instruments,
         run_id=cache.run_id, accepted_generation=cache.generation,

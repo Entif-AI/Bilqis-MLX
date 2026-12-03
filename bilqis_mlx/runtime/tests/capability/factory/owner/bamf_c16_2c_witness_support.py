@@ -90,16 +90,21 @@ def real_candidate_training_step(
 
 def real_candidate_training_horizon(
         target, parent, context, feature_path, artifact, *, learning_rate,
-        horizon, capability=CAPABILITY, source_each=1):
+        horizon, capability=CAPABILITY, source_each=1, source_seed=SOURCE_SEED,
+        retain_step_history=True):
     if type(horizon) is not int or horizon < 1:
         ErrorBus.raise_(
             SCHOOL.BAMF_TRAINING_ADAPTER.INVALID,
             reason="C16_2C_WITNESS_HORIZON_INVALID")
+    if type(retain_step_history) is not bool:
+        ErrorBus.raise_(
+            SCHOOL.BAMF_TRAINING_ADAPTER.INVALID,
+            reason="C16_2C_WITNESS_HISTORY_POLICY_INVALID")
     execution = context.release.execution_plan.capability_map[capability]
     bound, provenance, _policy = bound_visit(
         parent, target, capability, execution.grade_id)
     rows = tuple(context.draw_rows(
-        seed=SOURCE_SEED, capability=capability, each=source_each))
+        seed=source_seed, capability=capability, each=source_each))
     delivery = describe_delivered_teaching(
         context.release, capability, execution.teaching_option_ids[0], rows)
     capture = ObservationCapture(target, {})
@@ -110,15 +115,16 @@ def real_candidate_training_horizon(
     teacher_hp = type(HP)(learning_rate, HP.betas, HP.eps, HP.weight_decay)
     candidate = None
     steps = []
+    last_step = None
     for ordinal in range(1, horizon + 1):
         observation = FactoryDeliveryObservation(
             capture, parent.retained_state.optimizer_step + ordinal,
-            rows, SOURCE_SEED)
+            rows, source_seed)
         step = train_bamf_factory_step(
             target, context, parent, str(artifact), feature_path, rows,
             capability=capability, delivery=delivery,
             requested_count=max(2, len(rows)),
-            source_seed=SOURCE_SEED, source_each=source_each,
+            source_seed=source_seed, source_each=source_each,
             optimizer_step_seed=16 + ordinal, visit_provenance=provenance,
             teacher_strategy={"policy": "c16.2c-disposable-horizon"},
             teacher_hparams=teacher_hp, max_norm=1.0, observation=observation,
@@ -128,8 +134,10 @@ def real_candidate_training_horizon(
             ErrorBus.raise_(
                 SCHOOL.BAMF_TRAINING_ADAPTER.INVALID,
                 reason="C16_2C_WITNESS_HORIZON_DRIFT")
-        steps.append(step)
-    return bound, rows, tuple(steps)
+        if retain_step_history:
+            steps.append(step)
+        last_step = step
+    return bound, rows, tuple(steps) if retain_step_history else (last_step,)
 
 
 def real_candidate_step(
