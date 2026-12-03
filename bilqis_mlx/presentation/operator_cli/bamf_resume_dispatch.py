@@ -49,10 +49,15 @@ def _bamf_operator_admission_status(report):
 
 
 def _prepare_bamf_resume_board(args, run_dir: Path):
-    if not sys.stdout.isatty():
+    stream = (
+        sys.stdout if sys.stdout.isatty()
+        else sys.stderr if sys.stderr.isatty()
+        else None
+    )
+    if stream is None:
         return None
     from bilqis_mlx.presentation.dashboard import build
-    board = build(run_dir, reserve_gib=args.reserve_gib)
+    board = build(run_dir, stream=stream, reserve_gib=args.reserve_gib)
     telemetry = getattr(board, "school_telemetry", None)
     if telemetry is not None:
         telemetry.begin_execution(
@@ -140,8 +145,9 @@ def _finish_bamf_resume(board, args, run_dir: Path, operator_report):
         return True, _print_status(operator_report), None
     from bilqis_mlx.presentation.dashboard import build
     prior_board = board
+    stream = prior_board.stream
     session_baseline = getattr(prior_board, "_bamf_session_visit_baseline", None)
-    board = build(run_dir, reserve_gib=args.reserve_gib)
+    board = build(run_dir, stream=stream, reserve_gib=args.reserve_gib)
     if session_baseline is not None:
         board._bamf_session_visit_baseline = set(session_baseline)
     from bilqis_mlx.presentation.bamf_terminal.accounting import (
