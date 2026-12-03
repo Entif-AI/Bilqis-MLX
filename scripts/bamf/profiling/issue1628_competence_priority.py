@@ -231,9 +231,17 @@ def _reference_summary(events: list[dict]) -> dict:
 def _worker(args) -> int:
     folder = args.output / args.arm
     folder.mkdir(parents=True, exist_ok=True)
+    source_guard = None
+    frozen_run = None
     if args.baseline_root is not None and not (folder / "run").exists():
         baseline_root = args.baseline_root.resolve()
         config = json.loads((baseline_root / "configuration.json").read_text())
+        matched = json.loads((baseline_root / "matched-start.json").read_text())
+        frozen_run = Path(matched["baseline"]["run"])
+        source_guard = (
+            _sha(frozen_run / "bamf-state.json"),
+            _sha(frozen_run / "events.jsonl"),
+        )
         _clone_curated_baseline(folder, baseline_root, config)
     run = folder / "run"
     plane = folder / "plane.sqlite3"
@@ -282,6 +290,11 @@ def _worker(args) -> int:
         "progress_tail": progress[-12:],
         "dashboard_draws": draws["count"],
     }
+    if source_guard is not None and frozen_run is not None:
+        report["frozen_source_unchanged"] = source_guard == (
+            _sha(frozen_run / "bamf-state.json"),
+            _sha(frozen_run / "events.jsonl"),
+        )
     (folder / "result.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     print("ISSUE1628_ARM " + json.dumps(report, sort_keys=True), flush=True)
     return 0
@@ -294,8 +307,29 @@ def main() -> int:
     parser.add_argument("--control-sha256", required=True)
     parser.add_argument("--baseline-root", type=Path)
     parser.add_argument("--arm", choices=("control", "treatment"))
+    parser.add_argument("--compare-only", action="store_true")
     args = parser.parse_args()
     args.output = args.output.resolve()
+    if args.compare_only:
+        control = json.loads((args.output / "control" / "result.json").read_text())
+        treatment = json.loads((args.output / "treatment" / "result.json").read_text())
+        source_unchanged = bool(
+            control.get("frozen_source_unchanged")
+            and treatment.get("frozen_source_unchanged"))
+        comparison = {
+            "schema": "bilqis.bamf.issue1628-competence-priority-witness/v1",
+            "authorizing": False,
+            "frozen_source_unchanged": source_unchanged,
+            "control": control,
+            "treatment": treatment,
+            "retained_steps_per_minute_delta": (
+                treatment["retained_steps_per_minute"]
+                - control["retained_steps_per_minute"]),
+        }
+        (args.output / "comparison.json").write_text(
+            json.dumps(comparison, indent=2, sort_keys=True) + "\n")
+        print("ISSUE1628_COMPARISON " + json.dumps(comparison, sort_keys=True), flush=True)
+        return 0 if source_unchanged else 1
     if args.arm:
         return _worker(args)
     if args.baseline_root is not None:
