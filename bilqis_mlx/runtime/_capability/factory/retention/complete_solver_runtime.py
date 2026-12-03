@@ -26,6 +26,7 @@ class _FactoryCompleteSolverBuilder:
             candidate.retained_state.optimizer.parameters
             if parameters is None else parameters
         )
+        self.launch_telemetry_enabled = self.strict_evidence or parameters is not None
         self.execution_binding = execution_binding(candidate, self.parameters)
         self.generation = self.execution_binding.generation_digest
         self.by_goal = {item.case.goal.goal_id: item for item in instruments}
@@ -96,11 +97,11 @@ class _FactoryCompleteSolverBuilder:
         scalar = self.scalar_proposer(
             self.parameters, batch, plan, authority,
             execution_binding=self.execution_binding)
-        strict_evidence = self.strict_evidence
         telemetry = self.telemetry
+        launch_telemetry_enabled = self.launch_telemetry_enabled
 
         def proposer(request):
-            if strict_evidence:
+            if launch_telemetry_enabled:
                 telemetry["scalar_neural_launches"] += 1
             return scalar(request)
 
@@ -138,7 +139,7 @@ class _FactoryCompleteSolverBuilder:
         return context
 
     def on_launch(self, rows, positions):
-        if not self.strict_evidence:
+        if not self.launch_telemetry_enabled:
             return
         self.telemetry["shared_backbone_launches"] += 1
         self.telemetry["shared_backbone_rows"] += rows
@@ -180,7 +181,7 @@ class _FactoryCompleteSolverBuilder:
             self.context_for, budget,
             contexts_for=self.contexts_for,
             telemetry_for=(
-                (lambda: dict(self.telemetry)) if self.strict_evidence
+                (lambda: dict(self.telemetry)) if self.launch_telemetry_enabled
                 else (lambda: {})))
 
 

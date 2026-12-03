@@ -220,7 +220,9 @@ def execute_selected_visit(
                 "PERFECT_TARGET_SKIPPED", parent, selection=selection,
                 capability=capability, preflight=preflight)
     adviser_pool = None
-    if strict:
+    roles = (getattr(parent, "championship_state", None) or {}).get("active_roles", {})
+    policy = getattr(selection, "policy", None)
+    if strict or (roles and isinstance(policy, dict) and policy.get("distill", 0.0) != 0):
         from bilqis_mlx.runtime.championship_advisers import prepare_championship_adviser_pool
         adviser_pool = prepare_championship_adviser_pool(
             run_dir, parent, context, atlas_path, adviser_cache, reserve_gib=reserve_gib)
