@@ -177,6 +177,80 @@ def _draw_one(source_context, plan, role, capability, ordinal):
         seed=seed, each=1), authority
 
 
+def _materialize_exact_replay(source_context, plan, reserved_ids):
+    reason = plan.exact_replay_unavailable_reason
+    if plan.exact_miss is None or reason is not None:
+        return (), (), (), reason
+    from bilqis_mlx.errors import BilqisError
+    from bilqis_mlx.runtime.exact_miss_replay import materialize_exact_miss
+    try:
+        row, authority, binding = materialize_exact_miss(
+            source_context, plan.exact_miss)
+    except BilqisError as error:
+        reason = error.context.get("reason")
+        if reason != "BAMF_EXACT_MISS_REPLAY_SPECIMEN_UNAVAILABLE":
+            raise
+        return (), (), (), reason
+    if row["id"] in reserved_ids:
+        return (), (), (), "BAMF_EXACT_MISS_REPLAY_ALREADY_IN_LESSON"
+    return (row,), (binding,), ((row["id"], authority),), None
+
+
+def _materialize_preservation(source_context, plan, ordinal):
+    if not plan.weakness_records:
+        return (), (), ()
+    from bilqis_mlx.runtime.structural_weakness_capture import _provider_for_context
+    execution, adapter, admitted = _provider_for_context(
+        source_context, plan.target_capability_id)
+    preservation, bindings, authorities = [], [], []
+    for record in plan.weakness_records:
+        weakness = WeaknessClassId.from_record(record["weakness_class"])
+        match = match_authority = match_seed = None
+        for attempt in range(16):
+            seed = _seed(
+                plan, "preservation", weakness.class_sha256,
+                ordinal * 16 + attempt)
+            candidates, parent_authority = source_context.draw_bound_rows(
+                seed=seed, capability=plan.target_capability_id,
+                each=_SOURCE_DRAW_EACH)
+            candidates = tuple(candidates)
+            if (len(candidates) != _SOURCE_DRAW_EACH
+                    or any(row.get("capability") != plan.target_capability_id
+                           for row in candidates)):
+                _invalid("BAMF_REHEARSAL_SOURCE_DRAW_INVALID")
+            for row in candidates:
+                classified = classify_weakness(
+                    adapter, execution, row, provider_descriptor=admitted)
+                if (classified is not None
+                        and classified.class_sha256 == weakness.class_sha256):
+                    match = row
+                    match_authority = source_context.bind_authorized_subset_rows(
+                        candidates, (row,), parent_authority)
+                    match_seed = seed
+                    break
+            if match is not None:
+                break
+        if match is None or match_authority is None or match_seed is None:
+            _invalid("BAMF_REHEARSAL_WEAKNESS_SPECIMEN_UNAVAILABLE")
+        preservation.append(match)
+        bindings.append(_binding(
+            source_context, match, match_authority, role="preservation",
+            capability=plan.target_capability_id, seed=match_seed, each=1))
+        authorities.append((match["id"], match_authority))
+    return tuple(preservation), tuple(bindings), tuple(authorities)
+
+
+def _validate_materialized_rows(rows):
+    ids = [row["id"] for row in (
+        *rows.prior, *rows.preservation, *rows.retention_support, *rows.exact_replay)]
+    if len(ids) != len(set(ids)):
+        _invalid("BAMF_REHEARSAL_ROW_ID_COLLISION")
+    if set(ids) != set(rows.bindings_by_id):
+        _invalid("BAMF_REHEARSAL_BINDING_COVERAGE_INVALID")
+    if set(ids) != set(rows.authorities_by_id):
+        _invalid("BAMF_REHEARSAL_AUTHORITY_COVERAGE_INVALID")
+
+
 def materialize_rehearsal_rows(
         source_context, plan: RehearsalPlan, ordinal: int, *,
         reserved_rows=()) -> RehearsalRows:
@@ -194,79 +268,17 @@ def materialize_rehearsal_rows(
     bindings = [record for _row, record, _authority in (*prior_pairs, *support_pairs)]
     authorities = [(row["id"], authority)
                    for row, _record, authority in (*prior_pairs, *support_pairs)]
-    exact_replay = []
-    exact_replay_unavailable_reason = plan.exact_replay_unavailable_reason
-    if plan.exact_miss is not None:
-        from bilqis_mlx.runtime.exact_miss_replay import materialize_exact_miss
-        from bilqis_mlx.errors import BilqisError
-        if exact_replay_unavailable_reason is None:
-            try:
-                row, authority, binding = materialize_exact_miss(
-                    source_context, plan.exact_miss)
-            except BilqisError as error:
-                reason = error.context.get("reason")
-                if reason != "BAMF_EXACT_MISS_REPLAY_SPECIMEN_UNAVAILABLE":
-                    raise
-                exact_replay_unavailable_reason = reason
-            else:
-                if row["id"] in reserved_ids:
-                    exact_replay_unavailable_reason = (
-                        "BAMF_EXACT_MISS_REPLAY_ALREADY_IN_LESSON")
-                else:
-                    exact_replay.append(row)
-                    bindings.append(binding)
-                    authorities.append((row["id"], authority))
-    preservation = []
-    if plan.weakness_records:
-        from bilqis_mlx.runtime.structural_weakness_capture import _provider_for_context
-        execution, adapter, admitted = _provider_for_context(
-            source_context, plan.target_capability_id)
-        for record in plan.weakness_records:
-            weakness = WeaknessClassId.from_record(record["weakness_class"])
-            match = match_authority = match_seed = None
-            for attempt in range(16):
-                seed = _seed(
-                    plan, "preservation", weakness.class_sha256,
-                    ordinal * 16 + attempt)
-                candidates, parent_authority = source_context.draw_bound_rows(
-                    seed=seed, capability=plan.target_capability_id,
-                    each=_SOURCE_DRAW_EACH)
-                candidates = tuple(candidates)
-                if (len(candidates) != _SOURCE_DRAW_EACH
-                        or any(row.get("capability") != plan.target_capability_id
-                               for row in candidates)):
-                    _invalid("BAMF_REHEARSAL_SOURCE_DRAW_INVALID")
-                for row in candidates:
-                    classified = classify_weakness(
-                        adapter, execution, row, provider_descriptor=admitted)
-                    if (classified is not None
-                            and classified.class_sha256 == weakness.class_sha256):
-                        match = row
-                        match_authority = source_context.bind_authorized_subset_rows(
-                            candidates, (row,), parent_authority)
-                        match_seed = seed
-                        break
-                if match is not None:
-                    break
-            if match is None or match_authority is None or match_seed is None:
-                _invalid("BAMF_REHEARSAL_WEAKNESS_SPECIMEN_UNAVAILABLE")
-            preservation.append(match)
-            bindings.append(_binding(
-                source_context, match, match_authority, role="preservation",
-                capability=plan.target_capability_id, seed=match_seed, each=1))
-            authorities.append((match["id"], match_authority))
+    exact_replay, exact_bindings, exact_authorities, exact_replay_unavailable_reason = (
+        _materialize_exact_replay(source_context, plan, reserved_ids))
+    preservation, preservation_bindings, preservation_authorities = (
+        _materialize_preservation(source_context, plan, ordinal))
+    bindings.extend((*exact_bindings, *preservation_bindings))
+    authorities.extend((*exact_authorities, *preservation_authorities))
     rows = RehearsalRows(
-        prior, tuple(preservation), support, tuple(exact_replay),
+        prior, preservation, support, exact_replay,
         tuple(bindings), tuple(authorities), exact_replay_unavailable_reason,
         (None if plan.exact_miss is None else plan.exact_miss["exact_miss_sha256"]))
-    ids = [row["id"] for row in (
-        *rows.prior, *rows.preservation, *rows.retention_support, *rows.exact_replay)]
-    if len(ids) != len(set(ids)):
-        _invalid("BAMF_REHEARSAL_ROW_ID_COLLISION")
-    if set(ids) != set(rows.bindings_by_id):
-        _invalid("BAMF_REHEARSAL_BINDING_COVERAGE_INVALID")
-    if set(ids) != set(rows.authorities_by_id):
-        _invalid("BAMF_REHEARSAL_AUTHORITY_COVERAGE_INVALID")
+    _validate_materialized_rows(rows)
     return rows
 
 
