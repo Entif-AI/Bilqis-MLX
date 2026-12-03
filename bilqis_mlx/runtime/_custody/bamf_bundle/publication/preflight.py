@@ -1,7 +1,7 @@
 """Publish and replay parent-only C05 skip evidence without candidate custody."""
 from pathlib import Path
 
-from bilqis_mlx.data_plane import data_plane
+from bilqis_mlx.data_plane import DataPlaneError, data_plane
 from bilqis_mlx.learning.teacher_visit_identity import (
     TeacherVisitIdentity, require_teacher_visit_receipt,
 )
@@ -19,6 +19,7 @@ PERFECT_TARGET_SKIPPED = "PERFECT_TARGET_SKIPPED"
 PREFLIGHT_EXHAUSTED = "PREFLIGHT_EXHAUSTED"
 EVENT = "BAMF_PERFECT_TARGET_SKIPPED"
 SCHEMA = "bilqis.bamf.c05-perfect-target-skip/v1"
+_REPLAY_REFERENCE_PREFIX = "bamf-perfect-target-skip-v1:"
 
 
 def _evidence(preflight):
@@ -87,7 +88,17 @@ def _check_evidence(evidence, parent, manifest):
             or any(item["answer_sha256"] != item["gold_sha256"]
                    for item in cases)):
         invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
-    require_teacher_visit_receipt(identity)
+    return require_teacher_visit_receipt(identity)
+
+
+def _retain_replay_objects(plane, digest, raw, teacher_receipt):
+    authority_reference = f"{_REPLAY_REFERENCE_PREFIX}{digest}:c05-authority"
+    teacher_reference = f"{_REPLAY_REFERENCE_PREFIX}{digest}:c03-teacher-visit"
+    if plane.put_object_reference(authority_reference, raw) != digest:
+        invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
+    teacher_raw = plane.get_object(teacher_receipt)
+    if plane.put_object_reference(teacher_reference, teacher_raw) != teacher_receipt:
+        invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
 
 
 def record_perfect_target_skip(run_dir, parent, preflight):
@@ -109,7 +120,8 @@ def record_perfect_target_skip(run_dir, parent, preflight):
         if manifest.get("optimizer", {}).get("step") != step:
             invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
         evidence = _evidence(preflight)
-        _check_evidence(evidence, parent, pointer["manifest_sha256"])
+        teacher_receipt = _check_evidence(
+            evidence, parent, pointer["manifest_sha256"])
         authority = {
             "run_id": parent.run_id, "generation": parent.generation,
             "student_manifest_sha256": pointer["manifest_sha256"],
@@ -117,7 +129,7 @@ def record_perfect_target_skip(run_dir, parent, preflight):
         }
         raw = canonical(authority)
         digest = sha(raw)
-        data_plane().put_object(digest, raw)
+        _retain_replay_objects(data_plane(), digest, raw, teacher_receipt)
         event = {"event": EVENT, **authority, "preflight_authority_sha256": digest}
         lineage = {"run_id": parent.run_id, "generation": parent.generation}
         outbox = checkpoint_outbox.with_delivery_outbox(lineage, (event,))["delivery_outbox"]
@@ -144,11 +156,22 @@ def authenticate_perfect_target_skip(event, parent, manifest):
             or authority["student_manifest_sha256"] != manifest
             or authority["optimizer_step"] != parent.retained_state.optimizer_step
             or event.get("preflight_authority_sha256") != digest
-            or data_plane().get_object(digest) != raw
             or not checkpoint_outbox.ordinary_outbox_lineage(
                 {"run_id": parent.run_id, "generation": parent.generation}, [event])):
         invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
-    _check_evidence(authority["evidence"], parent, manifest)
+    teacher_receipt = _check_evidence(authority["evidence"], parent, manifest)
+    plane = data_plane()
+    try:
+        stored = plane.get_object(digest)
+    except ValueError as exc:
+        missing = f"{DataPlaneError.OBJECT_MISSING.value}:{digest}"
+        if str(exc) != missing:
+            raise
+        plane.put_object(digest, raw)
+        stored = plane.get_object(digest)
+    if stored != raw:
+        invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
+    _retain_replay_objects(plane, digest, raw, teacher_receipt)
     return authority["evidence"]
 
 
