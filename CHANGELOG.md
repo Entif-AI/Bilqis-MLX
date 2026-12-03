@@ -2,6 +2,24 @@
 
 All new releases use [Semantic Versioning](https://semver.org/) and Conventional Commit subjects. Dates refer to the tagged source release, not to any claim that a neural student has qualified new capabilities.
 
+## [1.6.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.5.3...v1.6.0) (2026-12-03)
+
+
+### Features
+
+* **bamf:** govern trainer memory growth ([#1669](https://github.com/Entif-AI/Bilqis-MLX/issues/1669)) ([814114b](https://github.com/Entif-AI/Bilqis-MLX/commit/814114b4ef378ced38585bc89be764b221b4d885))
+
+
+### Bug Fixes
+
+* **bamf:** bound detached snapshot storage ([#1667](https://github.com/Entif-AI/Bilqis-MLX/issues/1667)) ([f8f8139](https://github.com/Entif-AI/Bilqis-MLX/commit/f8f8139b3a6b89f5213315297a5346d6825daa45))
+* **bamf:** close retained-generation memory and detached tree containment ([#1674](https://github.com/Entif-AI/Bilqis-MLX/issues/1674)) ([ea49d0c](https://github.com/Entif-AI/Bilqis-MLX/commit/ea49d0c422b6058b984180cfff6852fb86332928))
+* **bamf:** preflight measured perfect targets ([#1641](https://github.com/Entif-AI/Bilqis-MLX/issues/1641)) ([#1662](https://github.com/Entif-AI/Bilqis-MLX/issues/1662)) ([bc45c1f](https://github.com/Entif-AI/Bilqis-MLX/commit/bc45c1f36e847e665811eb3a36750c0f23901a96))
+* **bamf:** restore exact failed-specimen remedial replay ([#1673](https://github.com/Entif-AI/Bilqis-MLX/issues/1673)) ([3ff2d04](https://github.com/Entif-AI/Bilqis-MLX/commit/3ff2d0486b336ae4cf0301a2e46aa650248840b0))
+* **bamf:** restore fresh primary targets per candidate step ([#1672](https://github.com/Entif-AI/Bilqis-MLX/issues/1672)) ([2c23627](https://github.com/Entif-AI/Bilqis-MLX/commit/2c2362787761d5cc72ca0b4a2e619fcdca0e3a43))
+* **bamf:** restore ordinary championship qualification and teaching advice ([#1675](https://github.com/Entif-AI/Bilqis-MLX/issues/1675)) ([5bc1283](https://github.com/Entif-AI/Bilqis-MLX/commit/5bc12832a65052be3c358b87c0908404b23a67a4))
+* **teacher:** restore ordinary previsit diagnostics ([#1643](https://github.com/Entif-AI/Bilqis-MLX/issues/1643)) ([#1660](https://github.com/Entif-AI/Bilqis-MLX/issues/1660)) ([35c33ef](https://github.com/Entif-AI/Bilqis-MLX/commit/35c33efb834096a216c264eefec8566d6e503db7))
+
 ## [1.5.3](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.5.2...v1.5.3) (2026-11-25)
 
 
