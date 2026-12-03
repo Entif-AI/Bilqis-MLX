@@ -11,27 +11,28 @@ from pathlib import Path
 import sys
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import mlx.core as mx
 
+from bilqis_mlx.presentation.operator_cli.bamf_resume_dispatch import (
+    _live_bamf_dashboard_refresh,
+)
 from bilqis_mlx.runtime.bamf_operator.session import operate_bamf
 from bilqis_mlx.runtime.memory_safety import (
     MemoryPlateauPolicy,
     assess_memory_plateau,
     capture_quiescent_memory_sample,
 )
-from scripts.bamf.profiling.issue1628_competence_priority import (
+from scripts.bamf.profiling.issue1566_teacher_yield_witness import _dashboard
+from scripts.bamf.profiling.issue1628.baseline import clone_curated_baseline, sha
+from scripts.bamf.profiling.issue1628.competence_priority import (
     BATCH_SIZE,
     VISIT_HORIZON,
-    _clone_curated_baseline,
     _control_patches,
-    _dashboard,
-    _live_bamf_dashboard_refresh,
     _load_control,
-    _sha,
 )
 
 
@@ -68,8 +69,8 @@ def main() -> int:
     matched = json.loads((baseline_root / "matched-start.json").read_text())
     frozen_run = Path(matched["baseline"]["run"])
     source_guard = (
-        _sha(frozen_run / "bamf-state.json"), _sha(frozen_run / "events.jsonl"))
-    _clone_curated_baseline(output, baseline_root, config)
+        sha(frozen_run / "bamf-state.json"), sha(frozen_run / "events.jsonl"))
+    clone_curated_baseline(output, baseline_root, config)
 
     run = output / "run"
     plane = output / "plane.sqlite3"
@@ -104,7 +105,7 @@ def main() -> int:
             max_net_growth_bytes=512 * 1024**2,
             max_slope_bytes_per_sample=128 * 1024**2))
     source_unchanged = source_guard == (
-        _sha(frozen_run / "bamf-state.json"), _sha(frozen_run / "events.jsonl"))
+        sha(frozen_run / "bamf-state.json"), sha(frozen_run / "events.jsonl"))
     payload = {
         "schema": "bilqis.bamf.issue1628-memory-plateau/v1",
         "operator_status": str(result.status),
