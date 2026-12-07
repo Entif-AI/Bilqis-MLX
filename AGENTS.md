@@ -512,6 +512,27 @@ reads the receipt and log after the human returns, reconciles the result, and on
 then decides the next action. Interactive execution remains appropriate for work
 expected to finish comfortably below five minutes.
 
+**Disposable learner/data-plane isolation:** Any agent-launched cloned learner,
+sandbox, diagnostic witness, or other disposable run that can write BAMF state MUST
+use its own explicitly isolated data plane. Set `BILQIS_DATA_PLANE` to a unique
+per-run database under that disposable custody (or another explicitly dedicated
+temporary location), and verify before launch that it is not the workstation-shared
+production data plane. Copying a learner directory does not isolate its default data
+plane. A witness that writes a cloned learner into the shared production data plane
+is invalid execution evidence even when the learner files themselves are disposable.
+Never use a production data-plane write as a shortcut for making a clone realistic.
+
+**Detached source/snapshot lifetime:** The source workdir and digest-verified source
+snapshot owned by `detached_long_run.py` MUST remain intact until the outer launcher
+has completed its final source/snapshot mutation checks and written the terminal
+receipt. A nested witness or cleanup wrapper MUST NOT delete, move, rewrite, or
+self-retire either path merely because its inner trainer/test command has finished.
+Inner cleanup may retire its own learner sandbox, private data plane, and other
+disposable custody after their evidence is captured, but detached source/snapshot
+cleanup begins only after the outer launcher's postflight is terminal and consumed.
+Otherwise the launcher can no longer prove that the detached execution used an
+unchanged source snapshot.
+
 **Heavyweight custody is leased, not archival:** Detached snapshots, disposable
 data-plane copies, diagnostic model copies and other multi-GiB execution custody are
 temporary working state unless a current authority explicitly requires that exact
