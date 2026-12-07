@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,6 +14,22 @@ from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidenc
 from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection_support import (
     CountingPlane, _parent, _cache, _rejection, _append, _record,
 )
+
+
+def test_authenticated_rejection_replay_accepts_historical_parent_metadata(
+        monkeypatch, tmp_path):
+    plane = CountingPlane(tmp_path)
+    monkeypatch.setattr(rejection_replay, "data_plane", lambda: plane)
+    event = _rejection(plane, 1)
+    historical_parent = SimpleNamespace(
+        run_id="run",
+        generation=2,
+        optimizer_step=11,
+        correction_frontier={},
+    )
+
+    assert rejection_replay.authenticated_rejection_event(
+        event, historical_parent, "f" * 64)
 
 
 def test_rejection_projection_validates_only_newly_appended_events(monkeypatch, tmp_path):

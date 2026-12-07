@@ -164,6 +164,7 @@ def _require_mentor_supervision_current(
             mentor_policy_binding(POLICY_ID, teacher_strategy),
             source_seed,
         )
+        mentor_supervision.require_source_rows(observation.option_rows)
         mentor_supervision.require_evidence(
             observation.mentors, observation.guidance)
     except BilqisError:

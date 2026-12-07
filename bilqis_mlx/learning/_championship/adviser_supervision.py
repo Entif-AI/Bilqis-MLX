@@ -109,7 +109,7 @@ class MentorSupervision:
             item.__post_init__()
 
     def influence_for(self, compiled) -> float:
-        """Bind the bounded scalar to the exact compiled source row."""
+        """Bind direct-row influence; rows outside the authorized scope are neutral."""
         sources = getattr(compiled, "sources", ())
         if type(sources) is not tuple or len(sources) != 1:
             _invalid("MENTOR_SUPERVISION_COMPILED_ROW_REQUIRED")
@@ -118,9 +118,24 @@ class MentorSupervision:
             _invalid("MENTOR_SUPERVISION_SOURCE_ROW_INVALID")
         digest = source_content_digest((row,))
         matches = tuple(item for item in self.rows if item.row_id == row["id"])
+        if not matches:
+            return 0.0
         if len(matches) != 1 or matches[0].source_row_sha256 != digest:
             _invalid("MENTOR_SUPERVISION_SOURCE_ROW_DRIFT")
         return matches[0].influence
+
+    def require_source_rows(self, rows) -> None:
+        """Fail closed unless supervision exactly covers the direct lesson rows."""
+        if type(rows) is not tuple or any(
+                not isinstance(row, dict) or not _text(row.get("id"))
+                for row in rows):
+            _invalid("MENTOR_SUPERVISION_SOURCE_ROW_SCOPE_INVALID")
+        expected = tuple(
+            (row["id"], source_content_digest((row,))) for row in rows)
+        actual = tuple(
+            (item.row_id, item.source_row_sha256) for item in self.rows)
+        if actual != expected:
+            _invalid("MENTOR_SUPERVISION_SOURCE_ROW_SCOPE_DRIFT")
 
     def require_current(self, accepted_manifest_sha256: str,
                         championship_epoch_sha256: str, teacher_policy: str,
