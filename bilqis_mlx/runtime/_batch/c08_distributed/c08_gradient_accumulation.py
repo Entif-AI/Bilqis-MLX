@@ -71,6 +71,13 @@ def _scalar_group(
             _invalid("C08_LOGICAL_BATCH_GENERATION_DRIFT")
         group_sum = _sum_tree(group_sum, execution.gradients)
         group_loss = group_loss + execution.loss_total
+        # Scalar fallback executes one already-materialized B11 gradient tree per
+        # row.  Without a boundary here, each lazy tree addition keeps every
+        # previous row gradient alive until the logical batch's final eval.  A
+        # full 32-row fallback therefore retains roughly one model-sized tree per
+        # row.  Materialize the running reduction before advancing so superseded
+        # row gradients can be released instead of becoming one long MLX graph.
+        mx.eval(group_sum, group_loss)
         losses.append(execution.execution)
         if measure:
             aggregation_wall_seconds += time.perf_counter() - started

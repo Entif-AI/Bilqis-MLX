@@ -139,7 +139,7 @@ class AtlasResourcesTests(AtlasResourcesFixture):
             result.gradients["weight"], microbatch.gradients["weight"])))
         self.assertEqual(float(result.weighted_mean_loss.item()), 2.5)
 
-    def test_incompatible_group_reports_scalar_fallback_without_extra_barriers(self):
+    def test_incompatible_group_materializes_scalar_reduction_incrementally(self):
         rows = _rows(4)
         plan = plan_microbatches(rows, self.topology, self.budget)
         values = (1.0, 2.0, 3.0, 4.0)
@@ -163,7 +163,7 @@ class AtlasResourcesTests(AtlasResourcesFixture):
         self.assertEqual(result.vectorized_microbatches, 0)
         self.assertEqual(result.scalar_fallback_rows, 4)
         self.assertEqual(result.materialization_barriers, 1)
-        self.assertEqual(evaluate.call_count, 1)
+        self.assertEqual(evaluate.call_count, 5)
 
     def test_weighted_split_gradient_matches_unsplit_and_applies_one_step(self):
         rows = _rows(3)
