@@ -120,6 +120,33 @@ def test_model_owned_route_feedback_keeps_downstream_feedback_gradient():
     assert float(mx.sum(mx.abs(gradient))) > 0
 
 
+def test_nonuniform_source_weights_preserve_vector_loss_and_gradient_linearity():
+    params = _parameters()
+    *_prefix, kernel, hidden = _route_fixture()
+
+    def weighted(weights):
+        return mx.value_and_grad(
+            lambda current: route_microbatch_loss_and_trajectory(
+                current, hidden, kernel,
+                source_loss_multipliers=weights)[0])(params)
+
+    combined_loss, combined_gradients = weighted((1.02, 1.08))
+    first_loss, first_gradients = weighted((1.0, 0.0))
+    second_loss, second_gradients = weighted((0.0, 1.0))
+    mx.eval(
+        combined_loss, combined_gradients,
+        first_loss, first_gradients, second_loss, second_gradients)
+    np.testing.assert_allclose(
+        np.asarray(combined_loss),
+        np.asarray(first_loss * 1.02 + second_loss * 1.08),
+        rtol=1e-6, atol=1e-7)
+    for name in params:
+        np.testing.assert_allclose(
+            np.asarray(combined_gradients[name]),
+            np.asarray(first_gradients[name] * 1.02 + second_gradients[name] * 1.08),
+            rtol=1e-5, atol=1e-6)
+
+
 def test_same_model_trajectory_matches_frozen_preflight_loss_and_gradients():
     params = _parameters()
     *_prefix, kernel, hidden = _route_fixture()

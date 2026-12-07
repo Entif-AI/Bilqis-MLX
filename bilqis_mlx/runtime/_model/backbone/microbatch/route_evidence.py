@@ -167,6 +167,7 @@ def microbatch_trace_from_route(
     backend, params, row_batches, answer_plans, targets, masks, producer, hidden,
     accepted_cache, execution_binding, salience_supervision, refinement_selections,
     trajectory_indices, route_logits, refinement_route_logits=(),
+    source_loss_multipliers=None,
 ):
     from dataclasses import replace
     from bilqis_mlx.runtime.autodiff_trace import defer_host_tensor_validation
@@ -184,6 +185,11 @@ def microbatch_trace_from_route(
             or trajectory_indices.ndim != _ROUTE_TRAJECTORY_NDIM):
         _invalid("B11_MICROBATCH_ROUTE_EVIDENCE_MISSING")
     trajectory_indices = np.asarray(trajectory_indices, dtype=np.int64)
+    if source_loss_multipliers is None:
+        source_loss_multipliers = (1.0,) * len(row_batches)
+    if (type(source_loss_multipliers) is not tuple
+            or len(source_loss_multipliers) != len(row_batches)):
+        _invalid("B11_MICROBATCH_SOURCE_LOSS_MULTIPLIER_SHAPE_INVALID")
     executions = []
     for index, (row_batch, plan, row_targets, mask, refinement) in enumerate(zip(
             row_batches, answer_plans, targets, masks, refinement_selections)):
@@ -221,6 +227,7 @@ def microbatch_trace_from_route(
             else:
                 executions.append(loss_bearing_bamf(
                     output, row_targets, mask, salience_supervision=salience_supervision,
+                    source_loss_multiplier=source_loss_multipliers[index],
                     validate_finite=False))
     return tuple(executions)
 

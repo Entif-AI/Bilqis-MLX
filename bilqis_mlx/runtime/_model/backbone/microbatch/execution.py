@@ -86,12 +86,27 @@ def _microbatch_request_context(backend, row_batches, answer_plans, targets, mas
     return batch, salience_labels, generation, snapshot
 
 
+def _normalize_source_loss_multipliers(row_batches, source_loss_multipliers):
+    if source_loss_multipliers is None:
+        source_loss_multipliers = (1.0,) * len(row_batches)
+    from bilqis_mlx.learning._championship.champion_confidence import MAX_INFLUENCE
+    if (type(source_loss_multipliers) is not tuple
+            or len(source_loss_multipliers) != len(row_batches)
+            or any(type(value) not in (int, float)
+                   or not 1.0 <= float(value) <= 1.0 + MAX_INFLUENCE
+                   for value in source_loss_multipliers)):
+        _invalid("BAMF_MENTOR_SOURCE_LOSS_MULTIPLIER_INVALID")
+    return tuple(float(value) for value in source_loss_multipliers)
+
+
 def _learning_first_microbatch_value_and_grad_impl(
         backend, params, row_batches, answer_plans, targets, masks, cache,
-        salience_supervision):
+        salience_supervision=None, source_loss_multipliers=None):
     """Run one vectorized numerical batch without evidence preflight or replay."""
     batch, salience_labels, generation, snapshot = _microbatch_request_context(
         backend, row_batches, answer_plans, targets, masks, salience_supervision)
+    source_loss_multipliers = _normalize_source_loss_multipliers(
+        row_batches, source_loss_multipliers)
     if not route_microbatch_compatible(row_batches, answer_plans, targets, masks):
         _invalid("B11_MICROBATCH_ROUTE_KERNEL_INCOMPATIBLE")
     rebind_execution = _gradient_execution_rebinder(
@@ -101,7 +116,7 @@ def _learning_first_microbatch_value_and_grad_impl(
     route_kernel = prepare_route_microbatch_kernel(
         row_batches, answer_plans, targets, masks, None, salience_labels)
     compiled_route = None
-    if salience_supervision is None:
+    if salience_supervision is None and all(value == 1.0 for value in source_loss_multipliers):
         compiled_route, _compile_state = learning_first_compiled_route(
             backend, row_batches, answer_plans, targets, masks, route_kernel)
     holder = {}
@@ -109,6 +124,7 @@ def _learning_first_microbatch_value_and_grad_impl(
         backend, batch, row_batches, answer_plans, targets, masks, None,
         generation, snapshot, rebind_execution, True, None,
         refinement_selections, route_kernel, salience_supervision, holder,
+        source_loss_multipliers,
         compiled_route=compiled_route,
         compact_learning_first=salience_supervision is None)
     mean_loss, gradients, executions, route_trajectory, finite_witness, _timings = (
@@ -116,7 +132,8 @@ def _learning_first_microbatch_value_and_grad_impl(
             objective, params, True, holder, backend, row_batches,
             answer_plans, targets, masks, salience_supervision,
             rebind_execution, refinement_selections,
-            compact_learning_first=salience_supervision is None))
+            compact_learning_first=salience_supervision is None,
+            source_loss_multipliers=source_loss_multipliers))
     _require_materialized_finite_witness(
         finite_witness, "B11_GRADIENT_NONFINITE")
     return finalize_microbatch_gradient(
@@ -128,7 +145,7 @@ def _learning_first_microbatch_value_and_grad_impl(
 def _bamf_microbatch_value_and_grad_impl(
     backend: Backend, params, row_batches: tuple[BamfCompiledBatch, ...],
     answer_plans: tuple, targets: tuple, masks: tuple, cache=None,
-    *, salience_supervision=None,
+    *, salience_supervision=None, source_loss_multipliers=None,
 ) -> BamfMicrobatchGradientExecution:
     """Run one differentiable source-backbone graph for one compatible C08 group."""
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
@@ -137,10 +154,12 @@ def _bamf_microbatch_value_and_grad_impl(
     if not strict_evidence_enabled():
         return _learning_first_microbatch_value_and_grad_impl(
             backend, params, row_batches, answer_plans, targets, masks, cache,
-            salience_supervision)
+            salience_supervision, source_loss_multipliers)
     total_started = time.perf_counter()
     batch, salience_labels, generation, snapshot = _microbatch_request_context(
         backend, row_batches, answer_plans, targets, masks, salience_supervision)
+    source_loss_multipliers = _normalize_source_loss_multipliers(
+        row_batches, source_loss_multipliers)
     with source_replay_observation() as replay:
         preflight_started = time.perf_counter()
         stage_started = time.perf_counter()
@@ -169,7 +188,7 @@ def _bamf_microbatch_value_and_grad_impl(
             backend, batch, row_batches, answer_plans, targets, masks, cache,
             generation, snapshot, rebind_execution, route_vectorized,
             preflight_executions, refinement_selections, route_kernel,
-            salience_supervision, holder)
+            salience_supervision, holder, source_loss_multipliers)
         autodiff_started = time.perf_counter()
         from bilqis_mlx.runtime.b11_source_execution_authority import (
             b11_source_authority_launch_epoch,
@@ -179,7 +198,8 @@ def _bamf_microbatch_value_and_grad_impl(
              autodiff_timings) = _materialize_gradient(
                 objective, params, route_vectorized, holder, backend, row_batches,
                 answer_plans, targets, masks, salience_supervision, rebind_execution,
-                refinement_selections)
+                refinement_selections,
+                source_loss_multipliers=source_loss_multipliers)
         autodiff_wall_seconds = time.perf_counter() - autodiff_started
     stage_started = time.perf_counter()
     _require_materialized_finite_witness(

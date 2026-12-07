@@ -159,14 +159,13 @@ def execute_factory_logical_batch(
             source_loss_multiplier=multiplier)
 
     def execute_group(group):
-        if mentor_supervision is not None:
-            # R05 row influence is source-row specific. Preserve the scalar B11
-            # oracle until the microbatch kernel grows explicit per-row weights.
-            return None
         group_rows = tuple(bound[index] for index in group)
         group_plans = tuple(plans[index] for index in group)
         group_targets = tuple(targets[index] for index in group)
         group_masks = tuple(masks[index] for index in group)
+        group_multipliers = tuple(
+            _mentor_multiplier(mentor_supervision, prepared.compiled_rows[index])
+            for index in group)
         if not microbatch_compatible(
                 group_rows, group_plans, group_targets, group_masks):
             return None
@@ -177,7 +176,8 @@ def execute_factory_logical_batch(
             group_targets,
             group_masks,
             cache,
-            salience_supervision=salience_supervision)
+            salience_supervision=salience_supervision,
+            source_loss_multipliers=group_multipliers)
 
     gradient = accumulate_logical_batch_gradients(
         resource_plan, execute_row, execute_group=execute_group)
