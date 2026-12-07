@@ -19,6 +19,9 @@ from .c08_gradient_contracts import (
 )
 
 
+_SCALAR_MATERIALIZATION_ROWS = 16
+
+
 def _vectorized_group(
         group, microbatch, plan, total_rows, aggregate, weighted_loss,
         losses, b11_observation):
@@ -56,7 +59,7 @@ def _scalar_group(
     measure = b11_observation is not None
     execution_wall_seconds = 0.0
     aggregation_wall_seconds = 0.0
-    for index in group:
+    for ordinal, index in enumerate(group, start=1):
         started = time.perf_counter() if measure else None
         execution = execute_row(index)
         if measure:
@@ -71,13 +74,12 @@ def _scalar_group(
             _invalid("C08_LOGICAL_BATCH_GENERATION_DRIFT")
         group_sum = _sum_tree(group_sum, execution.gradients)
         group_loss = group_loss + execution.loss_total
-        # Scalar fallback executes one already-materialized B11 gradient tree per
-        # row.  Without a boundary here, each lazy tree addition keeps every
-        # previous row gradient alive until the logical batch's final eval.  A
-        # full 32-row fallback therefore retains roughly one model-sized tree per
-        # row.  Materialize the running reduction before advancing so superseded
-        # row gradients can be released instead of becoming one long MLX graph.
-        mx.eval(group_sum, group_loss)
+        # Bound the deferred reduction graph without synchronizing the accelerator
+        # after every scalar row. The failing batch-32 witness retained roughly one
+        # model-sized gradient tree per deferred row; a 16-row boundary halves that
+        # maximum depth while reducing 32 intermediate barriers to two.
+        if ordinal % _SCALAR_MATERIALIZATION_ROWS == 0 or ordinal == len(group):
+            mx.eval(group_sum, group_loss)
         losses.append(execution.execution)
         if measure:
             aggregation_wall_seconds += time.perf_counter() - started
