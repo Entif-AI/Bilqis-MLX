@@ -25,7 +25,7 @@ from .factory_training_bridge_support import FactoryTrainingBridgeFixture
 
 
 class MentorDispatchContractTests(unittest.TestCase):
-    def test_mentor_supervision_preserves_targets_and_forces_weighted_scalar_oracle(self):
+    def test_mentor_supervision_preserves_targets_and_uses_weighted_microbatch(self):
         import bilqis_mlx.runtime.factory_candidate_microbatch as candidate_microbatch
         source_rows = (
             {"id": "row:one", "capability": "future:cap"},
@@ -44,22 +44,22 @@ class MentorDispatchContractTests(unittest.TestCase):
             logical_soup_votes=0.0)
         targets = ("target:one", "target:two")
 
-        def row_inputs(_context, item, _snapshot, _generation):
+        def row_inputs(_context, item, _snapshot, _generation, **_kwargs):
             index = compiled.index(item)
             return f"bound:{index}", f"authority:{index}", targets[index], \
                 f"mask:{index}", f"plan:{index}"
 
         def accumulate(plan, execute_row, *, execute_group):
-            self.assertIsNone(execute_group((0, 1)))
-            self.assertEqual(execute_row(0), "gradient:0")
-            self.assertEqual(execute_row(1), "gradient:1")
+            self.assertEqual(execute_group((0, 1)), "gradient:batch")
             return "logical-gradient"
 
         with patch.object(candidate_microbatch, "_row_execution_inputs",
                           side_effect=row_inputs), patch.object(
                 candidate_microbatch, "bamf_value_and_grad",
                 side_effect=("gradient:0", "gradient:1")) as scalar, patch.object(
-                candidate_microbatch, "bamf_microbatch_value_and_grad") as vectorized, patch.object(
+                candidate_microbatch, "microbatch_compatible", return_value=True), patch.object(
+                candidate_microbatch, "bamf_microbatch_value_and_grad",
+                return_value="gradient:batch") as vectorized, patch.object(
                 candidate_microbatch, "accumulate_logical_batch_gradients",
                 side_effect=accumulate):
             result, authorities, returned_targets = execute_factory_logical_batch(
@@ -69,12 +69,11 @@ class MentorDispatchContractTests(unittest.TestCase):
         self.assertEqual(result, "logical-gradient")
         self.assertEqual(authorities, ("authority:0", "authority:1"))
         self.assertEqual(returned_targets, targets)
-        self.assertEqual(vectorized.call_count, 0)
-        self.assertEqual(scalar.call_count, 2)
-        for call, expected, multiplier in zip(
-                scalar.call_args_list, targets, (1.02, 1.08), strict=True):
-            self.assertIn(expected, call.args)
-            self.assertEqual(call.kwargs["source_loss_multiplier"], multiplier)
+        self.assertEqual(vectorized.call_count, 1)
+        self.assertEqual(scalar.call_count, 0)
+        self.assertEqual(
+            vectorized.call_args.kwargs["source_loss_multipliers"],
+            (1.02, 1.08))
 
     def test_mentor_supervision_rejects_stale_epoch_or_effective_policy(self):
         strategy = {"distill": 0.5, "lr": 0.01}
@@ -122,7 +121,7 @@ class MentorDispatchContractTests(unittest.TestCase):
 
 
 class FactoryTrainingMicrobatchTests(FactoryTrainingBridgeFixture):
-    def test_mentor_influence_preserves_gold_loss_and_uses_scalar_row_oracle(self):
+    def test_mentor_influence_preserves_gold_loss_and_uses_weighted_microbatch(self):
         rows, prepared = self.prepare("B.AND", 37129, 4)
         resource_plan, _ = _resource_plan(prepared, self.candidate, None)
         parameters = dict(self.candidate.retained_state.optimizer.parameters)
@@ -140,9 +139,9 @@ class FactoryTrainingMicrobatchTests(FactoryTrainingBridgeFixture):
             parameters, prepared, self.context, prepared.semantic_context.snapshot,
             self.generation, None, resource_plan, mentor_supervision=supervision)
 
-        self.assertEqual(advised.vectorized_microbatches, 0)
-        self.assertEqual(advised.scalar_fallback_rows, 4)
-        self.assertEqual(advised.gradient_launches, 4)
+        self.assertEqual(advised.vectorized_microbatches, 1)
+        self.assertEqual(advised.scalar_fallback_rows, 0)
+        self.assertEqual(advised.gradient_launches, 1)
         self.assertEqual(len(authorities), 4)
         self.assertEqual(len(targets), 4)
         self.assertAlmostEqual(

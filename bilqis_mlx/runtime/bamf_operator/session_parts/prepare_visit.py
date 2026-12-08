@@ -51,6 +51,24 @@ def _record_selected_visit_identity(observer, selection):
         _stage_observation(observer, visit_id=identity)
 
 
+def _record_ordinary_planning_observation(observer, selection, planning_started):
+    source_wall = float(
+        getattr(selection, "source_materialization_wall_seconds", None) or 0.0)
+    from bilqis_mlx.runtime.priority_source_materialization import (
+        source_materialization_observation,
+    )
+    _stage_observation(
+        observer,
+        planning_wall_seconds=max(
+            0.0, time.perf_counter() - planning_started - source_wall),
+        planning_offer_fanout_wall_seconds=getattr(
+            selection, "planning_offer_fanout_wall_seconds", None),
+        source_materialization_wall_seconds=(source_wall or None),
+        **selected_source_visit_fields(
+            source_materialization_observation(selection.offer)))
+    _record_selected_visit_identity(observer, selection)
+
+
 def prepare_bamf_visit_impl(
         run_dir: Path, *, steps_per_visit, batch_size, reserve_gib, progress,
         source_prefetch_workers, source_prefetch_executor,
@@ -69,7 +87,7 @@ def prepare_bamf_visit_impl(
         emit_progress(progress, "validating accepted generation and source custody")
     visit_currentness_metrics = VisitCurrentnessMetrics() if strict else None
     accepted_state_metrics = {} if strict else None
-    accepted_state_started = time.perf_counter() if strict else None
+    accepted_state_started = time.perf_counter()
     parent, context, atlas_path, feature_path = execution_context(
         run_dir, currentness_metrics=visit_currentness_metrics,
         performance_metrics=accepted_state_metrics)
@@ -80,7 +98,9 @@ def prepare_bamf_visit_impl(
     elif runtime_observer is not None:
         _stage_observation(
             runtime_observer, phase="SELECTING",
-            candidate_optimizer_step=parent.retained_state.optimizer_step)
+            candidate_optimizer_step=parent.retained_state.optimizer_step,
+            accepted_state_setup_wall_seconds=max(
+                0.0, time.perf_counter() - accepted_state_started))
     program = schedule_program(context.release)
     accepted_host = getattr(context, "_accepted_runtime_host", None)
     host_cache = getattr(accepted_host, "_accepted_cache", None)
@@ -102,7 +122,7 @@ def prepare_bamf_visit_impl(
         if runtime_observer is not None:
             runtime_observer.update(**accepted_state_metrics)
         emit_progress(progress, "planning current candidate frontier and teacher priority")
-    planning_started = time.perf_counter() if strict else None
+    planning_started = time.perf_counter()
     selection = select_priority_visit(
         run_dir, context, atlas_path, program=program, school=school,
         progress=(progress if strict else None), resource_holds=resource_holds,
@@ -112,7 +132,8 @@ def prepare_bamf_visit_impl(
     if strict:
         _record_planning_observation(runtime_observer, selection, planning_started)
     else:
-        _record_selected_visit_identity(runtime_observer, selection)
+        _record_ordinary_planning_observation(
+            runtime_observer, selection, planning_started)
     if selection.status != "TEACHER_SELECTED":
         if (selection.status == "NO_ADMISSIBLE_TEACHING"
                 and any(reason == OOM_EXHAUSTED for _, reason in selection.holds)):

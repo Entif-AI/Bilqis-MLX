@@ -97,7 +97,8 @@ def _gradient_path(
 def _materialize_gradient(
         objective, params, route_vectorized, holder, backend, row_batches,
         answer_plans, targets, masks, salience_supervision, rebind_execution,
-        refinement_selections, *, compact_learning_first=False):
+        refinement_selections, *, compact_learning_first=False,
+        source_loss_multipliers=None):
     timings = {
         "b11_autodiff_dispatch_wall_seconds": 0.0,
         "b11_autodiff_materialization_wall_seconds": 0.0,
@@ -170,7 +171,8 @@ def _materialize_gradient(
             backend, params, row_batches, answer_plans, targets, masks,
             producer, route_hidden, accepted_cache, execution_binding,
             salience_supervision, refinement_selections, trajectory_indices, route_logits,
-            refinement_route_logits)
+            refinement_route_logits,
+            source_loss_multipliers=source_loss_multipliers)
     timings["b11_host_readback_count"] = 1
     timings["b11_route_evidence_wall_seconds"] = time.perf_counter() - started
     return (
@@ -182,7 +184,7 @@ def _materialize_gradient(
 def _scalar_microbatch_objective(
         backend, current, row_batches, answer_plans, targets, masks, producer,
         hidden, accepted_cache, execution_binding, preflight_executions,
-        salience_supervision, holder):
+        salience_supervision, holder, source_loss_multipliers):
     executions = []
     total = mx.array(0.0, dtype=mx.float32)
     for index, (row_batch, plan, row_targets, mask) in enumerate(zip(
@@ -194,6 +196,7 @@ def _scalar_microbatch_objective(
         execution = loss_bearing_bamf(
             output, row_targets, mask,
             salience_supervision=salience_supervision,
+            source_loss_multiplier=source_loss_multipliers[index],
             validate_finite=False)
         executions.append(execution)
         total = total + execution.loss.total
@@ -205,7 +208,8 @@ def _microbatch_objective(
         backend, batch, row_batches, answer_plans, targets, masks, cache,
         generation, snapshot, rebind_execution, route_vectorized,
         preflight_executions, refinement_selections, route_kernel,
-        salience_supervision, holder, compiled_route=None, compact_learning_first=False):
+        salience_supervision, holder, source_loss_multipliers,
+        compiled_route=None, compact_learning_first=False):
     dispatch_timings = {key: 0.0 for key in _DISPATCH_CHILD_FIELDS}
     holder["dispatch_timings"] = dispatch_timings
 
@@ -233,7 +237,8 @@ def _microbatch_objective(
                 return _scalar_microbatch_objective(
                     backend, current, row_batches, answer_plans, targets, masks,
                     producer, hidden, accepted_cache, execution_binding,
-                    preflight_executions, salience_supervision, holder)
+                    preflight_executions, salience_supervision, holder,
+                    source_loss_multipliers)
             holder["route_context"] = (producer, accepted_cache, execution_binding)
             salience_hidden = hidden
             started = time.perf_counter()
@@ -248,6 +253,7 @@ def _microbatch_objective(
                 route_result = route_microbatch_loss_and_trajectory(
                     current, refined, route_kernel, salience_hidden=salience_hidden,
                     refinement_routing_loss=refinement_routing_loss,
+                    source_loss_multipliers=source_loss_multipliers,
                     return_logits=not compact_learning_first)
                 if compact_learning_first:
                     mean_loss, trajectory = route_result
@@ -260,7 +266,9 @@ def _microbatch_objective(
                 # and no refinement-routing loss is omitted here.
                 if refinement_routing:
                     _invalid("B11_COMPILED_ROUTE_REFINEMENT_UNSUPPORTED")
-                route_result = compiled_route(current, refined)
+                route_result = compiled_route(
+                    current, refined,
+                    mx.array(source_loss_multipliers, dtype=mx.float32))
                 if compact_learning_first:
                     mean_loss, trajectory = route_result
                     route_logits = ()
@@ -287,11 +295,12 @@ def bamf_microbatch_value_and_grad(
     targets: tuple,
     masks: tuple,
     cache=None,
-    *, salience_supervision=None,
+    *, salience_supervision=None, source_loss_multipliers=None,
 ) -> BamfMicrobatchGradientExecution:
     return model_backend(ModelTopologySpecV2()).microbatch_value_and_grad(
         params, row_batches, answer_plans, targets, masks, cache,
-        salience_supervision=salience_supervision)
+        salience_supervision=salience_supervision,
+        source_loss_multipliers=source_loss_multipliers)
 
 
 __all__ = ("bamf_microbatch_value_and_grad", "microbatch_compatible")

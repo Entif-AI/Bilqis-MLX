@@ -66,6 +66,8 @@ class LearningFirstHostPipelinePreparationTests(
         after = authority.learning_first_step_authority_metrics_snapshot()
 
         self.assertEqual(ahead.rows_sha256, content_digest(rows))
+        self.assertTrue(all(
+            item.source_witness is not None for item in ahead.source_rows))
         self.assertEqual(before, after)
 
     def test_prepared_ahead_inputs_match_synchronous_learning_first_batch(self):

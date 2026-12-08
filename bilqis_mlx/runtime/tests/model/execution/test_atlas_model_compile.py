@@ -152,13 +152,17 @@ def test_compile_cache_reuses_same_stable_key_and_rebuilds_on_route_change():
     with patch.dict("os.environ", {"BILQIS_MLX_COMPILE_STABLE_KERNEL": "1"}), patch(
             "bilqis_mlx.runtime.microbatch.compiled_route._compile_route",
             return_value=sentinel) as compile_route:
-        compiled, state = learning_first_compiled_route(*first)
+        cold, cold_state = learning_first_compiled_route(*first)
+        compiled, state = learning_first_compiled_route(*_fixtures())
         reused, reused_state = learning_first_compiled_route(*_fixtures())
+        changed_cold, changed_cold_state = learning_first_compiled_route(*changed)
         rebuilt, rebuilt_state = learning_first_compiled_route(*changed)
+    assert cold is None and changed_cold is None
     assert compiled is sentinel and reused is sentinel and rebuilt is sentinel
-    assert (state, reused_state, rebuilt_state) == ("miss", "hit", "miss")
+    assert (cold_state, state, reused_state, changed_cold_state, rebuilt_state) == (
+        "cold", "miss", "hit", "cold", "miss")
     assert compile_route.call_count == 2
-    assert compiled_route_cache_stats() == {"entries": 2, "hits": 1, "misses": 2}
+    assert compiled_route_cache_stats() == {"entries": 2, "hits": 1, "misses": 4}
 
 
 def test_compilation_toggle_is_enabled_by_default_and_can_be_disabled():
@@ -189,6 +193,33 @@ def test_compiled_route_matches_uncompiled_loss_and_gradients_exactly():
 
     compiled_objective = mx.compile(objective)
     plain_loss, plain_gradients = mx.value_and_grad(objective)(params)
+    compiled_loss, compiled_gradients = mx.value_and_grad(compiled_objective)(params)
+    mx.eval(plain_loss, plain_gradients, compiled_loss, compiled_gradients)
+
+    np.testing.assert_array_equal(np.asarray(plain_loss), np.asarray(compiled_loss))
+    assert set(plain_gradients) == set(compiled_gradients)
+    for name in plain_gradients:
+        np.testing.assert_array_equal(
+            np.asarray(plain_gradients[name]), np.asarray(compiled_gradients[name]))
+
+
+def test_compiled_route_accepts_dynamic_source_loss_multipliers_exactly():
+    params = _route_parameters()
+    kernel, hidden = _route_training_fixture()
+    from bilqis_mlx.runtime.microbatch.compiled_route import _compile_route
+
+    compiled_route = _compile_route(kernel)
+    weights = mx.array((1.02, 1.08), dtype=mx.float32)
+
+    def plain_objective(current):
+        return route_microbatch_loss_and_trajectory(
+            current, hidden, kernel,
+            source_loss_multipliers=weights)[0]
+
+    def compiled_objective(current):
+        return compiled_route(current, hidden, weights)[0]
+
+    plain_loss, plain_gradients = mx.value_and_grad(plain_objective)(params)
     compiled_loss, compiled_gradients = mx.value_and_grad(compiled_objective)(params)
     mx.eval(plain_loss, plain_gradients, compiled_loss, compiled_gradients)
 

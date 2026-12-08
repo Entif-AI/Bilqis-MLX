@@ -50,12 +50,13 @@ class Backend:
 
     def microbatch_value_and_grad(
             self, params, row_batches, answer_plans, targets, masks, cache=None, *,
-            salience_supervision=None):
+            salience_supervision=None, source_loss_multipliers=None):
         from .atlas_model_microbatch import _bamf_microbatch_value_and_grad_impl
 
         return _bamf_microbatch_value_and_grad_impl(
             self, params, row_batches, answer_plans, targets, masks, cache,
-            salience_supervision=salience_supervision)
+            salience_supervision=salience_supervision,
+            source_loss_multipliers=source_loss_multipliers)
 
 
 def model_backend(topology) -> Backend:

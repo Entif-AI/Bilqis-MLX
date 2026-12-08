@@ -11,6 +11,7 @@ from ...semantics.domains import contract_digest
 from ...semantics.frame_compiler import SourceAtom, StreamingAST
 from ...semantics.source_atom_binding.common import invalid
 from ...semantics.source_atom_binding.witness import SourceAtomOwnerProjection
+from ...semantics.source_atom_binding import SourceRowWitness
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -125,3 +126,36 @@ def project_verified_row(row, graph, snapshot, witness) -> SourceAtomOwnerProjec
         StreamingAST(source_id, tuple(atoms), ()),
         tuple(signatures), tuple(mappings),
         tuple(semantic_ids), tuple(abi_indices))
+
+
+def project_prevalidated_row_ast(row, graph, witness) -> StreamingAST:
+    """Recreate only the atom AST after the source owner already proved the row.
+
+    Ordinary learning-first preparation has already resolved the registered
+    provider, canonical graph, accepted Atlas snapshot and row witness.  C05
+    needs the identical source-atom identities under its own evaluation policy,
+    but it does not need to reread and reparse the native ABI registry merely to
+    rebuild token strings and deterministic source references.
+    """
+    if type(witness) is not SourceRowWitness:
+        invalid("SOURCE_ATOM_SOURCE_ROW_WITNESS_DRIFT")
+    witness.__post_init__()
+    source_id = row.get("source_id") or row.get("id")
+    if (not isinstance(source_id, str) or not source_id
+            or row.get("capability") != witness.capability_id
+            or tuple(row.get("tokens", ())) != witness.token_indices
+            or not isinstance(graph, dict)):
+        invalid("SOURCE_ATOM_SOURCE_ROW_WITNESS_DRIFT")
+    atoms = []
+    try:
+        for position, token_index in enumerate(witness.token_indices):
+            token = graph["tokens"][token_index]
+            node = graph["nodes"][token_index]
+            if node.get("id") != token:
+                invalid("SOURCE_ATOM_NATIVE_ABI_CONTRACT_DRIFT")
+            reference = "source-atom:" + contract_digest((
+                REFERENCE_SCHEMA, witness.source_adapter_id, source_id, position))
+            atoms.append(SourceAtom(position, token, reference))
+    except (IndexError, KeyError, TypeError):
+        invalid("SOURCE_ATOM_NATIVE_ABI_CONTRACT_DRIFT")
+    return StreamingAST(source_id, tuple(atoms), ())

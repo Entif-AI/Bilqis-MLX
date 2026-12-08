@@ -3,6 +3,7 @@ from dataclasses import replace
 import hashlib
 import os
 from unittest import TestCase, skipUnless
+from unittest.mock import patch
 
 from bilqis_mlx.errors import BilqisError
 from bilqis_mlx.factory.adapters import RegisteredSourceAdapter, SourceAdapterRegistry
@@ -23,7 +24,7 @@ from bilqis_mlx.source_adapters.atoms.admission import (
     _public_formal_atom_context_from_witness,
 )
 from bilqis_mlx.source_adapters.atoms.authority import (
-    project_verified_row, require_canonical_graph,
+    project_prevalidated_row_ast, project_verified_row, require_canonical_graph,
 )
 from bilqis_mlx.source_adapters.tests.atoms.helpers import source_case
 from bilqis_mlx.source_adapters.copular import CAPABILITY, SYMBOL
@@ -137,6 +138,13 @@ class SourceAtomAdapterTests(TestCase):
         self.assertEqual(witness.generator_id, owner.descriptor.generator_id)
         self.assertEqual(
             witness.oracle_id, owner.descriptor.accepted_oracle_ids[0])
+        with patch("pathlib.Path.read_bytes",
+                   side_effect=AssertionError("prevalidated atom AST reread registry")):
+            hot_ast = project_prevalidated_row_ast(row, graph, witness)
+        self.assertEqual(
+            tuple(atom.token for atom in hot_ast.atoms),
+            tuple(graph["tokens"][index] for index in row["tokens"]))
+        self.assertEqual(hot_ast.source_instance_id, row["source_id"])
 
         forged_generator = {**row, "generator": "forged.generator"}
         witness, reason = verify_source_row(

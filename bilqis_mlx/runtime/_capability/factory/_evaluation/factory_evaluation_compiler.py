@@ -21,7 +21,9 @@ from bilqis_mlx.semantics.frame_compiler import (
 )
 from bilqis_mlx.semantics.domains import contract_digest
 from bilqis_mlx.source_adapters.atoms.admission import (
-    _public_formal_atom_context_from_snapshot, authorize_public_formal_prefix,
+    _public_formal_atom_context_from_snapshot,
+    _public_formal_atom_context_from_prevalidated_graph,
+    authorize_fresh_public_formal_prefix,
 )
 from bilqis_mlx.source_adapters.atoms.authority import canonical_graph_for
 
@@ -170,7 +172,7 @@ def compile_factory_evaluation_batch(
     )
     rows = compile_prefix_rows(
         ((ast, len(ast.atoms), config),), authenticated.features.semantic_release)
-    config = authorize_public_formal_prefix(ast, rows.rows[0], config)
+    config = authorize_fresh_public_formal_prefix(ast, rows.rows[0], config)
     receipt = validate_partial_visible_forest(rows.rows[0], ast, config)
     compiled = CompiledEncoderInput(
         rows, (config,), authenticated.features, candidate.extents,
@@ -255,7 +257,67 @@ def compile_factory_evaluation_case(
         batch.compiled.source_asts, batch.compiled.partial_forest_receipts,
         task_template, items, compiled_case_identity_digest(record))
 
+
+def compile_learning_first_factory_evaluation_case_from_prepared_source(
+    source_context: SourceExecutionContext,
+    candidate: BamfBundleCandidate,
+    artifact_path: str,
+    prepared_source,
+    *,
+    source_seed: int,
+    source_each: int,
+    authenticated,
+) -> CompiledFactoryEvaluationCase:
+    """Bind C05 over a source row already prepared by the ordinary training lane."""
+    from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
+        strict_evidence_enabled,
+    )
+    from bilqis_mlx.runtime.factory_training_source_rows import _FactorySourceRow
+
+    if strict_evidence_enabled() or type(prepared_source) is not _FactorySourceRow:
+        _invalid("BAMF_C05_LEARNING_FIRST_PREPARED_SOURCE_INVALID")
+    row = prepared_source.row
+    if (type(source_seed) is not int or source_seed < 0
+            or type(source_each) is not int or source_each < 1
+            or not isinstance(row, dict) or not row.get("tokens")
+            or prepared_source.source_seed != source_seed
+            or prepared_source.source_each != source_each
+            or prepared_source.source_witness is None):
+        _invalid("BAMF_C05_LEARNING_FIRST_PREPARED_SOURCE_INVALID")
+    witness = prepared_source.source_witness
+    if witness.source_adapter_id != prepared_source.source_adapter.descriptor.adapter_id:
+        _invalid("BAMF_C05_LEARNING_FIRST_PREPARED_SOURCE_INVALID")
+    task, frontier, policy = _evaluation_context(
+        authenticated.features.semantic_release,
+        row["capability"], len(row["tokens"]),
+    )
+    ast, config = _public_formal_atom_context_from_prevalidated_graph(
+        authenticated.selection, authenticated.snapshot, row,
+        prepared_source.source_graph, witness,
+        task=task, frontier=frontier, policy=policy)
+    rows = compile_prefix_rows(
+        ((ast, len(ast.atoms), config),), authenticated.features.semantic_release)
+    config = authorize_fresh_public_formal_prefix(ast, rows.rows[0], config)
+    receipt = validate_partial_visible_forest(rows.rows[0], ast, config)
+    compiled = CompiledEncoderInput(
+        rows, (config,), authenticated.features, candidate.extents,
+        source_asts=(ast,), partial_forest_receipts=(receipt,))
+    source = SourceAtomRow(
+        authenticated.selection, row, prepared_source.source_graph,
+        Path(source_context.source_root), source_seed, source_each,
+        source_context.release.curriculum, prepared_source.profile)
+    batch = BamfCompiledBatch(
+        compiled, (source,), authenticated.schema,
+        bind_candidate_active_semantic_rows(candidate, authenticated))
+    batch.__post_init__()
+    task_template = _factory_task_template_from_validated(source_context, batch)
+    return CompiledFactoryEvaluationCase(
+        batch.compiled.compiled, batch.compiled.compiler_configs,
+        batch.compiled.source_asts, batch.compiled.partial_forest_receipts,
+        task_template, (), "")
+
 __all__ = (
     "CompiledFactoryEvaluationCase", "compile_factory_evaluation_batch",
     "compile_factory_evaluation_case",
+    "compile_learning_first_factory_evaluation_case_from_prepared_source",
 )

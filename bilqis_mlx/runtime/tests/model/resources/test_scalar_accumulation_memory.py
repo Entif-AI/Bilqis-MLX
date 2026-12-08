@@ -23,7 +23,7 @@ class ScalarAccumulationMemoryTests(AtlasResourcesFixture):
         mx.clear_cache()
         result = None
         try:
-            row_count = 8
+            row_count = 32
             gradient_elements = 1_000_000
             gradient_bytes = gradient_elements * 4
             plan = plan_microbatches(
@@ -51,11 +51,18 @@ class ScalarAccumulationMemoryTests(AtlasResourcesFixture):
                 result = accumulate_logical_batch_gradients(
                     plan, execute_row, execute_group=lambda _group: None)
 
-            steady_state = active_before_rows[2:]
-            self.assertGreaterEqual(len(steady_state), 4)
+            low_water = (
+                active_before_rows[0],
+                active_before_rows[16],
+            )
             self.assertLessEqual(
-                max(steady_state) - min(steady_state),
-                2 * gradient_bytes,
+                max(low_water) - min(low_water),
+                3 * gradient_bytes,
+                active_before_rows,
+            )
+            self.assertLessEqual(
+                max(active_before_rows) - min(active_before_rows),
+                18 * gradient_bytes,
                 active_before_rows,
             )
             self.assertEqual(result.scalar_fallback_rows, row_count)

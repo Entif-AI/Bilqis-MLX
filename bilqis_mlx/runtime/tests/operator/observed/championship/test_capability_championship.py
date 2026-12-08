@@ -4,7 +4,7 @@ from dataclasses import replace
 from bilqis_mlx.learning.capability_championship_state import active_checkpoint_references
 from bilqis_mlx.runtime.capability_retention import EvidenceStage
 
-from bilqis_mlx.runtime.tests.operator.observed.capability_championship_support import (
+from bilqis_mlx.runtime.tests.operator.observed.championship.capability_championship_support import (
     ADJUDICATION, CAPABILITY, GROUP, OTHER_GROUP, SIBLING,
     NativeChampionshipCase, bind_accepted_championship_successor,
     capability_cohort, evaluation, measurement, source_context, patch, Path,

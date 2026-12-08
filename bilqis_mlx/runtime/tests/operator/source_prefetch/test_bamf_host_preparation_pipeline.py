@@ -117,7 +117,9 @@ def test_learning_first_callback_is_selected_without_touching_strict_execution()
             "prepare_learning_first_source_inputs_ahead",
             return_value="prepared") as prepare:
         callback = learning_first_prepare_step(learning_executor, selection, context)
-        assert callback(1, lesson) == "prepared"
+        prepared = callback(1, lesson)
+        assert prepared.prepared_source_inputs == "prepared"
+        assert prepared.mentor_instruments is None
     prepare.assert_called_once_with(
         context, authenticated, (row,), source_seed=29, source_each=1,
         source_identity=None, row_cache=ANY)

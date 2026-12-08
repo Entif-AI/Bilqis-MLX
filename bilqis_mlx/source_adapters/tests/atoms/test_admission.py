@@ -8,7 +8,8 @@ from bilqis_mlx.semantics.frame_compiler import (
 )
 from bilqis_mlx.semantics.source_atom_binding import AtomBindingDisposition
 from bilqis_mlx.source_adapters.atoms.admission import (
-    authorize_public_formal_prefix, public_formal_atom_context,
+    authorize_fresh_public_formal_prefix, authorize_public_formal_prefix,
+    public_formal_atom_context,
 )
 from bilqis_mlx.source_adapters.atom_binding import (
     build_source_atom_handoff, require_pinned_embedding_ready,
@@ -75,6 +76,30 @@ class AdmissionTests(TestCase):
         wrong = replace(config, task=replace(config.task, causal_prefix_end=0))
         with self.assertRaises(BilqisError):
             authorize_public_formal_prefix(ast, compiled, wrong)
+
+    def test_fresh_prefix_authority_does_not_recompile_same_call_result(self):
+        ast, config, compiled, _, _, _, _, _ = source_case(visible_end=1)
+        from unittest.mock import patch
+        with patch(
+                "bilqis_mlx.source_adapters.atoms.admission.compile_prefix",
+                side_effect=AssertionError("fresh authorization replayed compile")):
+            authorized = authorize_fresh_public_formal_prefix(ast, compiled, config)
+        self.assertEqual(
+            next(item for item in authorized.frontier.grants
+                 if item.source_handle == prefix_inventory_handle(
+                     ast.source_instance_id, compiled.visible_end)).evidence_digest,
+            prefix_inventory_evidence_digest(compiled),
+        )
+
+    def test_cold_prefix_authority_still_replays_exact_compile(self):
+        ast, config, compiled, _, _, _, _, _ = source_case(visible_end=1)
+        from unittest.mock import patch
+        with patch(
+                "bilqis_mlx.source_adapters.atoms.admission.compile_prefix",
+                return_value=replace(compiled, visible_end=0)) as replay:
+            with self.assertRaises(BilqisError):
+                authorize_public_formal_prefix(ast, compiled, config)
+        replay.assert_called_once()
 
     def test_repeated_source_admission_is_idempotent(self):
         ast, config, _, _, selection, row, graph, args = source_case()

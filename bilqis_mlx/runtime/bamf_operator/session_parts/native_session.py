@@ -1,6 +1,7 @@
 """Native BAMF session bindings kept outside the top-level coordinator."""
 from __future__ import annotations
 
+import time
 from functools import partial
 from bilqis_mlx.learning._atlas_candidate.identity_binding import (
     candidate_identity_metrics_delta, candidate_identity_metrics_snapshot,
@@ -224,8 +225,14 @@ def execute_selected_visit(
     policy = getattr(selection, "policy", None)
     if strict or (roles and isinstance(policy, dict) and policy.get("distill", 0.0) != 0):
         from bilqis_mlx.runtime.championship_advisers import prepare_championship_adviser_pool
+        adviser_prepare_started = time.perf_counter()
         adviser_pool = prepare_championship_adviser_pool(
             run_dir, parent, context, atlas_path, adviser_cache, reserve_gib=reserve_gib)
+        if not strict and observer is not None:
+            stage = getattr(observer, "stage", None)
+            if callable(stage):
+                stage(championship_prepare_wall_seconds=max(
+                    0.0, time.perf_counter() - adviser_prepare_started))
     horizon_state = candidate_horizon_execution(
         run_dir, parent, context, atlas_path, feature_path, selection, rows,
         capability, adviser_cache, steps_per_visit, progress, source_prefetch_workers,

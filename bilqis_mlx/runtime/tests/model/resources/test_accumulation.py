@@ -139,7 +139,7 @@ class AtlasResourcesTests(AtlasResourcesFixture):
             result.gradients["weight"], microbatch.gradients["weight"])))
         self.assertEqual(float(result.weighted_mean_loss.item()), 2.5)
 
-    def test_incompatible_group_materializes_scalar_reduction_incrementally(self):
+    def test_incompatible_group_materializes_scalar_reduction_by_bounded_chunks(self):
         rows = _rows(4)
         plan = plan_microbatches(rows, self.topology, self.budget)
         values = (1.0, 2.0, 3.0, 4.0)
@@ -163,7 +163,31 @@ class AtlasResourcesTests(AtlasResourcesFixture):
         self.assertEqual(result.vectorized_microbatches, 0)
         self.assertEqual(result.scalar_fallback_rows, 4)
         self.assertEqual(result.materialization_barriers, 1)
-        self.assertEqual(evaluate.call_count, 5)
+        self.assertEqual(evaluate.call_count, 2)
+
+    def test_batch32_scalar_fallback_uses_only_two_incremental_barriers(self):
+        rows = _rows(32)
+        plan = plan_microbatches(
+            rows, self.topology, self.budget, max_microbatch_size=32)
+        self.assertEqual(plan.groups, (tuple(range(32)),))
+
+        def execute_row(index):
+            execution = object.__new__(BamfGradientExecution)
+            object.__setattr__(execution, "execution", SimpleNamespace(
+                output=SimpleNamespace(generation_binding=GENERATION)))
+            object.__setattr__(
+                execution, "gradients",
+                {"weight": mx.array([float(index + 1)], dtype=mx.float32)})
+            object.__setattr__(
+                execution, "loss_total", mx.array(float(index + 1), dtype=mx.float32))
+            return execution
+
+        with patch.object(BamfGradientExecution, "__post_init__", return_value=None), \
+                patch.object(mx, "eval", wraps=mx.eval) as evaluate:
+            accumulate_logical_batch_gradients(
+                plan, execute_row, execute_group=lambda _group: None)
+
+        self.assertEqual(evaluate.call_count, 3)
 
     def test_weighted_split_gradient_matches_unsplit_and_applies_one_step(self):
         rows = _rows(3)

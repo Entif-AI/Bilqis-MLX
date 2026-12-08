@@ -43,6 +43,37 @@ def _cold_case(compiled):
 
 
 class CompiledEvaluationReuseTests(unittest.TestCase):
+    def test_learning_first_instruments_reuse_prepared_source_rows(self):
+        row = {
+            "id": "row-1", "capability": "A.IDENTITY",
+            "tokens": [1], "gold": "TRUE",
+        }
+        source_context = SimpleNamespace(
+            run_dir=Path("."),
+            release=SimpleNamespace(
+                release_sha256="a" * 64,
+                semantic_catalog_sha256="b" * 64,
+            ),
+        )
+        candidate = object()
+        authenticated = object()
+        prepared = SimpleNamespace(row=row)
+        instrument = object()
+        with evidence_mode(strict=False), patch.object(
+                complete_solver, "_factory_evaluation_instrument_from_prepared_source",
+                return_value=instrument) as fast, patch.object(
+                complete_solver, "_factory_evaluation_instrument",
+                side_effect=AssertionError("learning-first mentor redrew source")):
+            actual = complete_solver.factory_evaluation_instruments(
+                source_context, candidate, "artifact", (row,), seed=19,
+                release_prevalidated=True, authenticated=authenticated,
+                prepared_source_rows=(prepared,))
+
+        self.assertEqual(actual, (instrument,))
+        fast.assert_called_once_with(
+            source_context, candidate, "artifact", row, prepared,
+            source_seed=19, source_each=1, authenticated=authenticated)
+
     def test_learning_first_instrument_compile_skips_feature_revalidation(self):
         rows = ({
             "id": "row-1", "capability": "A.IDENTITY",
