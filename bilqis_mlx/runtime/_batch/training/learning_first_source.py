@@ -22,6 +22,7 @@ from bilqis_mlx.semantics.frame_schema import SourceSpan, frame_schema_from_byte
 from bilqis_mlx.runtime.factory_training_context import public_training_context
 from bilqis_mlx.runtime.factory_training_source_rows import _FactorySourceRow
 from bilqis_mlx.runtime.atlas_training_contracts import _invalid
+from bilqis_mlx.source_adapters.atom_binding import _verified_source_row_witness
 
 
 _SEMANTICS_ROOT = Path(__file__).resolve().parents[3] / "semantics"
@@ -102,6 +103,10 @@ def prepare_learning_first_source_row(
         from .atlas_training_contracts import _invalid
         _invalid("FACTORY_TRAINING_CAPABILITY_MISMATCH")
     adapter = source_context.source_registry.resolve_owner(row.get("generator"))
+    source_witness, witness_reason = _verified_source_row_witness(
+        row, expected_adapter_id=adapter.descriptor.adapter_id)
+    if source_witness is None:
+        _invalid("LEARNING_FIRST_SOURCE_ROW_WITNESS_INVALID:" + str(witness_reason))
     strategy = source_frame_strategy(adapter.descriptor.adapter_id)
     _root, source_graph = strategy.graph_resolver(row)
     task, frontier, policy = public_training_context(
@@ -134,7 +139,7 @@ def prepare_learning_first_source_row(
         row, adapter, None, profile or None, source_seed, source_each,
         source_instance_id, (tree,), ast, projection, source_graph, config,
         task, frontier, policy, (source_instance_id, (tree,)), projection,
-        frontier, None)
+        frontier, source_witness)
 
 
 def prepare_learning_first_source_rows(

@@ -15,6 +15,7 @@ from .factory_evaluation_batching import (
 from .retention.complete_solver_runtime import build_factory_complete_solver
 from .factory_evaluation_compiler import (
     CompiledFactoryEvaluationCase, compile_factory_evaluation_case,
+    compile_learning_first_factory_evaluation_case_from_prepared_source,
 )
 from ._complete_solver.support import (
     FactoryEvaluationInstrument, _accepted_solver_feature_context,
@@ -53,6 +54,27 @@ def _factory_evaluation_instrument(
         source_context, row, compiled_case,
         source_seed=source_seed, source_each=source_each,
         release_prevalidated=release_prevalidated)
+
+
+def _factory_evaluation_instrument_from_prepared_source(
+    source_context: SourceExecutionContext,
+    candidate: BamfBundleCandidate,
+    artifact_path: str,
+    row: dict,
+    prepared_source,
+    *,
+    source_seed: int,
+    source_each: int,
+    authenticated,
+) -> FactoryEvaluationInstrument:
+    compiled_case = compile_learning_first_factory_evaluation_case_from_prepared_source(
+        source_context, candidate, artifact_path, prepared_source,
+        source_seed=source_seed, source_each=source_each,
+        authenticated=authenticated)
+    return _instrument_from_compiled(
+        source_context, row, compiled_case,
+        source_seed=source_seed, source_each=source_each,
+        release_prevalidated=True)
 
 
 def _instrument_from_compiled(
@@ -100,6 +122,36 @@ def factory_evaluation_instrument(
         source_seed=source_seed, source_each=source_each)
 
 
+def _validated_prepared_source_rows(
+        rows, prepared_source_rows, *, learning_first_prevalidated):
+    if prepared_source_rows is None:
+        return None
+    prepared_source_rows = tuple(prepared_source_rows)
+    if (not learning_first_prevalidated
+            or len(prepared_source_rows) != len(rows)
+            or any(getattr(prepared, "row", None) is not row
+                   for prepared, row in zip(prepared_source_rows, rows))):
+        _invalid("BAMF_C05_PREPARED_SOURCE_ROWS_INVALID")
+    return prepared_source_rows
+
+
+def _compile_instruments(
+        source_context, candidate, artifact_path, rows, each_values, *, seed,
+        authenticated, release_prevalidated, prepared_source_rows):
+    if prepared_source_rows is None:
+        return tuple(_factory_evaluation_instrument(
+            source_context, candidate, artifact_path, row,
+            source_seed=seed, source_each=row_each,
+            authenticated=authenticated,
+            release_prevalidated=release_prevalidated,
+        ) for row, row_each in zip(rows, each_values))
+    return tuple(_factory_evaluation_instrument_from_prepared_source(
+        source_context, candidate, artifact_path, row, prepared,
+        source_seed=seed, source_each=row_each,
+        authenticated=authenticated,
+    ) for row, prepared, row_each in zip(rows, prepared_source_rows, each_values))
+
+
 def factory_evaluation_instruments(
     source_context: SourceExecutionContext,
     candidate: BamfBundleCandidate,
@@ -111,6 +163,7 @@ def factory_evaluation_instruments(
     source_cohort_sha256: str | None = None,
     release_prevalidated: bool = False,
     authenticated=None,
+    prepared_source_rows=None,
 ) -> tuple[FactoryEvaluationInstrument, ...]:
     """Compile one immutable cohort with one shared feature authentication."""
     rows = tuple(rows)
@@ -125,6 +178,9 @@ def factory_evaluation_instruments(
     )
     strict = strict_evidence_enabled()
     learning_first_prevalidated = release_prevalidated and not strict
+    prepared_source_rows = _validated_prepared_source_rows(
+        rows, prepared_source_rows,
+        learning_first_prevalidated=learning_first_prevalidated)
     if not learning_first_prevalidated:
         authenticated.__post_init__()
     counts = {}
@@ -160,13 +216,11 @@ def factory_evaluation_instruments(
                     release_prevalidated=release_prevalidated)
                     for compiled_case, row, row_each in zip(
                         cached, rows, each_values))
-    instruments = tuple(_factory_evaluation_instrument(
-        source_context, candidate, artifact_path, row,
-        source_seed=seed,
-        source_each=row_each,
-        authenticated=authenticated,
+    instruments = _compile_instruments(
+        source_context, candidate, artifact_path, rows, each_values,
+        seed=seed, authenticated=authenticated,
         release_prevalidated=release_prevalidated,
-    ) for row, row_each in zip(rows, each_values))
+        prepared_source_rows=prepared_source_rows)
     if source_cohort_sha256 is not None and not learning_first_prevalidated:
         artifacts = tuple(seal_compiled_case(
             source_context.run_dir, item.compiled_case) for item in instruments)
@@ -191,6 +245,7 @@ def factory_complete_solver(
     parameters=None,
     execution_cache=None,
     authenticated=None,
+    execution_binding=None,
 ) -> tuple[CompleteSolver, str]:
     """Bind cases to one semantic candidate and one explicit read-only weight view.
 
@@ -208,10 +263,21 @@ def factory_complete_solver(
         authenticate_context = lambda *_args: accepted_context
     elif authenticated is not None:
         authenticate_context = lambda *_args: authenticated
+    if execution_binding is None:
+        bind_execution = lambda owned, values: _execution_binding(
+            owned, values, execution_cache=execution_cache)
+    else:
+        from bilqis_mlx.runtime.backbone_identity import (
+            require_execution_generation_binding,
+        )
+
+        def bind_execution(owned, values):
+            return require_execution_generation_binding(
+                execution_binding, values,
+                spec=owned.topology, extents=owned.extents)
     return build_factory_complete_solver(
         source_context, candidate, artifact_path, instruments,
-        execution_binding=lambda owned, values: _execution_binding(
-            owned, values, execution_cache=execution_cache),
+        execution_binding=bind_execution,
         authenticate_context=authenticate_context,
         bind_case=bind_factory_evaluation_case,
         route_plan=task_goal_route_plan,

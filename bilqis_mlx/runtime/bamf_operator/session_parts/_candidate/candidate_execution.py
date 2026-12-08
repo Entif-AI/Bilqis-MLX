@@ -19,6 +19,43 @@ def _retain_completed_step(steps, step):
     else:
         steps[:] = [step]
 
+
+def _begin_step_observation(observer, ordinal, parent, *, strict):
+    if observer is None:
+        return 0.0
+    if strict:
+        started = time.perf_counter()
+        begin_step = getattr(observer, "begin_step", None)
+        if callable(begin_step):
+            begin_step(ordinal, parent.retained_state.optimizer_step + ordinal)
+        return time.perf_counter() - started
+    stage = getattr(observer, "stage", None)
+    observe = stage if callable(stage) else observer.update
+    observe(
+        candidate_step=ordinal,
+        candidate_optimizer_step=parent.retained_state.optimizer_step + ordinal)
+    return 0.0
+
+
+def _complete_step_observation(
+        observer, step, candidate, *, strict, observe_completed_step_fn,
+        candidate_step_started_at, mentor_seconds):
+    if strict:
+        observe_completed_step_fn(observer, step, candidate)
+        return
+    if observer is None:
+        return
+    complete_step = getattr(observer, "complete_step", None)
+    if callable(complete_step):
+        complete_step(
+            candidate_step=candidate.update_steps,
+            candidate_optimizer_step=(
+                candidate.parent.optimizer_step + candidate.update_steps),
+            candidate_step_wall_seconds=max(
+                0.0, time.perf_counter() - candidate_step_started_at),
+            mentor_observation_wall_seconds=max(0.0, mentor_seconds),
+        )
+
 def _execute_horizon_step(
         ordinal, horizon, source_lane, rows, selection, context, parent,
         atlas_path, feature_path, capture, observer, adviser_pool, candidate,
@@ -29,31 +66,23 @@ def _execute_horizon_step(
     from .evidence_mode import strict_mode_enabled
     strict = strict_mode_enabled()
     if candidate_step_started_at is None:
-        candidate_step_started_at = time.perf_counter() if strict else 0.0
-    observer_seconds = 0.0
-    if strict and observer is not None:
-        begin_step_started = time.perf_counter()
-        begin_step = getattr(observer, "begin_step", None)
-        if callable(begin_step):
-            begin_step(ordinal, parent.retained_state.optimizer_step + ordinal)
-        observer_seconds = time.perf_counter() - begin_step_started
-    elif observer is not None:
-        stage = getattr(observer, "stage", None)
-        observe = stage if callable(stage) else observer.update
-        observe(
-            candidate_step=ordinal,
-            candidate_optimizer_step=parent.retained_state.optimizer_step + ordinal)
+        candidate_step_started_at = time.perf_counter()
+    observer_seconds = _begin_step_observation(
+        observer, ordinal, parent, strict=strict)
     (
         lesson, source_rows, enrichment_rows, rehearsal_rows,
         source_seconds, wait_seconds, lesson_seconds, pipeline_kwargs,
     ) = _step_source_inputs(
         source_lane, rows, ordinal, prepared_host_step, measure=strict)
-    mentor_started = time.perf_counter() if strict else None
+    mentor_started = time.perf_counter()
     observation, mentor_supervision = _mentor_observation(
         adviser_pool, source_rows, lesson, selection, capture,
         parent.retained_state.optimizer_step + ordinal,
-        delivery_observation_cls, observer)
-    mentor_seconds = (time.perf_counter() - mentor_started) if strict else 0.0
+        delivery_observation_cls, observer,
+        prepared_instruments=(
+            None if prepared_host_step is None
+            else prepared_host_step.mentor_instruments))
+    mentor_seconds = time.perf_counter() - mentor_started
     progress_seconds = 0.0
     if strict:
         progress_started = time.perf_counter()
@@ -96,8 +125,11 @@ def _execute_horizon_step(
             step.realized_cost.get("pipeline_discarded_prefetch_work", 0))
     if candidate.update_steps != ordinal:
         invalid("BAMF_C16_3_CANDIDATE_HORIZON_DRIFT")
-    if strict:
-        observe_completed_step_fn(observer, step, candidate)
+    _complete_step_observation(
+        observer, step, candidate, strict=strict,
+        observe_completed_step_fn=observe_completed_step_fn,
+        candidate_step_started_at=candidate_step_started_at,
+        mentor_seconds=mentor_seconds)
     shadow_parent_correct = _observe_shadow_rung(
         ordinal, shadow_rungs, shadow_parent_correct, shadow_probe_fn,
         context, candidate, atlas_path, selection, run_dir, parent, cache, capture)
@@ -131,16 +163,15 @@ def execute_horizon(
         )
         prepare_step_ahead = (
             prepare_step_ahead
-            or learning_first_prepare_step(execute_candidate, selection, context))
+                or learning_first_prepare_step(
+                    execute_candidate, selection, context, adviser_pool))
         if prepare_step_ahead is not None:
             pipeline = CandidateHostPreparationPipeline(
                 source_lane, horizon, prepare_step_ahead, source_lane.metrics)
             pipeline.submit(1)
     try:
         for ordinal in range(1, horizon + 1):
-            from .evidence_mode import strict_mode_enabled
-            candidate_step_started_at = (
-                time.perf_counter() if strict_mode_enabled() else 0.0)
+            candidate_step_started_at = time.perf_counter()
             prepared_host_step = None
             if pipeline is not None:
                 prepared_host_step = pipeline.take(ordinal)

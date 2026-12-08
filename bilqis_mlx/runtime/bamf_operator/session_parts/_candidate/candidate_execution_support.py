@@ -5,7 +5,7 @@ import time
 
 def _mentor_observation(
         adviser_pool, source_rows, lesson, selection, capture, optimizer_step,
-        delivery_observation_cls, observer=None):
+        delivery_observation_cls, observer=None, prepared_instruments=None):
     enrichment_rows = lesson.enrichment
     source_seed = getattr(lesson, "source_seed", None)
     if source_seed is None:
@@ -26,9 +26,12 @@ def _mentor_observation(
         championship_mentor_supervision,
     )
     started = time.perf_counter()
+    mentor_kwargs = {}
+    if prepared_instruments is not None:
+        mentor_kwargs["prepared_instruments"] = prepared_instruments
     supervision = championship_mentor_supervision(
         adviser_pool, source_rows, source_seed=source_seed,
-        teacher_strategy=selection.policy)
+        teacher_strategy=selection.policy, **mentor_kwargs)
     if observer is not None:
         try:
             record = getattr(observer, "record", {})

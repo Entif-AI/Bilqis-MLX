@@ -9,7 +9,7 @@ from bilqis_mlx.learning.capability_championship_state import (
 from bilqis_mlx.learning._epoch_championships.receipts import _role_receipt
 from bilqis_mlx.semantics.domains import contract_digest
 
-from bilqis_mlx.runtime.tests.operator.observed.capability_championship_support import (
+from bilqis_mlx.runtime.tests.operator.observed.championship.capability_championship_support import (
     ADJUDICATION, CAPABILITY, GROUP, SIBLING, NativeChampionshipCase,
     bind_accepted_championship_successor, capability_cohort, evaluation,
     measurement, source_context, patch, Path,

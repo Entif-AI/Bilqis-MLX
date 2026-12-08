@@ -116,7 +116,7 @@ def _learning_first_microbatch_value_and_grad_impl(
     route_kernel = prepare_route_microbatch_kernel(
         row_batches, answer_plans, targets, masks, None, salience_labels)
     compiled_route = None
-    if salience_supervision is None and all(value == 1.0 for value in source_loss_multipliers):
+    if salience_supervision is None:
         compiled_route, _compile_state = learning_first_compiled_route(
             backend, row_batches, answer_plans, targets, masks, route_kernel)
     holder = {}

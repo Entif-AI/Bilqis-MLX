@@ -91,7 +91,7 @@ def stable_route_compile_key(backend, row_batches, answer_plans, targets, masks,
 
 def _compile_route(kernel):
     """Compile only pure tensor math; authority and evidence remain outside."""
-    def numerical_route(parameters, hidden):
+    def numerical_route(parameters, hidden, source_loss_multipliers):
         return route_microbatch_loss_and_trajectory(
             parameters,
             hidden,
@@ -99,6 +99,7 @@ def _compile_route(kernel):
             salience_hidden=hidden,
             refinement_routing_loss=None,
             return_logits=False,
+            source_loss_multipliers=source_loss_multipliers,
         )
 
     return mx.compile(numerical_route)

@@ -266,7 +266,9 @@ def _microbatch_objective(
                 # and no refinement-routing loss is omitted here.
                 if refinement_routing:
                     _invalid("B11_COMPILED_ROUTE_REFINEMENT_UNSUPPORTED")
-                route_result = compiled_route(current, refined)
+                route_result = compiled_route(
+                    current, refined,
+                    mx.array(source_loss_multipliers, dtype=mx.float32))
                 if compact_learning_first:
                     mean_loss, trajectory = route_result
                     route_logits = ()

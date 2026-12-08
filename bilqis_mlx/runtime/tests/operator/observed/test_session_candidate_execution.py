@@ -5,6 +5,82 @@ from unittest.mock import patch
 
 
 class SessionCandidateExecutionTests(unittest.TestCase):
+    def test_learning_first_host_preparation_reuses_candidate_rows_for_mentor(self):
+        from functools import partial
+        from bilqis_mlx.runtime.bamf_operator.session_parts.pipeline import (
+            learning_first_prepare_step,
+        )
+
+        direct = ({'id': 'row:1'},)
+        lesson = NS(
+            direct=direct, delivered=direct, enrichment=(), source_seed=11,
+            prefetch_identity='lesson:1')
+        selection = NS(
+            option_id='cap', policy={'distill': .5},
+            offer=NS(
+                source_seed=1, capability_id='cap',
+                _planning_generation=NS(_authenticated_features=object())),
+            visit=NS(identity=NS(visit_id='v')))
+        adviser_pool = object()
+        execute_candidate = partial(lambda: None, learning_first_cache=object())
+        prepared_source_inputs = NS(source_rows=(NS(row=direct[0]),))
+        mentor_instruments = object()
+        with patch(
+                'bilqis_mlx.runtime.factory_training_preparation.prepare_learning_first_source_inputs_ahead',
+                return_value=prepared_source_inputs) as prepare_source, patch(
+                'bilqis_mlx.runtime.championship_advisers.prepare_championship_mentor_instruments',
+                return_value=mentor_instruments) as prepare_mentor:
+            prepare = learning_first_prepare_step(
+                execute_candidate, selection, object(), adviser_pool)
+            result = prepare(1, lesson)
+
+        self.assertIs(result.prepared_source_inputs, prepared_source_inputs)
+        self.assertIs(result.mentor_instruments, mentor_instruments)
+        prepare_source.assert_called_once()
+        prepare_mentor.assert_called_once_with(
+            adviser_pool, direct, source_seed=11,
+            prepared_source_inputs=prepared_source_inputs)
+
+    def test_learning_first_records_only_host_clock_step_telemetry(self):
+        from bilqis_mlx.runtime.bamf_operator.session_parts import native_session
+        from bilqis_mlx.runtime.bamf_operator.session_parts.native_session import execute_horizon
+        from bilqis_mlx.runtime.bamf_operator.session import _emit_progress, _invalid
+        from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
+
+        completed = []
+        observer = NS(
+            stage=lambda **_fields: None,
+            update=lambda **_fields: None,
+            complete_step=lambda **fields: completed.append(fields),
+        )
+        parent = NS(retained_state=NS(optimizer_step=7), optimizer_hyperparameters='hp')
+        selection = NS(
+            option_id='cap',
+            offer=NS(source_seed=1, capability_id='cap'),
+            visit=NS(identity=NS(visit_id='v')))
+        cache = NS(generation=1, accepted_manifest_sha256='a' * 64)
+        step = NS(
+            transaction=NS(parent=NS(optimizer_step=7), update_steps=1),
+            realized_cost={})
+        prefix = 'bilqis_mlx.runtime.bamf_operator.session_parts.native_session.'
+        clock = iter((1.0, 1.1, 1.4, 2.1))
+        with evidence_mode(strict=False), patch(prefix + 'prepare_candidate_evidence_root'), patch(
+                prefix + '_Capture'), patch(prefix + 'FactoryDeliveryObservation'), patch(
+                prefix + 'execute_learning_first_priority_candidate', return_value=step), patch(
+                'bilqis_mlx.runtime.bamf_operator.session_parts.candidate_execution.time.perf_counter',
+                side_effect=lambda: next(clock)):
+            execute_horizon(
+                Path('/tmp'), selection, NS(), parent, 'atlas', 'feature',
+                ({'id': 'row'},), 1, cache, 1, None, 0, None, None, observer, None,
+                emit_progress=_emit_progress, invalid=_invalid,
+                candidate_executor=native_session.execute_learning_first_priority_candidate)
+
+        self.assertEqual(len(completed), 1)
+        self.assertEqual(completed[0]['candidate_step'], 1)
+        self.assertEqual(completed[0]['candidate_optimizer_step'], 8)
+        self.assertAlmostEqual(completed[0]['mentor_observation_wall_seconds'], 0.3)
+        self.assertAlmostEqual(completed[0]['candidate_step_wall_seconds'], 1.1)
+
     def test_source_materialization_timer_starts_after_observer_begin_step(self):
         from bilqis_mlx.runtime.bamf_operator.session_parts.native_session import execute_horizon
         from bilqis_mlx.runtime.bamf_operator.session import _emit_progress, _invalid
