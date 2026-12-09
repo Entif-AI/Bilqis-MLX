@@ -32,37 +32,20 @@ class DataPlaneStorageLifecycleTests(DataPlaneCase):
     def test_accepted_ancestry_does_not_pin_every_historical_tensor(self):
         plane = data_plane()
         tensors = [self._file_object(f"tensor-{index}".encode()) for index in range(16)]
-        active_role_sha = tensors[4][0]
         parent = None
 
         for generation, (tensor_sha, _path) in enumerate(tensors):
-            sidecars = {}
-            if generation == 15:
-                role_raw = _canonical({
-                    "active_roles": {
-                        "A.ROLE": {"checkpoint": {"sha256": active_role_sha}}
-                    }
-                })
-                role_name = "championship-state.json"
-                role_sha = _sha(role_raw)
-                sidecars["championship_state"] = {
-                    "filename": role_name,
-                    "sha256": role_sha,
-                    "object_sha256": role_sha,
-                }
             manifest = _canonical({
                 "schema": "bilqis.mlx.bamf-generation-bundle/v5",
                 "generation": generation,
                 "parent_manifest_sha256": parent,
                 "tensors": {"object_sha256": tensor_sha},
-                "sidecars": sidecars,
+                "sidecars": {},
             })
             digest = _sha(manifest)
             bundle = self.root / "bamf-bundles" / digest
             bundle.mkdir(parents=True)
             (bundle / "manifest.json").write_bytes(manifest)
-            if generation == 15:
-                (bundle / role_name).write_bytes(role_raw)
             parent = digest
 
         (self.root / "bamf-state.json").write_text(json.dumps({
@@ -73,8 +56,8 @@ class DataPlaneStorageLifecycleTests(DataPlaneCase):
 
         report = file_gc_report(plane, (self.root,))
 
-        self.assertEqual(report["reachable_file_objects"], 2)
-        self.assertEqual(report["unreachable_file_objects"], 14)
+        self.assertEqual(report["reachable_file_objects"], 1)
+        self.assertEqual(report["unreachable_file_objects"], 15)
         self.assertEqual(report["root_tiers"]["bamf_current"], 1)
         self.assertEqual(report["root_tiers"]["bamf_ancestry"], 15)
 

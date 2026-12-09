@@ -6,6 +6,9 @@ import json
 from pathlib import Path
 
 from .contracts import DataPlaneError, _error
+from .championship.reachability import (
+    championship_role_refs, sidecar_raw,
+)
 from .file_objects import _OWNER_KEY_PREFIX
 
 
@@ -49,12 +52,16 @@ def file_inventory(plane) -> dict[str, tuple[Path, int]]:
 
 def _bamf_pointer(root: Path) -> str | None:
     pointer_path = root / "bamf-state.json"
+    if pointer_path.is_symlink():
+        raise ValueError(DataPlaneError.BAMF_POINTER_INVALID.value)
     if not pointer_path.is_file():
         return None
     try:
         pointer = json.loads(pointer_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         raise ValueError(DataPlaneError.BAMF_POINTER_INVALID.value) from None
+    if not isinstance(pointer, dict):
+        raise ValueError(DataPlaneError.BAMF_POINTER_INVALID.value)
     current = pointer.get("manifest_sha256")
     bundle = pointer.get("bundle")
     if not _valid_digest(current) or bundle != f"bamf-bundles/{current}":
@@ -78,48 +85,125 @@ def _manifest(root: Path, digest: str) -> tuple[dict, Path]:
     return value, path
 
 
+def _pointer_expectations(root: Path, manifest: dict, digest: str):
+    generation = manifest.get("generation")
+    run_id = manifest.get("run_id")
+    if (type(generation) is not int or generation < 0
+            or (run_id is not None and (not isinstance(run_id, str) or not run_id))):
+        raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_INVALID, digest))
+    try:
+        pointer = json.loads((root / "bamf-state.json").read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError(DataPlaneError.BAMF_POINTER_INVALID.value) from None
+    if not isinstance(pointer, dict):
+        raise ValueError(DataPlaneError.BAMF_POINTER_INVALID.value)
+    pointer_run_id = pointer.get("run_id")
+    pointer_generation = pointer.get("generation")
+    if ((pointer_run_id is not None
+         and (not isinstance(pointer_run_id, str) or not pointer_run_id))
+            or (pointer_generation is not None
+                and (type(pointer_generation) is not int or pointer_generation < 0))
+            or (pointer_run_id is not None and pointer_run_id != run_id)
+            or (pointer_generation is not None and pointer_generation != generation)):
+        raise ValueError(DataPlaneError.BAMF_POINTER_INVALID.value)
+    return run_id, generation
+
+
+def _validate_chain_member(digest, run_id, generation, expected_run_id,
+                           expected_generation, manifests_by_generation):
+    if (type(generation) is not int or generation < 0
+            or (expected_run_id is not None and run_id != expected_run_id)
+            or generation != expected_generation
+            or generation in manifests_by_generation):
+        raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_DRIFT, digest))
+
+
+def _next_manifest_digest(manifest: dict, digest: str, generation: int) -> str | None:
+    parent = manifest.get("parent_manifest_sha256")
+    if generation == 0:
+        if parent is not None:
+            raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_DRIFT, digest))
+        return None
+    if not _valid_digest(parent):
+        raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_MISSING, digest))
+    return parent
+
+
+def _accepted_manifest_chain(root: Path, current: str, file_ids: set[str], tiers: dict):
+    manifests_by_generation = {}
+    current_manifest = None
+    seen = set()
+    digest = current
+    first = True
+    expected_run_id = expected_generation = None
+    reachable = set()
+    while _valid_digest(digest):
+        if digest in seen:
+            raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_DRIFT, digest))
+        seen.add(digest)
+        manifest, path = _manifest(root, digest)
+        generation = manifest.get("generation")
+        run_id = manifest.get("run_id")
+        if first:
+            expected_run_id, expected_generation = _pointer_expectations(
+                root, manifest, digest)
+        _validate_chain_member(
+            digest, run_id, generation, expected_run_id,
+            expected_generation, manifests_by_generation)
+        manifests_by_generation[generation] = (manifest, path, digest)
+        if first:
+            current_manifest = (manifest, path, digest)
+            found: set[str] = set()
+            _digests(manifest, found)
+            tiers["bamf_current"] += 1
+            reachable = found & file_ids
+            reachable.update(_sidecar_refs(manifest, path, digest, file_ids))
+        else:
+            tiers["bamf_ancestry"] += 1
+        parent = _next_manifest_digest(manifest, digest, generation)
+        if parent is None:
+            break
+        expected_generation -= 1
+        digest, first = parent, False
+    return current_manifest, manifests_by_generation, reachable
+
+
 def _sidecar_refs(manifest: dict, path: Path, digest: str, file_ids: set[str]) -> set[str]:
     reachable: set[str] = set()
     sidecars = manifest.get("sidecars")
     if not isinstance(sidecars, dict):
-        return reachable
-    for binding in sidecars.values():
-        if not isinstance(binding, dict) or not isinstance(binding.get("filename"), str):
-            continue
-        filename = binding["filename"]
-        if Path(filename).name != filename:
-            raise ValueError(_error(DataPlaneError.BAMF_SIDECAR_PATH_INVALID, digest))
-        sidecar = path.parent / filename
-        if not sidecar.is_file() or sidecar.is_symlink():
-            raise ValueError(_error(DataPlaneError.BAMF_SIDECAR_MISSING, digest))
-        raw = sidecar.read_bytes()
-        expected = binding.get("sha256")
-        if _valid_digest(expected) and hashlib.sha256(raw).hexdigest() != expected:
-            raise ValueError(_error(DataPlaneError.BAMF_SIDECAR_DRIFT, digest))
-        reachable.update(_json_digests(raw) & file_ids)
+        raise ValueError(_error(DataPlaneError.BAMF_SIDECAR_DRIFT, digest))
+    for name in sidecars:
+        raw = sidecar_raw(manifest, path, name, digest)
+        try:
+            json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ValueError(_error(DataPlaneError.BAMF_SIDECAR_DRIFT, digest)) from None
+        # Historical title and score receipts are not tensor-custody roots.
+        # Only active roles resolved through their generation locator may root
+        # a championship tensor.
+        if name != "championship_state":
+            reachable.update(_json_digests(raw) & file_ids)
     return reachable
 
 
 def _accepted_bamf_refs(root: Path, file_ids: set[str]) -> tuple[set[str], dict[str, int]]:
     current = _bamf_pointer(root)
     if current is None:
-        return set(), {"bamf_current": 0, "bamf_ancestry": 0}
-    reachable: set[str] = set()
-    tiers = {"bamf_current": 0, "bamf_ancestry": 0}
-    digest = current
-    first = True
-    while _valid_digest(digest):
-        manifest, path = _manifest(root, digest)
-        if first:
-            found: set[str] = set()
-            _digests(manifest, found)
-            reachable.update(found & file_ids)
-            reachable.update(_sidecar_refs(manifest, path, digest, file_ids))
-        tiers["bamf_current" if first else "bamf_ancestry"] += 1
-        parent = manifest.get("parent_manifest_sha256")
-        if not _valid_digest(parent):
-            break
-        digest, first = parent, False
+        return set(), {
+            "bamf_current": 0, "bamf_ancestry": 0,
+            "bamf_championship_roles": 0, "bamf_championship_missing": 0,
+        }
+    tiers = {
+        "bamf_current": 0, "bamf_ancestry": 0,
+        "bamf_championship_roles": 0, "bamf_championship_missing": 0,
+    }
+    current_manifest, manifests_by_generation, reachable = _accepted_manifest_chain(
+        root, current, file_ids, tiers)
+    if current_manifest is not None:
+        reachable.update(championship_role_refs(
+            current_manifest[0], current_manifest[1], current_manifest[2],
+            manifests_by_generation, file_ids, tiers))
     return reachable, tiers
 
 
@@ -153,7 +237,11 @@ def _pinned_file_refs(plane, file_ids: set[str]) -> set[str]:
 def _bamf_file_reachability(plane, scan_roots) -> tuple[set[str], dict[str, int]]:
     file_ids = set(file_inventory(plane))
     reachable: set[str] = set()
-    tiers = {"bamf_current": 0, "bamf_ancestry": 0, "named_reference": 0, "pinned": 0}
+    tiers = {
+        "bamf_current": 0, "bamf_ancestry": 0,
+        "bamf_championship_roles": 0, "bamf_championship_missing": 0,
+        "named_reference": 0, "pinned": 0,
+    }
     for root in (Path(value).expanduser().resolve() for value in scan_roots):
         refs, root_tiers = _accepted_bamf_refs(root, file_ids)
         reachable.update(refs)
