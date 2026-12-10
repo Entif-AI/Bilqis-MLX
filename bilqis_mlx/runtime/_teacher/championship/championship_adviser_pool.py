@@ -78,6 +78,13 @@ def _accepted_weights(run_dir, parent, cache, roles, *, accepted_ancestor, inval
     by_sha, custody_by_sha, binding_by_sha = {}, {}, {}
     unavailable_by_sha = {}
     parent_graph_sha256 = _parent_factory_graph(parent, invalid)
+    role_bindings = {}
+    for role in roles.values():
+        sha256 = role["checkpoint"]["sha256"]
+        binding = (role["checkpoint"], role["complete_solver_provenance"])
+        prior = role_bindings.setdefault(sha256, binding)
+        if prior != binding:
+            invalid("BAMF_ADVISER_SHARED_CHECKPOINT_BINDING_DRIFT")
     for role in roles.values():
         sha256 = role["checkpoint"]["sha256"]
         if sha256 in by_sha or sha256 in unavailable_by_sha:

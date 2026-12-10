@@ -7,6 +7,7 @@ import tempfile
 
 from unittest.mock import patch
 
+from bilqis_mlx.errors import BilqisError
 from bilqis_mlx.learning.capability_championship import assessment_exam
 from bilqis_mlx.learning._epoch_championships.receipts import _role_receipt
 from bilqis_mlx.runtime.championship.checkpoint import (
@@ -189,6 +190,17 @@ class NativeChampionshipAdviserPoolTests(NativeChampionshipCase):
         self.assertIs(optimizer.m, moments[0])
         self.assertIs(optimizer.v, moments[1])
         self.assertIs(optimizer.update_counts, moments[2])
+
+    def test_shared_checkpoint_coordinate_drift_fails_closed(self):
+        parent, _group = self._shared_checkpoint_parent()
+        state = json.loads(json.dumps(parent.championship_state, sort_keys=True))
+        sibling = next(capability for capability in state["active_roles"]
+                       if capability != CAPABILITY)
+        state["active_roles"][sibling]["checkpoint"]["filename"] = "bamf-generations/99"
+        parent = replace(parent, championship_state=state)
+
+        with tempfile.TemporaryDirectory() as temp, self.assertRaises(BilqisError):
+            self._pool(parent, temp)
 
     def test_shared_checkpoint_only_votes_for_the_rows_its_logical_roles_own(self):
         parent, group = self._shared_checkpoint_parent()
