@@ -2,6 +2,27 @@
 
 All new releases use [Semantic Versioning](https://semver.org/) and Conventional Commit subjects. Dates refer to the tagged source release, not to any claim that a neural student has qualified new capabilities.
 
+## [1.6.1](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.0...v1.6.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **bamf:** bound scalar fallback gradient memory ([#1682](https://github.com/Entif-AI/Bilqis-MLX/issues/1682)) ([12d00a9](https://github.com/Entif-AI/Bilqis-MLX/commit/12d00a9f74ba9b159e3d82e0416a59661d372f4f))
+* **bamf:** degrade unavailable championship advisers ([ecddcc4](https://github.com/Entif-AI/Bilqis-MLX/commit/ecddcc4d642dbe28e2f0ae0eaa98708e1680b2e5))
+* **bamf:** fail closed on championship custody drift ([0099bf1](https://github.com/Entif-AI/Bilqis-MLX/commit/0099bf1919876d2eff8c17ff5f56c95867ca035c))
+* **bamf:** honor qualified championship adviser roles ([6b03e68](https://github.com/Entif-AI/Bilqis-MLX/commit/6b03e68179d0ad03d1cda2508290b4bb8164299c))
+* **bamf:** preserve active championship custody and degrade optional advisers ([3ca6a45](https://github.com/Entif-AI/Bilqis-MLX/commit/3ca6a45c83c49c204ca2066ac8b3e1ec97598b5b))
+* **bamf:** preserve replay-critical skip evidence ([#1641](https://github.com/Entif-AI/Bilqis-MLX/issues/1641)) ([#1678](https://github.com/Entif-AI/Bilqis-MLX/issues/1678)) ([2a52693](https://github.com/Entif-AI/Bilqis-MLX/commit/2a52693f222780c63a671d5bffdb0227f92a1a9d))
+* **bamf:** recover scalar fallback throughput ([#1683](https://github.com/Entif-AI/Bilqis-MLX/issues/1683)) ([9110b81](https://github.com/Entif-AI/Bilqis-MLX/commit/9110b81cf33397d8e4b4bf0e33009eaa83f90edc))
+* **bamf:** resolve active championship tensor custody roots ([0611d19](https://github.com/Entif-AI/Bilqis-MLX/commit/0611d1994b1f650eb43146e893e43862b55a3cdc))
+* **bamf:** restore competence-deficit-driven capability selection ([#1676](https://github.com/Entif-AI/Bilqis-MLX/issues/1676)) ([9853fa6](https://github.com/Entif-AI/Bilqis-MLX/commit/9853fa698d6c9f4e0b53c5956e34487e5cdab885))
+* **bamf:** restore teacher replay and terminal cockpit ([#1681](https://github.com/Entif-AI/Bilqis-MLX/issues/1681)) ([81beabb](https://github.com/Entif-AI/Bilqis-MLX/commit/81beabb91c93f21fc8c798850f6070c37fdafa36))
+
+
+### Code Refactoring
+
+* **bamf:** name championship reachability guards ([ebd3ce6](https://github.com/Entif-AI/Bilqis-MLX/commit/ebd3ce6e29e8d5416999c1b94dcb0f1fa7ee237c))
+
 ## [1.6.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.5.3...v1.6.0) (2026-12-03)
 
 
