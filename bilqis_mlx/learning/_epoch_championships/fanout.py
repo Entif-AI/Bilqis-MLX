@@ -10,10 +10,11 @@ from .state import _pair_key, _settled_match, _settlement_receipt_context
 
 def _advance_fanout(
         updated, original_roles, roles, primary, group, caps, scores, pointer,
-        challenger_exam, title_matches, fanout_screen, decisions, changes):
+        challenger_exam, title_matches, fanout_screen, decisions, changes,
+        deferred_capabilities=()):
     """Apply exactly one sibling scan; secondary wins never recurse."""
     eligible = [
-        cap for cap in caps if cap not in primary and
+        cap for cap in caps if cap not in primary and cap not in deferred_capabilities and
         (prior := original_roles.get(cap)) is not None and
         _pointer(prior["checkpoint"])["sha256"] != pointer["sha256"] and
         _settled_match(
@@ -38,8 +39,18 @@ def _advance_fanout(
         prior_pointer = _pointer(prior["checkpoint"])
         if fanout_screen is None or cap not in fanout_screen:
             raise ValueError("CHAMPIONSHIP_FANOUT_SCREEN_CAPABILITY_MISSING")
+        screen = fanout_screen[cap]
+        if screen is None:
+            decisions.append({
+                "group": group,
+                "capability": cap,
+                "decision": "FANOUT_TITLE_DEFERRAL_ADVISER_UNAVAILABLE",
+                "incumbent_sha256": prior_pointer["sha256"],
+                "challenger_sha256": pointer["sha256"],
+            })
+            continue
         incumbent_score, candidate = _fanout_scores(
-            cap, prior, challenger_exam, fanout_screen[cap])
+            cap, prior, challenger_exam, screen)
         if candidate["correct"] < incumbent_score["correct"]:
             continue
         match = title_matches.get(cap)
@@ -55,8 +66,8 @@ def _advance_fanout(
             continue
         receipt, won, verdict = _resolve_title_match(
             capability=cap, prior=prior,
-            challenger_exam=fanout_screen[cap]["challenger_exam"],
-            incumbent_exam=fanout_screen[cap]["incumbent_exam"], match=match,
+            challenger_exam=screen["challenger_exam"],
+            incumbent_exam=screen["incumbent_exam"], match=match,
             qualification_scope=(cap,), grade_caps=caps)
         roles[cap] = receipt
         updated["settled_matchups"][_pair_key(

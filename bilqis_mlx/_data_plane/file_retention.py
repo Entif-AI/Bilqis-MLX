@@ -41,12 +41,25 @@ def _json_digests(raw: bytes) -> set[str]:
 def file_inventory(plane) -> dict[str, tuple[Path, int]]:
     root = plane.path.with_name(plane.path.name + ".objects")
     result = {}
-    if not root.is_dir():
+    if root.is_symlink():
+        raise ValueError(_error(DataPlaneError.OBJECT_CORRUPTED, root))
+    if not root.exists():
         return result
-    for path in root.glob("*/*.safetensors"):
-        digest = path.stem
-        if _valid_digest(digest) and path.is_file() and not path.is_symlink():
-            result[digest] = (path, path.stat().st_size)
+    if not root.is_dir():
+        raise ValueError(_error(DataPlaneError.OBJECT_CORRUPTED, root))
+    for shard in root.iterdir():
+        if shard.is_symlink():
+            raise ValueError(_error(DataPlaneError.OBJECT_CORRUPTED, shard))
+        if not shard.is_dir():
+            continue
+        for path in shard.iterdir():
+            if path.is_symlink():
+                raise ValueError(_error(DataPlaneError.OBJECT_CORRUPTED, path))
+            if not path.is_file() or path.suffix != ".safetensors":
+                continue
+            digest = path.stem
+            if _valid_digest(digest):
+                result[digest] = (path, path.stat().st_size)
     return result
 
 
@@ -88,8 +101,12 @@ def _manifest(root: Path, digest: str) -> tuple[dict, Path]:
 def _pointer_expectations(root: Path, manifest: dict, digest: str):
     generation = manifest.get("generation")
     run_id = manifest.get("run_id")
-    if (type(generation) is not int or generation < 0
-            or (run_id is not None and (not isinstance(run_id, str) or not run_id))):
+    if generation is None and run_id is None:
+        legacy = True
+    else:
+        legacy = False
+    if (not legacy and (type(generation) is not int or generation < 0
+            or (run_id is not None and (not isinstance(run_id, str) or not run_id)))):
         raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_INVALID, digest))
     try:
         pointer = json.loads((root / "bamf-state.json").read_text(encoding="utf-8"))
@@ -106,11 +123,17 @@ def _pointer_expectations(root: Path, manifest: dict, digest: str):
             or (pointer_run_id is not None and pointer_run_id != run_id)
             or (pointer_generation is not None and pointer_generation != generation)):
         raise ValueError(DataPlaneError.BAMF_POINTER_INVALID.value)
+    if legacy and (pointer_run_id is not None or pointer_generation is not None):
+        raise ValueError(DataPlaneError.BAMF_POINTER_INVALID.value)
     return run_id, generation
 
 
 def _validate_chain_member(digest, run_id, generation, expected_run_id,
                            expected_generation, manifests_by_generation):
+    if expected_generation is None and expected_run_id is None:
+        if run_id is not None or generation is not None:
+            raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_DRIFT, digest))
+        return
     if (type(generation) is not int or generation < 0
             or (expected_run_id is not None and run_id != expected_run_id)
             or generation != expected_generation
@@ -137,6 +160,7 @@ def _accepted_manifest_chain(root: Path, current: str, file_ids: set[str], tiers
     first = True
     expected_run_id = expected_generation = None
     reachable = set()
+    legacy_chain = False
     while _valid_digest(digest):
         if digest in seen:
             raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_DRIFT, digest))
@@ -147,10 +171,12 @@ def _accepted_manifest_chain(root: Path, current: str, file_ids: set[str], tiers
         if first:
             expected_run_id, expected_generation = _pointer_expectations(
                 root, manifest, digest)
+            legacy_chain = expected_generation is None and expected_run_id is None
         _validate_chain_member(
             digest, run_id, generation, expected_run_id,
             expected_generation, manifests_by_generation)
-        manifests_by_generation[generation] = (manifest, path, digest)
+        if not legacy_chain:
+            manifests_by_generation[generation] = (manifest, path, digest)
         if first:
             current_manifest = (manifest, path, digest)
             found: set[str] = set()
@@ -160,10 +186,17 @@ def _accepted_manifest_chain(root: Path, current: str, file_ids: set[str], tiers
             reachable.update(_sidecar_refs(manifest, path, digest, file_ids))
         else:
             tiers["bamf_ancestry"] += 1
-        parent = _next_manifest_digest(manifest, digest, generation)
-        if parent is None:
-            break
-        expected_generation -= 1
+        if legacy_chain:
+            parent = manifest.get("parent_manifest_sha256")
+            if parent is None:
+                break
+            if not _valid_digest(parent):
+                raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_MISSING, digest))
+        else:
+            parent = _next_manifest_digest(manifest, digest, generation)
+            if parent is None:
+                break
+            expected_generation -= 1
         digest, first = parent, False
     return current_manifest, manifests_by_generation, reachable
 

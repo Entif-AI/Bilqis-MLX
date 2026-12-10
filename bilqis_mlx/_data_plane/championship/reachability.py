@@ -7,10 +7,22 @@ from pathlib import Path
 
 from ..contracts import DataPlaneError, _error
 
+_CHAMPIONSHIP_IDENTITY_SCHEMA = "bilqis.bamf.capability-championship-epoch/v1"
+_CHAMPIONSHIP_IDENTITY_FIELDS = frozenset({
+    "factory_release_sha256", "semantic_catalog_sha256", "curriculum_sha256",
+    "capability_groups_sha256", "fixed_cohort_sha256", "rubric_sha256",
+    "scope_sha256", "source_sha256", "policy_sha256", "topology_sha256",
+    "extents_sha256", "semantic_abi_sha256",
+})
+
 
 def _valid_digest(value) -> bool:
     return (isinstance(value, str) and len(value) == 64
             and all(char in "0123456789abcdef" for char in value))
+
+
+def _generation_locator(generation: int) -> str:
+    return f"bamf-generations/{generation}"
 
 
 def sidecar_raw(manifest: dict, path: Path, name: str, digest: str) -> bytes:
@@ -52,6 +64,33 @@ def _fingerprint(value) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _record_digest(record, digest: str) -> str:
+    if not isinstance(record, dict) or not _valid_digest(record.get("digest")):
+        raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_DRIFT, digest))
+    payload = {key: value for key, value in record.items() if key != "digest"}
+    if _fingerprint(payload) != record["digest"]:
+        raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_DRIFT, digest))
+    return record["digest"]
+
+
+def _validate_school_identity(identity, manifest, features, semantic_abi, digest):
+    if (not isinstance(identity, dict)
+            or set(identity) != {"schema", *_CHAMPIONSHIP_IDENTITY_FIELDS}
+            or identity.get("schema") != _CHAMPIONSHIP_IDENTITY_SCHEMA
+            or any(not _valid_digest(identity.get(key))
+                   for key in _CHAMPIONSHIP_IDENTITY_FIELDS)):
+        raise ValueError(_error(DataPlaneError.BAMF_SIDECAR_DRIFT, digest))
+    topology_sha256 = _record_digest(manifest.get("topology"), digest)
+    extents_sha256 = _record_digest(manifest.get("extents"), digest)
+    if (identity["topology_sha256"] != topology_sha256
+            or identity["extents_sha256"] != extents_sha256
+            or identity["factory_release_sha256"] != features.get("factory_release_sha256")
+            or identity["semantic_catalog_sha256"]
+               != features.get("factory_semantic_catalog_sha256")
+            or identity["semantic_abi_sha256"] != _fingerprint(semantic_abi)):
+        raise ValueError(_error(DataPlaneError.BAMF_SIDECAR_DRIFT, digest))
+
+
 def _ordinary_outbox_lineage(run_id: str, generation: int, outbox) -> bool:
     if not isinstance(outbox, list) or not outbox:
         return False
@@ -76,12 +115,14 @@ def _active_roles(manifest: dict, path: Path, digest: str):
                 "bilqis.bamf.capability-championship-state/v1",
                 "bilqis.bamf.capability-championship-state/v2",
             }
+            or not isinstance(state.get("identity"), dict)
+            or not isinstance(state.get("settled_matchups"), dict)
             or not isinstance(state.get("active_roles"), dict)):
         raise ValueError(_error(DataPlaneError.BAMF_SIDECAR_DRIFT, digest))
     run_id = manifest.get("run_id")
     if not isinstance(run_id, str) or not run_id:
         raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_INVALID, digest))
-    return run_id, state["active_roles"]
+    return run_id, state["active_roles"], state["identity"]
 
 
 def _role_checkpoint(role: dict, capability: str, digest: str):
@@ -100,8 +141,6 @@ def _role_checkpoint(role: dict, capability: str, digest: str):
     locator = checkpoint.get("filename")
     if not isinstance(locator, str) or locator.count("/") != 1:
         raise ValueError(_error(DataPlaneError.BAMF_SIDECAR_DRIFT, digest))
-    if locator.startswith("bundles/"):
-        return None
     suffix = locator.rsplit("/", 1)[-1]
     if (not locator.startswith("bamf-generations/") or not suffix.isdigit()
             or str(int(suffix)) != suffix):
@@ -122,8 +161,12 @@ def _validate_role_qualification(role: dict, checkpoint_sha: str, digest: str) -
         correct, total = role.get("correct"), role.get("total")
     provenance = role.get("complete_solver_provenance")
     contracts = provenance.get("solver_contracts") if isinstance(provenance, dict) else None
+    source_digests_valid = all(
+        _valid_digest(role.get(key))
+        for key in ("source_graph_sha256", "source_oracle_sha256"))
     if (type(correct) is not int or type(total) is not int or total < 1
             or not 0 <= correct <= total or 10 * correct <= 9 * total
+            or not source_digests_valid
             or not isinstance(provenance, dict)
             or provenance.get("weight_sha256") != checkpoint_sha
             or not _valid_digest(provenance.get("generation_digest"))
@@ -138,8 +181,8 @@ def _generation_tensor_binding(
         optimizer_step: int):
     target = manifests_by_generation.get(generation)
     if target is None:
-        raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_MISSING,
-                                f"bamf-generations/{generation}"))
+        raise ValueError(_error(
+            DataPlaneError.BAMF_MANIFEST_MISSING, _generation_locator(generation)))
     target_manifest, target_path, target_digest = target
     if (target_manifest.get("run_id") != run_id
             or target_manifest.get("generation") != generation):
@@ -170,9 +213,12 @@ def _generation_tensor_binding(
     features = sidecar_json(target_manifest, target_path, "compiler_features", target_digest)
     source_graph = (features.get("factory_semantic_graph_sha256")
                     if isinstance(features, dict) else None)
-    if not _valid_digest(source_graph):
+    if (not _valid_digest(source_graph)
+            or not _valid_digest(features.get("factory_release_sha256"))
+            or not _valid_digest(features.get("factory_semantic_catalog_sha256"))):
         raise ValueError(_error(DataPlaneError.BAMF_SIDECAR_DRIFT, target_digest))
-    return target_manifest, target_path, target_digest, parent_digest, tensors["object_sha256"]
+    return (target_manifest, target_path, target_digest, parent_digest,
+            tensors["object_sha256"], source_graph, features)
 
 
 def _verify_generation_acceptance(
@@ -206,10 +252,21 @@ def championship_role_refs(
     authority = _active_roles(manifest, path, digest)
     if authority is None:
         return set()
-    run_id, roles = authority
+    run_id, roles, identity = authority
     if not roles:
         return set()
     reachable: set[str] = set()
+    current_features = sidecar_json(manifest, path, "compiler_features", digest)
+    current_semantic_abi = sidecar_json(manifest, path, "semantic_abi", digest)
+    current_graph = (current_features.get("factory_semantic_graph_sha256")
+                     if isinstance(current_features, dict) else None)
+    if (not _valid_digest(current_graph)
+            or not _valid_digest(current_features.get("factory_release_sha256"))
+            or not _valid_digest(current_features.get("factory_semantic_catalog_sha256"))
+            or not isinstance(current_semantic_abi, dict)):
+        raise ValueError(_error(DataPlaneError.BAMF_SIDECAR_DRIFT, digest))
+    _validate_school_identity(
+        identity, manifest, current_features, current_semantic_abi, digest)
     for capability, role in roles.items():
         binding = _role_checkpoint(role, capability, digest)
         if binding is None:
@@ -218,7 +275,19 @@ def championship_role_refs(
         _validate_role_qualification(role, checkpoint_sha, digest)
         target = _generation_tensor_binding(
             manifests_by_generation, run_id, generation, optimizer_step)
-        target_manifest, target_path, target_digest, parent_digest, tensor_digest = target
+        (target_manifest, target_path, target_digest, parent_digest,
+         tensor_digest, target_graph, target_features) = target
+        target_semantic_abi = sidecar_json(
+            target_manifest, target_path, "semantic_abi", target_digest)
+        if (target_graph != current_graph
+                or target_features.get("factory_release_sha256")
+                   != current_features.get("factory_release_sha256")
+                or target_features.get("factory_semantic_catalog_sha256")
+                   != current_features.get("factory_semantic_catalog_sha256")
+                or target_manifest.get("topology") != manifest.get("topology")
+                or target_manifest.get("extents") != manifest.get("extents")
+                or target_semantic_abi != current_semantic_abi):
+            raise ValueError(_error(DataPlaneError.BAMF_SIDECAR_DRIFT, target_digest))
         _verify_generation_acceptance(
             target_manifest, target_path, target_digest, run_id, generation,
             parent_digest, optimizer_step, checkpoint_sha)

@@ -156,8 +156,26 @@ def _read_sidecar(root: Path, binding: dict):
     return json.loads(raw)
 
 
+def _is_exact_missing_tensor_object(plane, digest: str, error: ValueError) -> bool:
+    if str(error) != f"{DataPlaneError.OBJECT_MISSING.value}:{digest}":
+        return False
+    path = plane.file_object_destination(digest)
+    object_root, shard = path.parent.parent, path.parent
+    if (object_root.is_symlink() or not object_root.is_dir()
+            or shard.is_symlink() or (shard.exists() and not shard.is_dir())):
+        return False
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
 def validate_bamf_bundle_custody(
-        root: Path, *, expected_manifest_sha256: str | None = None) -> dict:
+        root: Path, *, expected_manifest_sha256: str | None = None,
+        preserve_missing_tensor_error: bool = False) -> dict:
     """Verify local immutable bundle bytes without constructing MLX tensor state."""
     root = Path(root)
     manifest_path = root / "manifest.json"
@@ -202,10 +220,14 @@ def validate_bamf_bundle_custody(
     if "object_sha256" in tensor:
         if tensor["object_sha256"] != tensor.get("sha256"):
             invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
+        plane = data_plane()
         try:
-            data_plane().require_file_object(tensor["object_sha256"])
-        except ValueError:
-            invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
+            plane.require_file_object(tensor["object_sha256"])
+        except ValueError as exc:
+            if not (preserve_missing_tensor_error
+                    and _is_exact_missing_tensor_object(
+                        plane, tensor["object_sha256"], exc)):
+                invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
     else:
         tensor_path = root / tensor["filename"]
         if (tensor_path.is_symlink() or not tensor_path.is_file()
@@ -214,32 +236,39 @@ def validate_bamf_bundle_custody(
     return manifest
 
 
-def _tensor_read_path(root: Path, binding: dict) -> tuple[Path, dict]:
+def _tensor_read_path(
+        root: Path, binding: dict, *,
+        preserve_missing_tensor_error: bool = False) -> tuple[Path, dict]:
     if "object_sha256" not in binding:
         return root / binding["filename"], binding
+    plane = data_plane()
     try:
-        plane = data_plane()
         with plane.transaction():
             digest = binding["object_sha256"]
             path = plane.require_file_object(digest)
             if not plane.owns_file_object(digest):
                 assert_headroom(path, required_bytes=path.stat().st_size)
                 path = plane.adopt_file_object(path, digest)
-    except ValueError:
+    except ValueError as exc:
+        if (preserve_missing_tensor_error
+                and _is_exact_missing_tensor_object(plane, binding["object_sha256"], exc)):
+            raise
         invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
     return path, {key: value for key, value in binding.items()
                   if key != "object_sha256"} | {"filename": path.name}
 
 
 def _load_validated_bundle_parts(
-        root: Path, *, expected_manifest_sha256: str | None = None) -> _ValidatedBundleParts:
+        root: Path, *, expected_manifest_sha256: str | None = None,
+        preserve_missing_tensor_error: bool = False) -> _ValidatedBundleParts:
     """Read one complete immutable bundle without issuing learning authority."""
     from bilqis_mlx.runtime.atlas_optimizer import AdamWHyperparameters, STATE_SCHEMA
     from bilqis_mlx.runtime.checkpoint_outbox import ordinary_outbox_lineage
     from bilqis_mlx.runtime.model_topology_v2 import GenerationExtents, GenerationProvenance, ModelTopologySpecV2
     root = Path(root)
     manifest = validate_bamf_bundle_custody(
-        root, expected_manifest_sha256=expected_manifest_sha256)
+        root, expected_manifest_sha256=expected_manifest_sha256,
+        preserve_missing_tensor_error=preserve_missing_tensor_error)
     if manifest["optimizer"]["schema"] != STATE_SCHEMA:
         invalid()
     spec = ModelTopologySpecV2.from_record(manifest["topology"])
@@ -257,7 +286,9 @@ def _load_validated_bundle_parts(
     hp_record = dict(manifest["optimizer"]["hyperparameters"])
     hp_record["betas"] = tuple(hp_record.get("betas", ()))
     hp = AdamWHyperparameters(**hp_record)
-    tensor_path, tensor_binding = _tensor_read_path(root, manifest["tensors"])
+    tensor_path, tensor_binding = _tensor_read_path(
+        root, manifest["tensors"],
+        preserve_missing_tensor_error=preserve_missing_tensor_error)
     numerical = _mlx_checkpoint.load_bamf_state_payload(
         tensor_path, tensor_binding, spec, extents)
     run_identity = None
@@ -271,7 +302,9 @@ def _load_validated_bundle_parts(
         manifest["optimizer"]["step"], run_identity)
 
 
-def load_bamf_bundle(root: Path, *, expected_manifest_sha256: str | None = None) -> CompleteStudent:
+def load_bamf_bundle(
+        root: Path, *, expected_manifest_sha256: str | None = None,
+        preserve_missing_tensor_error: bool = False) -> CompleteStudent:
     """Validate manifest and all sidecars before constructing B12 optimizer state."""
     from bilqis_mlx.learning.atlas_candidate import _load_retained_candidate_state_with_parts
 
@@ -282,7 +315,8 @@ def load_bamf_bundle(root: Path, *, expected_manifest_sha256: str | None = None)
             invalid(DataPlaneError.BUNDLE_ROOT_UNSAFE)
         expected_manifest_sha256 = sha(manifest_path.read_bytes())
     retained, parts = _load_retained_candidate_state_with_parts(
-        root, expected_manifest_sha256=expected_manifest_sha256)
+        root, expected_manifest_sha256=expected_manifest_sha256,
+        preserve_missing_tensor_error=preserve_missing_tensor_error)
     from .publication.instrumentation import note_bundle_load
     note_bundle_load(parts.manifest)
     manifest = parts.manifest

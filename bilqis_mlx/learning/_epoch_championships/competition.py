@@ -22,7 +22,8 @@ from .fanout import _advance_fanout
 
 def _scan_primary_candidates(
         updated, original_roles, roles, group, caps, scores, pointer,
-        challenger_exam, incumbent_exams, mastered, decisions, changes):
+        challenger_exam, incumbent_exams, mastered, decisions, changes,
+        deferred_capabilities=frozenset()):
     primary = {}
     for cap in caps:
         if cap not in scores:
@@ -53,6 +54,14 @@ def _scan_primary_candidates(
                 "correct": scores[cap]["correct"],
                 "total": scores[cap]["total"],
                 "minimum_percent_exclusive": 90,
+                "challenger_sha256": pointer["sha256"],
+            })
+            continue
+        if cap in deferred_capabilities:
+            decisions.append({
+                "group": group, "capability": cap,
+                "decision": "TITLE_DEFENSE_DEFERRED_ADVISER_UNAVAILABLE",
+                "incumbent_sha256": prior_pointer["sha256"],
                 "challenger_sha256": pointer["sha256"],
             })
             continue
@@ -127,7 +136,7 @@ def _resolve_primary_matches(
 
 def advance_epoch(epoch: dict, *, capability_groups: dict, challenger_exam: dict,
                   incumbent_exams: dict, title_matches=None,
-                  fanout_screen=None) -> tuple[dict, tuple[str, ...], tuple[dict, ...]]:
+                  fanout_screen=None, deferred_capabilities=()) -> tuple[dict, tuple[str, ...], tuple[dict, ...]]:
     """Capability-local title fights with one non-recursive same-group fan-out."""
     census = tuple(
         capability
@@ -156,7 +165,8 @@ def advance_epoch(epoch: dict, *, capability_groups: dict, challenger_exam: dict
 
     primary = _scan_primary_candidates(
         updated, original_roles, roles, group, caps, scores, pointer,
-        challenger_exam, incumbent_exams, mastered, decisions, changes)
+        challenger_exam, incumbent_exams, mastered, decisions, changes,
+        deferred_capabilities=frozenset(deferred_capabilities))
     primary_won = _resolve_primary_matches(
         updated, roles, group, caps, pointer, challenger_exam, incumbent_exams,
         primary, title_matches, decisions, changes)
@@ -166,6 +176,7 @@ def advance_epoch(epoch: dict, *, capability_groups: dict, challenger_exam: dict
     if primary_won:
         _advance_fanout(
             updated, original_roles, roles, primary, group, caps, scores, pointer,
-            challenger_exam, title_matches, fanout_screen, decisions, changes)
+            challenger_exam, title_matches, fanout_screen, decisions, changes,
+            deferred_capabilities=deferred_capabilities)
 
     return updated, tuple(changes), tuple(decisions)

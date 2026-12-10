@@ -89,8 +89,6 @@ def execute_horizon(
         policy_support_enabled=policy_support_enabled,
         shadow_policy=DEFAULT_SHADOW_POLICY, shadow_rungs_fn=active_rungs,
         shadow_probe_fn=measure_current_retention_shadow_target)
-
-
 def candidate_horizon_execution(
         run_dir, parent, context, atlas_path, feature_path, selection, rows,
         capability, host_cache, steps_per_visit, progress, source_prefetch_workers,
@@ -154,6 +152,37 @@ def retention_result(
         derive_plasticity_escape=derive_current_plasticity_escape_state,
         prepared_visit_type=BamfPreparedVisit, emit_progress=emit_progress,
         measure_observed_phase_fn=measure_observed_phase)
+
+
+def _prepare_championship_advisers(
+        run_dir, parent, context, atlas_path, adviser_cache, reserve_gib,
+        selection, observer, strict):
+    roles = (getattr(parent, "championship_state", None) or {}).get("active_roles", {})
+    policy = getattr(selection, "policy", None)
+    if not (strict or (roles and isinstance(policy, dict) and policy.get("distill", 0.0) != 0)):
+        return None
+    from bilqis_mlx.runtime.championship_advisers import prepare_championship_adviser_pool
+    started = time.perf_counter()
+    pool = prepare_championship_adviser_pool(
+        run_dir, parent, context, atlas_path, adviser_cache, reserve_gib=reserve_gib)
+    unavailable = () if pool is None else getattr(pool, "unavailable", ())
+    if observer is not None and unavailable:
+        try:
+            fields = {"championship_adviser_unavailable": list(unavailable)}
+            stage = getattr(observer, "stage", None)
+            if callable(stage):
+                stage(**fields)
+            else:
+                observer.update(**fields)
+        except Exception:
+            # Optional availability telemetry must never gate the causal learner.
+            pass
+    if not strict and observer is not None:
+        stage = getattr(observer, "stage", None)
+        if callable(stage):
+            stage(championship_prepare_wall_seconds=max(
+                0.0, time.perf_counter() - started))
+    return pool
 
 
 def execute_selected_visit(
@@ -220,19 +249,9 @@ def execute_selected_visit(
             return BamfPreparedVisit(
                 "PERFECT_TARGET_SKIPPED", parent, selection=selection,
                 capability=capability, preflight=preflight)
-    adviser_pool = None
-    roles = (getattr(parent, "championship_state", None) or {}).get("active_roles", {})
-    policy = getattr(selection, "policy", None)
-    if strict or (roles and isinstance(policy, dict) and policy.get("distill", 0.0) != 0):
-        from bilqis_mlx.runtime.championship_advisers import prepare_championship_adviser_pool
-        adviser_prepare_started = time.perf_counter()
-        adviser_pool = prepare_championship_adviser_pool(
-            run_dir, parent, context, atlas_path, adviser_cache, reserve_gib=reserve_gib)
-        if not strict and observer is not None:
-            stage = getattr(observer, "stage", None)
-            if callable(stage):
-                stage(championship_prepare_wall_seconds=max(
-                    0.0, time.perf_counter() - adviser_prepare_started))
+    adviser_pool = _prepare_championship_advisers(
+        run_dir, parent, context, atlas_path, adviser_cache, reserve_gib,
+        selection, observer, strict)
     horizon_state = candidate_horizon_execution(
         run_dir, parent, context, atlas_path, feature_path, selection, rows,
         capability, adviser_cache, steps_per_visit, progress, source_prefetch_workers,

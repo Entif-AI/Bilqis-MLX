@@ -18,6 +18,9 @@ import numpy as np
 from bilqis_mlx.learning.atlas_candidate import (
     begin_candidate, candidate_step, resolve_candidate,
 )
+from bilqis_mlx.learning._atlas_candidate.identity_binding import (
+    candidate_identity_for_canonical_consumer,
+)
 from bilqis_mlx.runtime.atlas_optimizer import AdamWHyperparameters
 from bilqis_mlx.runtime.bamf_bundle.admission import (
     accept_and_publish, derive_successor_bundle, load_accepted_generation,
@@ -125,7 +128,14 @@ def continue_generation(run, *, student=None, pointer=None) -> dict:
             parent_manifest_sha256=pointer["manifest_sha256"],
             delivery_events=({
                 "event": "BAMF_GENERATION_ACCEPTED",
-                "optimizer_step": accepted.optimizer_step},))
+                "accepted_manifest_sha256": pointer["manifest_sha256"],
+                "parent_generation": student.generation,
+                "optimizer_step": accepted.optimizer_step,
+                "how_outcome": {"decision": {
+                    "candidate_generation": candidate_identity_for_canonical_consumer(
+                        accepted),
+                }},
+            },))
         published = accept_and_publish(
             run, bundle, accepted, decision=decision,
             feature_sha256=student.extents.factor_map_digest)

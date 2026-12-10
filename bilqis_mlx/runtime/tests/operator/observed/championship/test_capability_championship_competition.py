@@ -7,6 +7,9 @@ from bilqis_mlx.learning.capability_championship_state import (
     SCHEMA_V1 as CHAMPIONSHIP_SCHEMA_V1, active_checkpoint_references,
 )
 from bilqis_mlx.learning._epoch_championships.receipts import _role_receipt
+from bilqis_mlx.runtime.championship.checkpoint import (
+    OptionalChampionshipCheckpointUnavailable,
+)
 from bilqis_mlx.semantics.domains import contract_digest
 
 from bilqis_mlx.runtime.tests.operator.observed.championship.capability_championship_support import (
@@ -17,6 +20,40 @@ from bilqis_mlx.runtime.tests.operator.observed.championship.capability_champion
 
 
 class ChampionshipCompetitionTests(NativeChampionshipCase):
+    def test_missing_incumbent_defers_title_defense_without_title_movement(self):
+        first = self.successor()
+        first_assessment, incumbent = measurement(
+            first, self.cohort, self.contexts, 20, "8" * 64)
+        titled = self.bind(self.parent, first, first_assessment, incumbent)
+        challenger = self.successor(titled, generation=2, manifest="b")
+        challenge_assessment, challenger_binding = measurement(
+            challenger, self.cohort, self.contexts, 20, "9" * 64)
+        before = json.loads(json.dumps(titled.championship_state, sort_keys=True))
+        missing = OptionalChampionshipCheckpointUnavailable(
+            checkpoint_sha256=incumbent.checkpoint.sha256,
+            generation_locator=incumbent.checkpoint.filename,
+            optimizer_step=incumbent.checkpoint.optimizer_step,
+            tensor_object_sha256="d" * 64)
+        observations = []
+        with patch(
+                "bilqis_mlx.runtime.bamf_operator.championship."
+                "_require_factory_evaluation", side_effect=lambda value: value), patch(
+                ADJUDICATION + "_current_binding", return_value=challenger_binding), patch(
+                ADJUDICATION + "_incumbent_binding", side_effect=missing):
+            result = bind_accepted_championship_successor(
+                Path("unused"), titled, self.cache, challenger, self.context,
+                "artifact", CAPABILITY, evaluation(self.cohort, challenge_assessment),
+                checkpoint_origin_group=GROUP,
+                observer=observations.append)
+
+        self.assertEqual(result.championship_state, before)
+        deferrals = [item for item in observations if "championship_title_deferrals" in item]
+        self.assertEqual(len(deferrals), 1)
+        self.assertEqual(deferrals[0]["championship_title_deferrals"][0]["capability"], CAPABILITY)
+        self.assertEqual(
+            deferrals[0]["championship_title_deferrals"][0]["consequence"],
+            "title_defense_deferred")
+
     def test_same_identity_v1_cold_state_upgrades_before_new_settlement(self):
         first = self.successor()
         first_assessment, incumbent = measurement(
@@ -92,6 +129,64 @@ class ChampionshipCompetitionTests(NativeChampionshipCase):
                          sibling_challenger.checkpoint.sha256)
         self.assertTrue(any(key.startswith(SIBLING + "|")
                             for key in result.championship_state["settled_matchups"]))
+
+    def test_missing_fanout_incumbent_defers_only_sibling_title(self):
+        self.context = source_context(include_sibling=True)
+        first = self.successor()
+        first_assessment, target_incumbent = measurement(
+            first, self.cohort, self.contexts, 19, "8" * 64)
+        titled = self.bind(self.parent, first, first_assessment, target_incumbent)
+        sibling_cohort, sibling_contexts = capability_cohort(SIBLING)
+        sibling_assessment, sibling_incumbent = measurement(
+            first, sibling_cohort, sibling_contexts, 19, "8" * 64)
+        sibling_exam = assessment_exam(
+            sibling_assessment, sibling_incumbent, challenge_group=GROUP)
+        sibling_role = _role_receipt(
+            sibling_exam, SIBLING, (), scope=(SIBLING,), capability_group=GROUP)
+        state = json.loads(json.dumps(titled.championship_state, sort_keys=True))
+        state["active_roles"][SIBLING] = sibling_role
+        parent = replace(titled, championship_state=state)
+        challenger = self.successor(parent, generation=2, manifest="b")
+        challenge_assessment, target_challenger = measurement(
+            challenger, self.cohort, self.contexts, 20, "9" * 64)
+        sibling_challenge_assessment, sibling_challenger = measurement(
+            challenger, sibling_cohort, sibling_contexts, 19, "9" * 64)
+        missing = OptionalChampionshipCheckpointUnavailable(
+            checkpoint_sha256=sibling_incumbent.checkpoint.sha256,
+            generation_locator=sibling_incumbent.checkpoint.filename,
+            optimizer_step=sibling_incumbent.checkpoint.optimizer_step,
+            tensor_object_sha256="d" * 64)
+        observations = []
+
+        def current_binding(*args, **_kwargs):
+            cohort = args[7]
+            return sibling_challenger if cohort.capability_groups[0][0] == SIBLING else target_challenger
+
+        def incumbent_binding(*args, **_kwargs):
+            role = args[-1]
+            if role["capability"] == SIBLING:
+                raise missing
+            return target_incumbent
+
+        with patch(
+                "bilqis_mlx.runtime.bamf_operator.championship."
+                "_require_factory_evaluation", side_effect=lambda value: value), patch(
+                ADJUDICATION + "_current_binding", side_effect=current_binding), patch(
+                ADJUDICATION + "_incumbent_binding", side_effect=incumbent_binding), patch(
+                ADJUDICATION + "capability_championship_evidence",
+                return_value=(sibling_cohort, sibling_challenge_assessment)):
+            result = bind_accepted_championship_successor(
+                Path("unused"), parent, self.cache, challenger, self.context,
+                "artifact", CAPABILITY, evaluation(self.cohort, challenge_assessment),
+                checkpoint_origin_group=GROUP, observer=observations.append)
+
+        roles = result.championship_state["active_roles"]
+        self.assertEqual(roles[CAPABILITY]["checkpoint"], asdict(target_challenger.checkpoint))
+        self.assertEqual(roles[SIBLING]["checkpoint"], sibling_role["checkpoint"])
+        self.assertFalse(any(key.startswith(SIBLING + "|")
+                             for key in result.championship_state["settled_matchups"]))
+        deferrals = [item for item in observations if "championship_title_deferrals" in item]
+        self.assertEqual(deferrals[0]["championship_title_deferrals"][0]["capability"], SIBLING)
 
     def test_title_survives_failed_challenge_then_tie_transfers(self):
         first = self.successor()

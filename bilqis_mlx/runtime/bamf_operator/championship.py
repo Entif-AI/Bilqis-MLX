@@ -232,11 +232,15 @@ def bind_accepted_championship_successor(
             championship_training, cohort.evidence_stage, observer=evidence_observer)
         evidence.append((capability, measured_cohort, measured_assessment))
 
+    deferred_title_contests = []
     for capability, measured_cohort, measured_assessment in evidence:
         epoch = adjudicate_measured_capability(
             run_dir, parent, cache, successor, source_context, artifact_path,
             epoch, capability_groups, capability, measured_cohort,
-            measured_assessment, checkpoint_origin_group)
+            measured_assessment, checkpoint_origin_group,
+            on_title_deferral=deferred_title_contests.append)
+    if deferred_title_contests:
+        _observe(observer, championship_title_deferrals=deferred_title_contests)
     result = replace(
         successor,
         championship_state=compact_championship_state(epoch, identity),
