@@ -101,6 +101,14 @@ def _run_fixed_optimizer_steps(horizon: int, *, total_steps: int = 16):
                 return_value=evaluation) as evaluate, patch(
                 "bilqis_mlx.runtime.bamf_operator.session_parts.native_session.issue_factory_retention_decision",
                 return_value=decision) as certify, patch(
+                    "bilqis_mlx.runtime.factory_retention_owner.CURRENT_EVIDENCE_STAGE",
+                    None), patch(
+                    "bilqis_mlx.runtime.bamf_operator.session_parts.native_session."
+                    "prepare_accepted_priority_candidate_visit",
+                    return_value=object()), patch(
+                    "bilqis_mlx.runtime.bamf_operator.session_parts.native_session."
+                    "DEFAULT_SHADOW_POLICY",
+                    None), patch(
                     "bilqis_mlx.runtime.outcomes.issuance.build_outcome",
                     return_value={}):
             prepared = prepare_bamf_visit(Path("/tmp"), steps_per_visit=horizon)

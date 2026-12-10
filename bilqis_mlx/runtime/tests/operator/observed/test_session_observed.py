@@ -7,6 +7,25 @@ from unittest.mock import patch
 from bilqis_mlx.runtime.bamf_operator.session import _visit
 
 
+def _isolate_non_observation_pipeline_work(stack):
+    stack.enter_context(patch(
+        'bilqis_mlx.runtime.factory_retention_owner.CURRENT_EVIDENCE_STAGE', None))
+    stack.enter_context(patch(
+        'bilqis_mlx.runtime.bamf_operator.session_parts.pipeline.learning_first_prepare_step',
+        return_value=None))
+
+
+def _observation_sink(events):
+    return NS(
+        bind_parent=lambda value: events.append({'bound': value}),
+        update=lambda **fields: events.append(fields),
+        stage=lambda **fields: events.append(fields),
+        begin_step=lambda step, optimizer_step: events.append({
+            'candidate_step': step,
+            'candidate_optimizer_step': optimizer_step,
+        }))
+
+
 def _run_observed_preparation_fixture(parent, selection, steps, events):
     from bilqis_mlx.runtime.bamf_operator.session import prepare_bamf_visit
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
@@ -37,6 +56,7 @@ def _run_observed_preparation_fixture(parent, selection, steps, events):
                             'directory_fsyncs': 1, 'evidence_objects': 1,
                             'persistence_seconds': 0.0}}),
         'FactoryDeliveryObservation': 'delivery',
+        'CandidateSourceLane': NS(lesson=lambda _ordinal: None),
         'bind_accepted_execution_cache': accepted_cache,
         'candidate_step_horizon': 3,
         'rejection_attempt_ordinals': (1, 1),
@@ -76,22 +96,15 @@ def _run_observed_preparation_fixture(parent, selection, steps, events):
         stack.enter_context(patch(
             native_prefix + 'evaluate_factory_retention_candidate',
             side_effect=assess))
+        _isolate_non_observation_pipeline_work(stack)
         stack.enter_context(patch(
             'bilqis_mlx.runtime.championship_advisers.prepare_championship_adviser_pool',
             return_value=None))
         stack.enter_context(patch(
             'bilqis_mlx.runtime.bamf_operator.evidence_parts.projection.complete_visit_evidence',
             side_effect=RuntimeError('observation readback failed')))
-        observer = NS(
-            bind_parent=lambda value: events.append({'bound': value}),
-            update=lambda **fields: events.append(fields),
-            stage=lambda **fields: events.append(fields),
-            begin_step=lambda step, optimizer_step: events.append({
-                'candidate_step': step,
-                'candidate_optimizer_step': optimizer_step,
-            }))
         with evidence_mode(strict=False):
-            return prepare_bamf_visit(Path('/tmp'), observer=observer)
+            return prepare_bamf_visit(Path('/tmp'), observer=_observation_sink(events))
 
 
 @patch("bilqis_mlx.runtime.bamf_operator.session._training_memory_context", nullcontext)
