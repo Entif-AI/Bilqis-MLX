@@ -3,6 +3,9 @@ import json
 
 from .base import DataPlaneCase
 from bilqis_mlx.data_plane import data_plane
+from bilqis_mlx.learning.capability_championship_state import (
+    comparison_context_sha256, settlement_epoch_sha256,
+)
 from bilqis_mlx._data_plane.file_retention import (
     _accepted_bamf_refs, file_gc_report, file_inventory,
 )
@@ -51,6 +54,40 @@ def _school_records(geometry_sha256="2" * 64):
     return topology, extents, semantic_abi, identity
 
 
+def _championship_state_payload(
+        checkpoint_sha, role_generation, active_role, qualification_correct,
+        role_locator, role_title_group, role_origin_group, current_geometry_sha256,
+        role_source_graph_sha256, role_source_oracle_sha256, corrupt_state_epoch):
+    role = {
+        "capability": "A.ROLE", "capability_group": role_title_group,
+        "checkpoint_origin_group": role_origin_group, "maxed": False,
+        "source_graph_sha256": role_source_graph_sha256,
+        "source_oracle_sha256": role_source_oracle_sha256,
+        "checkpoint": {
+            "filename": role_locator or f"bamf-generations/{role_generation}",
+            "sha256": checkpoint_sha, "optimizer_step": 4,
+            "model_and_native_adamw": True,
+        },
+        "championship_qualification_correct": qualification_correct,
+        "championship_qualification_total": 12,
+        "complete_solver_provenance": {
+            "weight_sha256": checkpoint_sha,
+            "generation_digest": "2" * 64,
+            "solver_contracts": ["3" * 64],
+        },
+    }
+    identity = _school_records(current_geometry_sha256)[3]
+    return _canonical({
+        "schema": "bilqis.bamf.capability-championship-state/v2",
+        "identity": identity, "settled_matchups": {},
+        "settlement_epoch_sha256": (
+            "0" * 64 if corrupt_state_epoch else settlement_epoch_sha256(identity)),
+        "comparison_context_sha256": comparison_context_sha256(identity),
+        "epoch_history": [],
+        "active_roles": ({"A.ROLE": role} if active_role else {}),
+    })
+
+
 def _generation_sidecars(
         generation, checkpoint_sha, parent, role_generation,
         include_compiler_features=True, active_role=True, qualification_correct=11,
@@ -59,7 +96,8 @@ def _generation_sidecars(
         role_title_group="A", role_origin_group="A",
         current_geometry_sha256="2" * 64,
         role_source_graph_sha256="6" * 64,
-        role_source_oracle_sha256="7" * 64):
+        role_source_oracle_sha256="7" * 64,
+        corrupt_state_epoch=False):
     sidecars, payloads = {}, {}
     if generation in {4, 15}:
         if include_compiler_features:
@@ -100,33 +138,10 @@ def _generation_sidecars(
         }
         payloads["outbox.json"] = raw
     if generation == 15:
-        role = {
-            "capability": "A.ROLE", "capability_group": role_title_group,
-            "checkpoint_origin_group": role_origin_group, "maxed": False,
-            "source_graph_sha256": role_source_graph_sha256,
-            "source_oracle_sha256": role_source_oracle_sha256,
-            "checkpoint": {
-                "filename": role_locator or f"bamf-generations/{role_generation}",
-                "sha256": checkpoint_sha, "optimizer_step": 4,
-                "model_and_native_adamw": True,
-            },
-            "championship_qualification_correct": qualification_correct,
-            "championship_qualification_total": 12,
-            "complete_solver_provenance": {
-                "weight_sha256": checkpoint_sha,
-                "generation_digest": "2" * 64,
-                "solver_contracts": ["3" * 64],
-            },
-        }
-        state = {
-            "schema": "bilqis.bamf.capability-championship-state/v2",
-            "identity": _school_records(current_geometry_sha256)[3], "settled_matchups": {},
-            "settlement_epoch_sha256": "0" * 64,
-            "comparison_context_sha256": "1" * 64,
-            "epoch_history": ([] if active_role else [{"active_roles": {"A.ROLE": role}}]),
-            "active_roles": ({"A.ROLE": role} if active_role else {}),
-        }
-        raw = _canonical(state)
+        raw = _championship_state_payload(
+            checkpoint_sha, role_generation, active_role, qualification_correct,
+            role_locator, role_title_group, role_origin_group, current_geometry_sha256,
+            role_source_graph_sha256, role_source_oracle_sha256, corrupt_state_epoch)
         digest = _sha(raw)
         sidecars["championship_state"] = {
             "filename": "championship-state.json", "sha256": digest,
@@ -152,7 +167,7 @@ class ChampionshipFileReachabilityTests(DataPlaneCase):
             role_title_group="A", role_origin_group="A",
             role_geometry_sha256="2" * 64, current_geometry_sha256="2" * 64,
             role_source_graph_sha256="6" * 64,
-            role_source_oracle_sha256="7" * 64):
+            role_source_oracle_sha256="7" * 64, corrupt_state_epoch=False):
         tensors = [self._file_object(f"tensor-{index}".encode()) for index in range(16)]
         checkpoint_sha = _sha(b"championship-checkpoint-identity")
         parent = None
@@ -162,7 +177,8 @@ class ChampionshipFileReachabilityTests(DataPlaneCase):
                 include_compiler_features, active_role, qualification_correct,
                 role_locator, role_factory_graph_sha256, current_factory_graph_sha256,
                 role_title_group, role_origin_group, current_geometry_sha256,
-                role_source_graph_sha256, role_source_oracle_sha256)
+                role_source_graph_sha256, role_source_oracle_sha256,
+                corrupt_state_epoch)
             manifest = _canonical({
                 "schema": "bilqis.mlx.bamf-generation-bundle/v5",
                 "run_id": "run", "generation": generation,
@@ -296,6 +312,13 @@ class ChampionshipFileReachabilityTests(DataPlaneCase):
     def test_active_role_requires_source_and_oracle_identity(self):
         plane = data_plane()
         self._ancestry(role_source_oracle_sha256=None)
+
+        with self.assertRaises(ValueError):
+            file_gc_report(plane, (self.root,))
+
+    def test_semantically_invalid_rehashed_championship_state_fails_closed(self):
+        plane = data_plane()
+        self._ancestry(corrupt_state_epoch=True)
 
         with self.assertRaises(ValueError):
             file_gc_report(plane, (self.root,))

@@ -5,6 +5,9 @@ import hashlib
 import json
 from pathlib import Path
 
+from bilqis_mlx.errors import BilqisError
+from bilqis_mlx.learning.capability_championship_state import validate_championship_state
+
 from ..contracts import DataPlaneError, _error
 
 _CHAMPIONSHIP_IDENTITY_SCHEMA = "bilqis.bamf.capability-championship-epoch/v1"
@@ -112,14 +115,9 @@ def _active_roles(manifest: dict, path: Path, digest: str):
     if not isinstance(sidecars, dict) or "championship_state" not in sidecars:
         return None
     state = sidecar_json(manifest, path, "championship_state", digest)
-    if (not isinstance(state, dict)
-            or state.get("schema") not in {
-                "bilqis.bamf.capability-championship-state/v1",
-                "bilqis.bamf.capability-championship-state/v2",
-            }
-            or not isinstance(state.get("identity"), dict)
-            or not isinstance(state.get("settled_matchups"), dict)
-            or not isinstance(state.get("active_roles"), dict)):
+    try:
+        validate_championship_state(state)
+    except (BilqisError, TypeError, ValueError, KeyError):
         raise ValueError(_error(DataPlaneError.BAMF_SIDECAR_DRIFT, digest))
     run_id = manifest.get("run_id")
     if not isinstance(run_id, str) or not run_id:
