@@ -14,6 +14,8 @@ _CHAMPIONSHIP_IDENTITY_FIELDS = frozenset({
     "scope_sha256", "source_sha256", "policy_sha256", "topology_sha256",
     "extents_sha256", "semantic_abi_sha256",
 })
+_CHAMPIONSHIP_QUALIFICATION_DENOMINATOR = 10
+_CHAMPIONSHIP_QUALIFICATION_NUMERATOR = 9
 
 
 def _valid_digest(value) -> bool:
@@ -165,7 +167,9 @@ def _validate_role_qualification(role: dict, checkpoint_sha: str, digest: str) -
         _valid_digest(role.get(key))
         for key in ("source_graph_sha256", "source_oracle_sha256"))
     if (type(correct) is not int or type(total) is not int or total < 1
-            or not 0 <= correct <= total or 10 * correct <= 9 * total
+            or not 0 <= correct <= total
+            or _CHAMPIONSHIP_QUALIFICATION_DENOMINATOR * correct
+               <= _CHAMPIONSHIP_QUALIFICATION_NUMERATOR * total
             or not source_digests_valid
             or not isinstance(provenance, dict)
             or provenance.get("weight_sha256") != checkpoint_sha
@@ -193,7 +197,8 @@ def _generation_tensor_binding(
             raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_DRIFT, target_digest))
     else:
         parent = manifests_by_generation.get(generation - 1)
-        if parent is None or parent_digest != parent[2]:
+        parent_manifest_digest = None if parent is None else parent[-1]
+        if parent is None or parent_digest != parent_manifest_digest:
             raise ValueError(_error(DataPlaneError.BAMF_MANIFEST_DRIFT, target_digest))
 
     optimizer = target_manifest.get("optimizer")
