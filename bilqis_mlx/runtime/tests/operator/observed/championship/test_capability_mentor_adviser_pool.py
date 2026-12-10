@@ -172,10 +172,13 @@ class NativeChampionshipAdviserPoolTests(NativeChampionshipCase):
             pool, load = self._pool(parent, temp)
         self.assertEqual(load.call_count, 1)
         self.assertEqual(len(pool.direct), 1)
-        # The 19/20 sibling role remains championship/soup eligible, but only
-        # the 20/20 role is a direct adviser under SPEC-0002 revision 11.
-        self.assertEqual(pool.direct[0].breadth, 1)
-        self.assertEqual(pool.direct[0].capabilities, (CAPABILITY,))
+        # Every active role above the championship threshold owns one logical
+        # direct vote. Shared checkpoint weights are still loaded only once.
+        self.assertEqual(pool.direct[0].breadth, 2)
+        self.assertEqual(
+            pool.direct[0].capabilities,
+            tuple(sorted(parent.championship_state["active_roles"])),
+        )
         self.assertEqual(pool.eligible_roles, 2)
         self.assertEqual(len(pool.soups), 1)
         self.assertEqual(pool.soups[0].soup_snapshot["vote_count"], 2)

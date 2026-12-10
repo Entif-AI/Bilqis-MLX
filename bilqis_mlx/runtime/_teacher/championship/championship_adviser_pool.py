@@ -193,12 +193,11 @@ def _frozen_soups(
 def _direct_advisers(roles, weights_by_sha, binding_by_sha):
     role_counts = Counter(
         role["checkpoint"]["sha256"] for role in roles.values()
-        if role.get("maxed") is True
-        and role["checkpoint"]["sha256"] in weights_by_sha)
+        if role["checkpoint"]["sha256"] in weights_by_sha)
     role_caps = {}
     for capability, role in roles.items():
         sha256 = role["checkpoint"]["sha256"]
-        if role.get("maxed") is True and sha256 in weights_by_sha:
+        if sha256 in weights_by_sha:
             role_caps.setdefault(sha256, []).append(capability)
     return tuple(_Adviser(
         "DIRECT", sha256, weights_by_sha[sha256], role_counts[sha256],
@@ -216,9 +215,8 @@ def _unavailable_records(roles, unavailable_by_sha, unavailable_ingredients):
         records.append(missing.as_record(
             capability=capability,
             consequence="optional_championship_checkpoint_unavailable"))
-        if role.get("maxed") is True:
-            records.append(missing.as_record(
-                capability=capability, consequence="direct_adviser_omitted"))
+        records.append(missing.as_record(
+            capability=capability, consequence="direct_adviser_omitted"))
         if sha256 in unavailable_ingredients:
             records.append(missing.as_record(
                 capability=capability, consequence="frozen_soup_disabled"))
