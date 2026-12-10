@@ -59,6 +59,30 @@ class EpochFanoutTests(EpochChampionshipTests):
             "B.XOR|" + "b" * 64 + "|" + "c" * 64,
             result["settled_matchups"])
 
+    def test_deferred_primary_title_is_not_reopened_as_fanout_sibling(self):
+        epoch, challenger, incumbents = self._fanout_fixture()
+        and_role = epoch["active_roles"]["B.AND"]
+        primary = _match(
+            and_role,
+            _panel("a", 11, "B.AND", 7, cohort="6"),
+            _panel("c", 13, "B.AND", 9, cohort="6"),
+            incumbent_battery=_battery_answers(and_role, drop=2),
+            challenger_battery=_battery_answers(and_role, drop=0))
+
+        result, changes, decisions = advance_epoch(
+            epoch, capability_groups=GRADES, challenger_exam=challenger,
+            incumbent_exams=incumbents, title_matches={"B.AND": primary},
+            deferred_capabilities={"B.XOR"})
+
+        self.assertIn("B.AND", changes)
+        self.assertEqual(
+            result["active_roles"]["B.XOR"], epoch["active_roles"]["B.XOR"])
+        self.assertTrue(any(
+            item.get("decision") == "TITLE_DEFENSE_DEFERRED_ADVISER_UNAVAILABLE"
+            and item.get("capability") == "B.XOR" for item in decisions))
+        self.assertFalse(any(
+            item.get("decision") == "FANOUT_SCREEN_REQUIRED" for item in decisions))
+
     def test_defended_primary_title_does_not_open_fanout(self):
         epoch, challenger, incumbents = self._fanout_fixture()
         and_role = epoch["active_roles"]["B.AND"]

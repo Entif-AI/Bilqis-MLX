@@ -4318,3 +4318,110 @@ process boundary, replay must restore byte-identical C05 authority, reinstall bo
 references, survive another GC cycle, and preserve neutral cadence behavior. Missing
 independent C03 issuance, tampered event authority, and incompatible current
 learner/source/rubric state must continue to fail closed.
+
+## ADR-161 | 2026-12-08 | Earned championship custody is explicit; missing optional advisers degrade without blocking learning
+
+**Status:** Accepted by direct owner confirmation on 2026-12-08.
+This clarifies ADR-143 and ADR-147 and defines the failure boundary for optional
+championship-derived teaching and title-defense inference. It does not change the
+causal learner, source, or retention authority.
+
+**Problem:** ADR-143 makes championship custody an earned, capability-local obligation
+that begins only above 90%, and ADR-147 requires heavyweight tensor reachability to
+follow actual custody roles rather than accepted-generation ancestry. The current data
+plane collector retains the current generation's tensor references and lightweight
+accepted manifest ancestry, but an active championship role identifies its checkpoint
+through a generation locator and a checkpoint-identity digest. That identity digest is
+not necessarily the tensor file object's content digest. Scanning the role metadata for
+file-object digests therefore does not, by itself, retain the historical tensor named by
+the role's generation locator.
+
+The runtime has a second, independent failure mode: preparing optional championship
+advisers can load every active historical role before candidate execution. If one
+qualified adviser's tensor is absent, that preparation error can escape the visit and
+prevent an otherwise valid causal student from beginning its candidate. Optional
+historical guidance has thereby become an accidental prerequisite for learning.
+
+**Decision — earned tensor custody and reachability:**
+
+1. ADR-143 remains controlling. A capability earns championship eligibility only when
+   its verified score is strictly greater than 90%, using exact integer comparison
+   `10 * correct > 9 * total`. A 11/12 result qualifies; 10/12 does not. `maxed=False`
+   does not negate an otherwise qualified active title and MUST NOT reinstate the
+   superseded 100%-only adviser-eligibility rule.
+2. Only an active, qualified championship role creates a championship tensor-custody
+   obligation. A subthreshold best, archived/superseded title, or historical capability
+   score remains lightweight evidence and MUST NOT cause a historical checkpoint to be
+   loaded, pinned, or retained solely in case it might become useful later. The causal
+   current student and any other independently authorized custody roles remain separate
+   obligations.
+3. File-object GC MUST resolve each active qualified role's accepted generation locator
+   through the authenticated accepted-manifest ancestry and retain the exact tensor file
+   object named by that generation's manifest. The resolver MUST validate the run,
+   generation, checkpoint/optimizer coordinates, and existing checkpoint-identity
+   binding before treating the object as a role root. It MUST use the manifest's exact
+   tensor object digest, not assume the role's checkpoint identity digest is the file
+   digest.
+4. This is a targeted active-role reference, not a return to ancestry-wide tensor
+   retention. Intermediate accepted generations remain manifest/provenance evidence
+   unless an independent current, recovery, rollback, active-title, soup, evidence, or
+   operator custody obligation names their tensor payload. Superseded title tensors are
+   released when no independent obligation remains.
+
+**Decision — missing optional championship advisers:**
+
+1. A positively identified absence of the exact tensor payload for an otherwise
+   authenticated active championship checkpoint makes that adviser unavailable for the
+   affected operation; it does not invalidate the causal student. The unavailable role
+   contributes no inference and no direct teaching vote for that operation. Other
+   available, qualified advisers continue to contribute under their existing
+   source-gold, teacher-distillation, school-identity, and vote-weight contracts. If no
+   optional advisers remain available, the causal student may proceed without
+   championship-derived advice.
+2. The logical championship role, checkpoint identity, title provenance, qualification
+   evidence, and custody obligation remain unchanged by mere payload absence. Runtime
+   availability is reported separately from title ownership. Missing bytes MUST NOT
+   silently revoke a title, award it to another checkpoint, or be represented as a
+   successful defense.
+3. A frozen soup whose declared recipe requires an unavailable ingredient is disabled
+   for that operation. The runtime MUST NOT substitute the causal student, omit an
+   ingredient, silently reweight the remaining ingredients, or claim that a partial
+   mixture is the original frozen soup. Any later replacement must be produced through
+   the ordinary qualified soup-publication contract with its own exact recipe identity.
+4. If an incumbent checkpoint is unavailable for a title defense, defer that title
+   contest. Do not adjudicate or transfer the title, refresh the incumbent's defended
+   score/battery, or claim a defense result without the required fresh incumbent and
+   contender inference. The active title and its immutable history remain unchanged;
+   the contest may be retried if the exact incumbent payload is recovered and verified.
+5. Degradation is narrow. Only a specifically identified missing optional checkpoint
+   tensor may be treated as adviser unavailability. A present-but-invalid payload,
+   digest mismatch, manifest/sidecar corruption, checkpoint identity or optimizer-step
+   mismatch, incompatible school identity, source/oracle failure, or any other failed
+   integrity predicate remains fail-closed. In particular, missing or invalid custody
+   for the causal current student and its matching AdamW, mandatory authoritative source
+   evidence, or required retention/rollback evidence remains a hard blocker.
+6. Degradation MUST be observable with the affected capability, checkpoint identity,
+   generation locator, exact missing object identity when known, and the consequence
+   (direct adviser omitted, soup disabled, or title defense deferred). It MUST NOT
+   rewrite the active championship role or its historical evidence merely to record a
+   per-operation availability condition.
+
+**Training invariant:** Optional championship-derived inference can improve teaching,
+but it is not the authority that makes a candidate trainable. When the accepted causal
+student and its own AdamW, authoritative source/oracle evidence, and applicable
+retention requirements remain valid, loss of optional historical adviser inference
+MUST change the available guidance and continue the ordinary candidate/retention path;
+it MUST NOT abort that path. This ADR does not relax candidate acceptance, C05 retention,
+source-gold, rollback, optimizer custody, or human-only neural-update authority, and it
+does not authorize an agent to start or resume real student training.
+
+**Acceptance:** Tests MUST prove that GC retains the exact tensor object referenced by
+an active qualified generation-located role without retaining unrelated intermediate
+ancestor tensors; subthreshold and superseded roles do not create tensor roots; a missing
+optional direct adviser is omitted while other valid advisers remain effective; a soup
+with a missing required ingredient is disabled without partial reconstruction; an
+unavailable incumbent defers title adjudication without title movement; ordinary
+candidate execution and its normal retention evaluator continue when only optional
+adviser bytes are absent; and missing causal learner/AdamW or mandatory source/retention
+evidence still fails closed. Present-but-corrupted payloads must remain distinguishable
+from absent optional payloads and must not be silently downgraded.

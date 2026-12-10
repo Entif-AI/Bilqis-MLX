@@ -148,7 +148,7 @@ def championship_mentor_supervision(
     distill = teacher_strategy.get("distill", 0.0) if isinstance(teacher_strategy, dict) else None
     if type(distill) not in (int, float) or not math.isfinite(distill) or not 0 <= distill <= 1:
         _invalid("BAMF_ADVISER_DISTILL_INVALID")
-    if distill == 0:
+    if distill == 0 or (not pool.direct and not pool.soups):
         return None
     rows = tuple(rows)
     instruments, direct_results, soup_results, launches = _lesson_advice(
@@ -200,7 +200,7 @@ def championship_mentor_supervision(
         mentor_policy_binding(POLICY_ID, teacher_strategy),
         source_seed, tuple(influence_rows),
         physical_inference_launches=launches,
-        logical_direct_votes=pool.eligible_roles,
+        logical_direct_votes=sum(adviser.breadth for adviser in pool.direct),
         logical_soup_votes=soup_total)
 
 

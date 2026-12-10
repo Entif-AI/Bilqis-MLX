@@ -101,13 +101,23 @@ class NativeChampionshipCase(unittest.TestCase):
         self.cohort, self.contexts = capability_cohort()
         self.context = source_context()
         self.parent = candidate(parent_state())
+        # Adviser custody validates the Factory semantic graph independently
+        # from the championship role's source-oracle graph identity.
+        self.parent = replace(self.parent, compiler_features={
+            **self.parent.compiler_features,
+            "factory_semantic_graph_sha256": "4" * 64,
+        })
         self.cache = SimpleNamespace(accepted_manifest_sha256="a" * 64)
 
     def successor(self, parent=None, generation=1, manifest="a"):
         parent = parent or self.parent
-        return candidate(
+        successor = candidate(
             next_accepted_step(parent.retained_state), generation=generation,
             parent=manifest * 64)
+        return replace(successor, compiler_features={
+            **successor.compiler_features,
+            "factory_semantic_graph_sha256": "4" * 64,
+        })
 
     def bind(self, parent, successor, assessment, binding, incumbent=None,
              checkpoint_origin_group=GROUP):

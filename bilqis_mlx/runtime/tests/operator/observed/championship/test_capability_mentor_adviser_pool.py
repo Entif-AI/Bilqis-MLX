@@ -7,8 +7,12 @@ import tempfile
 
 from unittest.mock import patch
 
+from bilqis_mlx.errors import BilqisError
 from bilqis_mlx.learning.capability_championship import assessment_exam
 from bilqis_mlx.learning._epoch_championships.receipts import _role_receipt
+from bilqis_mlx.runtime.championship.checkpoint import (
+    OptionalChampionshipCheckpointUnavailable,
+)
 from bilqis_mlx.runtime.championship_advisers import (
     championship_mentor_supervision, prepare_championship_adviser_pool,
 )
@@ -27,7 +31,7 @@ class NativeChampionshipAdviserPoolTests(NativeChampionshipCase):
         group = next(iter(self.context.release.execution_plan.grades)).grade_id
         cohort, contexts = capability_cohort(CAPABILITY, group)
         first = self.successor()
-        assessment, binding = measurement(first, cohort, contexts, 19, "8" * 64)
+        assessment, binding = measurement(first, cohort, contexts, 20, "8" * 64)
         titled = self.bind(self.parent, first, assessment, binding)
         sibling_id = next(
             cap for cap in self.context.release.execution_plan.capability_map
@@ -56,6 +60,111 @@ class NativeChampionshipAdviserPoolTests(NativeChampionshipCase):
                 reserve_gib=0.0)
         return pool, load
 
+    def test_missing_optional_adviser_returns_degraded_pool_without_blocking(self):
+        self.context = runtime_context(group=getattr(self, "GROUP", "factory-group-zeta"))
+        group = next(iter(self.context.release.execution_plan.grades)).grade_id
+        self.cohort, self.contexts = capability_cohort(CAPABILITY, group)
+        first = self.successor()
+        assessment, binding = measurement(first, self.cohort, self.contexts, 20, "8" * 64)
+        titled = self.bind(self.parent, first, assessment, binding)
+        role = titled.championship_state["active_roles"][CAPABILITY]
+        checkpoint = role["checkpoint"]
+        missing = OptionalChampionshipCheckpointUnavailable(
+            checkpoint_sha256=checkpoint["sha256"],
+            generation_locator=checkpoint["filename"],
+            optimizer_step=checkpoint["optimizer_step"],
+            tensor_object_sha256="d" * 64,
+            accepted_manifest_sha256="c" * 64,
+            factory_semantic_graph_sha256="4" * 64)
+        with tempfile.TemporaryDirectory() as temp, patch(
+                "bilqis_mlx.runtime.championship_advisers._accepted_ancestor",
+                side_effect=missing), patch(
+                "bilqis_mlx.runtime.bamf_bundle.authenticate_bamf_execution_feature_context",
+                return_value=object()):
+            pool = prepare_championship_adviser_pool(
+                Path(temp), titled, self.context, "atlas", self.cache,
+                reserve_gib=0.0)
+
+        self.assertIsNotNone(pool)
+        self.assertEqual(pool.eligible_roles, 1)
+        self.assertEqual(pool.direct, ())
+        self.assertEqual(pool.soups, ())
+        self.assertEqual(
+            {item["consequence"] for item in pool.unavailable},
+            {
+                "optional_championship_checkpoint_unavailable",
+                "direct_adviser_omitted",
+                "frozen_soup_disabled",
+            })
+        self.assertTrue(all(item["capability"] == CAPABILITY for item in pool.unavailable))
+
+    def test_missing_role_does_not_reweight_surviving_direct_adviser(self):
+        self.context = runtime_context(group="factory-group-zeta")
+        group = next(iter(self.context.release.execution_plan.grades)).grade_id
+        cohort, contexts = capability_cohort(CAPABILITY, group)
+        first = self.successor()
+        assessment, binding = measurement(first, cohort, contexts, 20, "8" * 64)
+        titled = self.bind(self.parent, first, assessment, binding)
+        sibling_id = next(
+            cap for cap in self.context.release.execution_plan.capability_map
+            if cap != CAPABILITY)
+        second = self.successor(titled, generation=2, manifest="b")
+        sibling_cohort, sibling_contexts = capability_cohort(sibling_id, group)
+        sibling_assessment, sibling_binding = measurement(
+            second, sibling_cohort, sibling_contexts, 20, "9" * 64)
+        sibling_exam = assessment_exam(
+            sibling_assessment, sibling_binding, challenge_group=group)
+        sibling_role = _role_receipt(
+            sibling_exam, sibling_id, (), scope=(sibling_id,), capability_group=group)
+        state = json.loads(json.dumps(titled.championship_state, sort_keys=True))
+        state["active_roles"][sibling_id] = sibling_role
+        parent = replace(second, championship_state=state)
+        missing_sha = sibling_role["checkpoint"]["sha256"]
+        missing = OptionalChampionshipCheckpointUnavailable(
+            checkpoint_sha256=missing_sha,
+            generation_locator=sibling_role["checkpoint"]["filename"],
+            optimizer_step=sibling_role["checkpoint"]["optimizer_step"],
+            tensor_object_sha256="d" * 64,
+            accepted_manifest_sha256="c" * 64,
+            factory_semantic_graph_sha256="4" * 64)
+
+        def accepted_ancestor(_run_dir, _parent, _cache, checkpoint):
+            if checkpoint.sha256 == missing_sha:
+                raise missing
+            return accepted_ancestor_fixture(parent), "f" * 64
+
+        with tempfile.TemporaryDirectory() as temp, patch(
+                "bilqis_mlx.runtime.championship_advisers._accepted_ancestor",
+                side_effect=accepted_ancestor), patch(
+                "bilqis_mlx.runtime.backbone_identity.issue_execution_generation_binding",
+                return_value=object()), patch(
+                "bilqis_mlx.runtime.bamf_bundle.authenticate_bamf_execution_feature_context",
+                return_value=object()), patch(
+                "bilqis_mlx.runtime.championship_adviser_pool.cohort_soup_recipe",
+                return_value=None):
+            pool = prepare_championship_adviser_pool(
+                Path(temp), parent, self.context, "atlas", self.cache, reserve_gib=0.0)
+
+        self.assertEqual(pool.eligible_roles, 2)
+        self.assertEqual(len(pool.direct), 1)
+        self.assertEqual(pool.direct[0].breadth, 1)
+        gold = answer(True)
+        instrument = SimpleNamespace(case=SimpleNamespace(
+            goal="goal", gold=gold, capability_id=CAPABILITY))
+        solver = SimpleNamespace(
+            evaluate_cases=lambda goals, generation: ((SimpleNamespace(answer=gold), ()),),
+            telemetry_for=lambda: {})
+        with patch(
+                "bilqis_mlx.runtime.championship_advisers.factory_evaluation_instruments",
+                return_value=(instrument,)), patch(
+                "bilqis_mlx.runtime.championship_advisers.factory_complete_solver",
+                return_value=(solver, "generation")):
+            supervision = championship_mentor_supervision(
+                pool, ({"id": "surviving-role", "capability": CAPABILITY},),
+                source_seed=1, teacher_strategy={"distill": 1.0})
+        self.assertEqual(supervision.rows[0].direct_votes, 1)
+        self.assertAlmostEqual(supervision.rows[0].influence, 0.04)
+
     def test_shared_checkpoint_load_is_deduped_but_logical_role_votes_survive(self):
         parent, _group = self._shared_checkpoint_parent()
         optimizer = parent.retained_state.optimizer
@@ -64,7 +173,13 @@ class NativeChampionshipAdviserPoolTests(NativeChampionshipCase):
             pool, load = self._pool(parent, temp)
         self.assertEqual(load.call_count, 1)
         self.assertEqual(len(pool.direct), 1)
+        # Every active role above the championship threshold owns one logical
+        # direct vote. Shared checkpoint weights are still loaded only once.
         self.assertEqual(pool.direct[0].breadth, 2)
+        self.assertEqual(
+            pool.direct[0].capabilities,
+            tuple(sorted(parent.championship_state["active_roles"])),
+        )
         self.assertEqual(pool.eligible_roles, 2)
         self.assertEqual(len(pool.soups), 1)
         self.assertEqual(pool.soups[0].soup_snapshot["vote_count"], 2)
@@ -75,6 +190,17 @@ class NativeChampionshipAdviserPoolTests(NativeChampionshipCase):
         self.assertIs(optimizer.m, moments[0])
         self.assertIs(optimizer.v, moments[1])
         self.assertIs(optimizer.update_counts, moments[2])
+
+    def test_shared_checkpoint_coordinate_drift_fails_closed(self):
+        parent, _group = self._shared_checkpoint_parent()
+        state = json.loads(json.dumps(parent.championship_state, sort_keys=True))
+        sibling = next(capability for capability in state["active_roles"]
+                       if capability != CAPABILITY)
+        state["active_roles"][sibling]["checkpoint"]["filename"] = "bamf-generations/99"
+        parent = replace(parent, championship_state=state)
+
+        with tempfile.TemporaryDirectory() as temp, self.assertRaises(BilqisError):
+            self._pool(parent, temp)
 
     def test_shared_checkpoint_only_votes_for_the_rows_its_logical_roles_own(self):
         parent, group = self._shared_checkpoint_parent()
@@ -111,7 +237,7 @@ class NativeChampionshipAdviserPoolTests(NativeChampionshipCase):
         cohort, contexts = capability_cohort(CAPABILITY, group)
         self.cohort, self.contexts = cohort, contexts
         first = self.successor()
-        assessment, binding = measurement(first, cohort, contexts, 19, "8" * 64)
+        assessment, binding = measurement(first, cohort, contexts, 20, "8" * 64)
         titled = self.bind(self.parent, first, assessment, binding)
         with tempfile.TemporaryDirectory() as temp:
             pool, _load = self._pool(titled, temp)
@@ -142,7 +268,7 @@ class NativeChampionshipAdviserPoolTests(NativeChampionshipCase):
         cohort, contexts = capability_cohort(CAPABILITY, group)
         self.cohort, self.contexts = cohort, contexts
         first = self.successor()
-        assessment, binding = measurement(first, cohort, contexts, 19, "8" * 64)
+        assessment, binding = measurement(first, cohort, contexts, 20, "8" * 64)
         titled = self.bind(self.parent, first, assessment, binding)
         with tempfile.TemporaryDirectory() as temp:
             pool, _load = self._pool(titled, temp)

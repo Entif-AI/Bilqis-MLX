@@ -7,6 +7,9 @@ from bilqis_mlx.learning.epoch_championships import advance_epoch, needed_incumb
 from bilqis_mlx.runtime.retention.championship_evidence import (
     capability_championship_evidence,
 )
+from bilqis_mlx.runtime.championship.checkpoint import (
+    OptionalChampionshipCheckpointUnavailable,
+)
 
 from ._championship_replay import _current_binding, _incumbent_binding
 
@@ -36,7 +39,8 @@ def _fresh_exam(binding, cohort, group):
 
 def _adjudicate_group(
         epoch, capability_groups, group, challenger_exam, challenger_binding,
-        incumbent_bindings, cohort, *, fanout_provider):
+        incumbent_bindings, cohort, *, fanout_provider,
+        deferred_capabilities=frozenset()):
     incumbent_exams = {
         sha256: _fresh_exam(binding, cohort, group)
         for sha256, binding in incumbent_bindings.items()
@@ -51,6 +55,7 @@ def _adjudicate_group(
             incumbent_exams=incumbent_exams,
             title_matches=title_matches,
             fanout_screen=fanout_screen,
+            deferred_capabilities=deferred_capabilities,
         )
         screen = next((item for item in decisions
                        if item.get("decision") == "FANOUT_SCREEN_REQUIRED"), None)
@@ -62,6 +67,9 @@ def _adjudicate_group(
                 role = epoch["active_roles"][capability]
                 sibling_cohort, sibling_challenger, incumbent = fanout_provider(
                     capability, role)
+                if incumbent is None:
+                    fanout_screen[capability] = None
+                    continue
                 challenger_fresh = _fresh_exam(sibling_challenger, sibling_cohort, group)
                 incumbent_exam = _fresh_exam(incumbent, sibling_cohort, group)
                 fanout_contexts[capability] = (
@@ -102,7 +110,7 @@ def _adjudicate_group(
 def adjudicate_measured_capability(
         run_dir, parent, cache, successor, source_context, artifact_path,
         epoch, capability_groups, capability, cohort, assessment,
-        checkpoint_origin_group):
+        checkpoint_origin_group, *, on_title_deferral=None):
     title_group = dict(cohort.capability_groups).get(capability)
     if (title_group is None
             or capability not in capability_groups.get(title_group, ())):
@@ -123,24 +131,54 @@ def adjudicate_measured_capability(
             source_context, artifact_path, run_dir, source_context.release,
             parent, cache, successor, sibling_cohort, sibling_assessment,
             checkpoint_origin_group)
-        sibling_incumbent = _incumbent_binding(
-            source_context, artifact_path, run_dir, source_context.release,
-            parent, cache, sibling_cohort, role)
+        try:
+            sibling_incumbent = _incumbent_binding(
+                source_context, artifact_path, run_dir, source_context.release,
+                parent, cache, sibling_cohort, role)
+        except OptionalChampionshipCheckpointUnavailable as unavailable:
+            if callable(on_title_deferral):
+                on_title_deferral(unavailable.as_record(
+                    capability=sibling, consequence="title_defense_deferred"))
+            sibling_incumbent = None
         return sibling_cohort, sibling_challenger, sibling_incumbent
 
     challenger_exam = assessment_exam(assessment, challenger, challenge_group=title_group)
     incumbent_bindings = {}
+    deferred_capabilities = set()
+    group_capabilities = set(capability_groups[title_group])
     for sha256 in needed_incumbents(
             epoch, capability_groups=capability_groups,
             challenger_exam=challenger_exam):
-        role = next(role for role in epoch.get("active_roles", {}).values()
-                    if role["checkpoint"]["sha256"] == sha256)
-        incumbent_bindings[sha256] = _incumbent_binding(
-            source_context, artifact_path, run_dir, source_context.release,
-            parent, cache, cohort, role)
+        matching_roles = tuple(
+            (active_capability, role)
+            for active_capability, role in epoch.get("active_roles", {}).items()
+            if active_capability in group_capabilities
+            and role["checkpoint"]["sha256"] == sha256)
+        if not matching_roles:
+            _invalid("BAMF_CHAMPIONSHIP_INCUMBENT_ROLE_MISSING")
+        try:
+            incumbent_bindings[sha256] = _incumbent_binding(
+                source_context, artifact_path, run_dir, source_context.release,
+                parent, cache, cohort, matching_roles[0][1])
+        except OptionalChampionshipCheckpointUnavailable as unavailable:
+            # Only a capability with a qualified challenger is a deferred contest.
+            # Other active titles sharing the group continue with their own incumbents.
+            from bilqis_mlx.learning.championship_witnesses import (
+                championship_threshold_met,
+            )
+            for active_capability, _role in matching_roles:
+                score = challenger_exam["scores"].get(active_capability)
+                if score is None or not championship_threshold_met(score):
+                    continue
+                deferred_capabilities.add(active_capability)
+                if callable(on_title_deferral):
+                    on_title_deferral(unavailable.as_record(
+                        capability=active_capability,
+                        consequence="title_defense_deferred"))
     return _adjudicate_group(
         epoch, capability_groups, title_group, challenger_exam, challenger,
-        incumbent_bindings, cohort, fanout_provider=fanout_provider)
+        incumbent_bindings, cohort, fanout_provider=fanout_provider,
+        deferred_capabilities=deferred_capabilities)
 
 
 __all__ = ("adjudicate_measured_capability",)

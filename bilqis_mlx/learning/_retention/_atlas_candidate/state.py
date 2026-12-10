@@ -114,12 +114,14 @@ class CandidateState:
 
 
 def _load_retained_candidate_state_with_parts(
-        bundle_root, *, expected_manifest_sha256: str):
+        bundle_root, *, expected_manifest_sha256: str,
+        preserve_missing_tensor_error: bool = False):
     """Rehydrate retained state only from B13-validated immutable custody."""
     from bilqis_mlx.runtime.bamf_bundle.codec import _load_validated_bundle_parts
 
     parts = _load_validated_bundle_parts(
-        bundle_root, expected_manifest_sha256=expected_manifest_sha256)
+        bundle_root, expected_manifest_sha256=expected_manifest_sha256,
+        preserve_missing_tensor_error=preserve_missing_tensor_error)
     proofs = tuple(CandidateStepProof.from_record(item)
                    for item in parts.records["step_proofs"]["proofs"])
     state = object.__new__(CandidateState)
