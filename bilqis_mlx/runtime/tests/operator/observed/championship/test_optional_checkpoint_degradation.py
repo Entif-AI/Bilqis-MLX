@@ -58,6 +58,11 @@ class TestOptionalCheckpointPayload(OptionalCheckpointTestCase):
         roles = {
             capability: {
                 "source_graph_sha256": "3" * 64,
+                "complete_solver_provenance": {
+                    "weight_sha256": sha256,
+                    "generation_digest": "8" * 64,
+                    "solver_contracts": ["9" * 64],
+                },
                 "checkpoint": {
                 "filename": f"bamf-generations/{generation}",
                 "sha256": sha256, "optimizer_step": generation * 10,
@@ -120,10 +125,17 @@ class TestOptionalCheckpointPayload(OptionalCheckpointTestCase):
 
     def test_missing_checkpoint_from_incompatible_factory_graph_fails_closed(self):
         checkpoint_sha = "b" * 64
-        role = {"checkpoint": {
-            "filename": "bamf-generations/5", "sha256": checkpoint_sha,
-            "optimizer_step": 50, "model_and_native_adamw": True,
-        }}
+        role = {
+            "complete_solver_provenance": {
+                "weight_sha256": checkpoint_sha,
+                "generation_digest": "8" * 64,
+                "solver_contracts": ["9" * 64],
+            },
+            "checkpoint": {
+                "filename": "bamf-generations/5", "sha256": checkpoint_sha,
+                "optimizer_step": 50, "model_and_native_adamw": True,
+            },
+        }
         parent = SimpleNamespace(
             compiler_features=(("factory_semantic_graph_sha256", "3" * 64),))
         missing = OptionalChampionshipCheckpointUnavailable(
