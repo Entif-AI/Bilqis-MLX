@@ -70,6 +70,16 @@ def capability_championship_instruments(
     return instruments, contract
 
 
+def championship_solver(source_context, candidate, artifact_path, instruments):
+    """A durable title must replay after process-local step authority expires."""
+    from bilqis_mlx.runtime.backbone_identity import issue_execution_generation_binding
+    binding = issue_execution_generation_binding(
+        candidate.retained_state.optimizer.parameters,
+        spec=candidate.topology, extents=candidate.extents)
+    return factory_complete_solver(
+        source_context, candidate, artifact_path, instruments, execution_binding=binding)
+
+
 def capability_championship_evidence(
         source_context, candidate_bundle, artifact_path, cache, capability_id,
         training, evidence_stage, *, observer=None):
@@ -102,7 +112,7 @@ def capability_championship_evidence(
         tuple(training[0]), tuple(training[1]), case_census_digest(cases),
         evidence_stage=evidence_stage)
     started = time.perf_counter()
-    solver, generation = factory_complete_solver(
+    solver, generation = championship_solver(
         source_context, candidate_bundle, artifact_path, instruments)
     _observe(
         observer,
@@ -132,5 +142,6 @@ def capability_championship_evidence(
 
 __all__ = (
     "capability_championship_evidence", "capability_championship_instruments",
+    "championship_solver",
     "championship_capability_seed",
 )

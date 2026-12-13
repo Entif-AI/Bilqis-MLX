@@ -36,7 +36,7 @@ def test_recovery_exhaustion_rearms_same_grade_without_certification():
         return_value=object(),
     ) as rearm:
         result = priority_hold_result(
-            Path("/run"), selection, object(), object(), Path("/atlas"), 100.0,
+            Path("/run"), selection, SimpleNamespace(release=object()), object(), Path("/atlas"), 100.0,
             emitted.append, emit_progress=lambda progress, message: progress(message),
         )
 
@@ -104,3 +104,20 @@ def test_unrelated_certification_failure_still_propagates():
         )
 
     assert raised.value is failure
+
+
+@pytest.mark.parametrize("measured,expected", [
+    (0, "PREFLIGHT_EXHAUSTED"), (1, "ACQUISITION_REARMED")])
+def test_skip_exhaustion_allows_one_new_evidence_transition(measured, expected):
+    from bilqis_mlx.runtime.bamf_operator.session_parts import priority_hold
+    selection = SimpleNamespace(
+        status="HELD", metadata={"cadence": {"disposition": "RECOVERY_EXHAUSTED"}},
+        holds=(), exclusions=())
+    with patch("bilqis_mlx.runtime.bamf_bundle.publication.preflight.skip_only_exhaustion",
+               return_value=True), patch.object(priority_hold, "_rearm_current_grade") as rearm:
+        result = priority_hold_result(
+            Path("/run"), selection, SimpleNamespace(release=object()), object(),
+            Path("/atlas"), 100.0, None, emit_progress=lambda *_: None,
+            new_measurements=measured)
+    assert result.status == expected
+    assert rearm.call_count == measured

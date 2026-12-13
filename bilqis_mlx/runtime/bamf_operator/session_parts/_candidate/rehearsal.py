@@ -36,6 +36,7 @@ class RehearsalPlan:
     active_grade_activation_sha256: str
     identity: str
     exact_miss: dict | None = None
+    enrolled_support: tuple[tuple[str, int], ...] = ()
     exact_replay_unavailable_reason: str | None = None
 
 
@@ -74,7 +75,8 @@ def _seed(plan: RehearsalPlan, role: str, capability: str, ordinal: int) -> int:
     return int(digest[:16], 16)
 
 
-def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection) -> RehearsalPlan:
+def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection, *,
+                           preflight=None) -> RehearsalPlan:
     """Compile WHAT to rehearse from R05/R13 authority without choosing curriculum."""
     capability = selection.offer.capability_id
     protection, target = require_current_retention_plan(
@@ -95,11 +97,19 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection) ->
     }))
     support = tuple(
         item for item in target.protected_capability_ids if item not in set(prior))
+    enrolled = tuple(
+        (cap, source_context.execution_for(cap).exam_item_count)
+        for cap in support if cap in active.member_capability_ids)
     weaknesses = current_structural_weaknesses(
         run_dir, parent, cache, source_context, selection, capability)
     weakness_records = tuple(item["weakness"] for item in weaknesses)
     exact_candidates = current_exact_misses(
         run_dir, parent, cache, capability)
+    if not exact_candidates and preflight is not None:
+        from bilqis_mlx.runtime.retention.local_preflight import preflight_misses
+        exact_candidates = preflight_misses(
+            preflight, parent, cache, source_context.release, protection, target,
+            selection.visit.identity)
     exact_replay_unavailable_reason = None
     for miss in exact_candidates:
         if (miss["factory_release_sha256"] != protection.factory_release_sha256
@@ -120,6 +130,7 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection) ->
         "target_grade_id": target.target_grade_id,
         "prior_capability_ids": prior,
         "retention_support_capability_ids": support,
+        "enrolled_support": enrolled,
         "weakness_evidence_sha256": tuple(
             item["weakness_evidence_sha256"] for item in weakness_records),
         "exact_replay_policy_version": EXACT_REPLAY_POLICY_VERSION,
@@ -135,6 +146,7 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection) ->
         capability, target.target_grade_id, prior, support, weakness_records,
         protection.digest, active.definition.definition_sha256,
         active.activation_sha256, contract_digest(payload), exact_miss=exact_miss,
+        enrolled_support=enrolled,
         exact_replay_unavailable_reason=exact_replay_unavailable_reason)
 
 
@@ -162,14 +174,21 @@ def _binding(source_context, row, authority, *, role, capability, seed, each):
 
 
 def _draw_one(source_context, plan, role, capability, ordinal):
-    seed = _seed(plan, role, capability, ordinal)
+    each = dict(plan.enrolled_support).get(capability) if role == "retention_support" else None
+    if each is None:
+        each = _SOURCE_DRAW_EACH
+        seed = index = _seed(plan, role, capability, ordinal)
+    else:
+        from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import enrollment_seed
+        seed = enrollment_seed(plan.active_grade_activation_sha256, capability)
+        index = _seed(plan, role, capability, 0) + ordinal
     rows, parent_authority = source_context.draw_bound_rows(
-        seed=seed, capability=capability, each=_SOURCE_DRAW_EACH)
+        seed=seed, capability=capability, each=each)
     rows = tuple(rows)
-    if (len(rows) != _SOURCE_DRAW_EACH
+    if (len(rows) != each
             or any(row.get("capability") != capability for row in rows)):
         _invalid("BAMF_REHEARSAL_SOURCE_DRAW_INVALID")
-    row = rows[seed % len(rows)]
+    row = rows[index % len(rows)]
     authority = source_context.bind_authorized_subset_rows(
         rows, (row,), parent_authority)
     return row, _binding(

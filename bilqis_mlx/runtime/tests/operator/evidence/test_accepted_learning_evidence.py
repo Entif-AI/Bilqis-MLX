@@ -23,7 +23,7 @@ from bilqis_mlx.source_adapters.atom_binding import verify_source_row
 def _work(capability, obligation):
     return SimpleNamespace(
         capability_id=capability,
-        obligation=SimpleNamespace(obligation_id=obligation),
+        obligation=SimpleNamespace(obligation_id=obligation, kind=EvidenceKind.DIRECT),
     )
 
 
@@ -205,3 +205,37 @@ class AcceptedEvidenceSourceDrawTests(
         self.assertTrue(receipt.passed)
         self.assertEqual(len(observed), 1)
         self.assertEqual(observed[0].source_each, 8)
+
+
+def test_recovery_refresh_stops_at_active_grade_and_expires_phase_authority(tmp_path):
+    from bilqis_mlx.runtime.bamf_operator import accepted_learning_evidence as subject
+    from bilqis_mlx.runtime.priority_planning_owner import PriorityPlanningCache
+
+    cache = PriorityPlanningCache(tmp_path)
+    cache._learning_first_epoch_key = ('before',)
+    cache._learning_first_authority_key = ('before',)
+    cache._learning_first_phase_reuse = object()
+    context = SimpleNamespace(source_root=tmp_path, release=object(), graph=object())
+    active = SimpleNamespace(member_capability_ids=('current',), activation_sha256='f'*64)
+    checkpoint = SimpleNamespace(sha256='c'*64, optimizer_step=7)
+    session = Mock()
+    session.action.side_effect = [
+        SimpleNamespace(kind=AutonomyActionKind.LEARNING_EVIDENCE,
+                        evidence_work=_work(cap, cap + '/direct'))
+        for cap in ('current', 'future')]
+    session.measure.return_value = SimpleNamespace(passed=True)
+    with patch('bilqis_mlx.runtime.active_generated_grade.read_active_generated_grade',
+               return_value=active), patch.object(
+            subject, '_accepted_checkpoint', return_value=checkpoint), patch.object(
+            subject, '_measurement_bound', return_value=2), patch.object(
+            subject.LiveAutonomySession, 'open', return_value=session):
+        result = subject.refresh_rearmed_grade(
+            tmp_path, context, object(), 'atlas', cache, None)
+    assert result.measured == result.passed == 1
+    assert session.measure.call_count == 1
+    assert session.measure.call_args.args[1].capability_id == 'current'
+    assert session.measure.call_args.kwargs['seed'] == subject.enrollment_seed(
+        active.activation_sha256, 'current')
+    assert cache._learning_first_epoch_key is None
+    assert cache._learning_first_authority_key is None
+    assert cache._learning_first_phase_reuse is None

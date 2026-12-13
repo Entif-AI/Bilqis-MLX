@@ -69,7 +69,7 @@ class BamfOperatorNativeSessionBoundaryTests(unittest.TestCase):
 
     def test_recovery_exhaustion_rearms_same_grade_without_certification(self):
         parent = object()
-        context = object()
+        context = SimpleNamespace(release=object())
         authorization = object()
         lawful_frontier = object()
         selection = SimpleNamespace(

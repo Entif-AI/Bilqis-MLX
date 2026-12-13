@@ -34,7 +34,7 @@ from .priority_rejection_replay import (
     ordered_rejections as _ordered_rejections,
     rejection_recency as _rejection_recency,
 )
-from .priority_competence import priority_competence_snapshot
+from .priority_competence import priority_competence_snapshot, with_failed_obligations
 
 _priority_options = _strict_priority_options
 
@@ -282,6 +282,10 @@ def issue_foundation_priority_authority(
     competence, rejection_snapshot = priority_competence_snapshot(
         run_dir, parent, cache, source_context.release, program,
         lawful_frontier.ready_capability_ids)
+    if competence:
+        competence = with_failed_obligations(
+            competence, planning_epoch, planning_generation.parent_candidate_identity_sha256,
+            parent.retained_state.optimizer_step)
     cadence = issue_active_grade_cadence(
         run_dir, planning_epoch, lawful_frontier, competence=competence)
     selection_cadence = cadence

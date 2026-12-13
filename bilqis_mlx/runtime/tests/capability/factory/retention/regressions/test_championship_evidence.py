@@ -25,7 +25,7 @@ class ChampionshipEvidenceTests(unittest.TestCase):
         with patch.object(
                 championship_evidence, "capability_championship_instruments",
                 return_value=(instruments, contract)), patch.object(
-                championship_evidence, "factory_complete_solver",
+                championship_evidence, "championship_solver",
                 return_value=(solver, "4" * 64)):
             cohort, assessment = championship_evidence.capability_championship_evidence(
                 source_context, object(), "artifact", object(), "future:first",
@@ -48,3 +48,46 @@ class ChampionshipEvidenceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_championship_authentication_is_local_to_candidate_artifact_and_decision():
+    from pathlib import Path
+    from bilqis_mlx.runtime.bamf_bundle import feature_authority as authority
+
+    candidate = object.__new__(authority.BamfBundleCandidate)
+    incumbent = object.__new__(authority.BamfBundleCandidate)
+    for bundle in (candidate, incumbent):
+        object.__setattr__(bundle, 'extents', NS(factor_map_digest='a'))
+        object.__setattr__(bundle, 'provenance', NS(release_digest='b'))
+        object.__setattr__(bundle, 'compiler_features', {'schema': 'a'})
+    read = authority.authenticate_bamf_execution_feature_context
+    root = Path('/run')
+    with patch.object(authority, 'authenticate_bamf_candidate_feature_context',
+                      side_effect=lambda *_: object()) as authenticate:
+        with authority.candidate_feature_scope():
+            first = read(candidate, 'atlas', root)
+            assert read(candidate, 'atlas', root) is first
+            assert read(incumbent, 'atlas', root) is not first
+            assert read(candidate, 'other', root) is not first
+            assert read(candidate, 'atlas', Path('/other')) is not first
+            candidate.compiler_features['schema'] = 'b'
+            assert read(candidate, 'atlas', root) is not first
+        assert read(candidate, 'atlas', root) is not first
+        assert authenticate.call_count == 6
+
+
+def test_championship_solver_binds_restorable_weights_even_in_learning_first_mode():
+    from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
+
+    parameters = object()
+    candidate = NS(topology=object(), extents=object(),
+                   retained_state=NS(optimizer=NS(parameters=parameters)))
+    binding = object()
+    with evidence_mode(strict=False), patch(
+            'bilqis_mlx.runtime.backbone_identity.issue_execution_generation_binding',
+            return_value=binding) as issue, patch.object(
+            championship_evidence, 'factory_complete_solver') as solver:
+        championship_evidence.championship_solver('context', candidate, 'path', ('case',))
+    issue.assert_called_once_with(parameters, spec=candidate.topology, extents=candidate.extents)
+    solver.assert_called_once_with('context', candidate, 'path', ('case',),
+                                   execution_binding=binding)

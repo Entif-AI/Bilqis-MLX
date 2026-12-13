@@ -69,6 +69,32 @@ def _record_ordinary_planning_observation(observer, selection, planning_started)
     _record_selected_visit_identity(observer, selection)
 
 
+def _refresh_recovery_evidence(
+        run_dir, selection, context, parent, atlas_path, planning_cache, progress):
+    cadence = (getattr(selection, "metadata", None) or {}).get("cadence")
+    if not isinstance(cadence, dict) or cadence.get("disposition") != "RECOVERY_EXHAUSTED":
+        return 0
+    from ..accepted_learning_evidence import refresh_rearmed_grade
+    evidence = refresh_rearmed_grade(
+        Path(run_dir), context, parent, atlas_path, planning_cache, progress)
+    return evidence.measured
+
+
+def _record_setup(runtime_observer, accepted_state_metrics, accepted_state_started):
+    accepted_state_total = max(0.0, time.perf_counter() - accepted_state_started)
+    accepted_state_metrics["accepted_state_setup_wall_seconds"] = accepted_state_total
+    accepted_state_metrics["accepted_state_setup_other_wall_seconds"] = max(
+        0.0,
+        accepted_state_total - sum(float(accepted_state_metrics.get(name, 0.0)) for name in (
+            "accepted_runtime_host_wall_seconds",
+            "accepted_generation_load_wall_seconds",
+            "accepted_source_context_wall_seconds",
+            "accepted_feature_authentication_wall_seconds",
+        )))
+    if runtime_observer is not None:
+        runtime_observer.update(**accepted_state_metrics)
+
+
 def prepare_bamf_visit_impl(
         run_dir: Path, *, steps_per_visit, batch_size, reserve_gib, progress,
         source_prefetch_workers, source_prefetch_executor,
@@ -109,18 +135,7 @@ def prepare_bamf_visit_impl(
         candidate_identity_sha256=getattr(
             host_cache, "_candidate_identity_sha256", None))
     if strict:
-        accepted_state_total = max(0.0, time.perf_counter() - accepted_state_started)
-        accepted_state_metrics["accepted_state_setup_wall_seconds"] = accepted_state_total
-        accepted_state_metrics["accepted_state_setup_other_wall_seconds"] = max(
-            0.0,
-            accepted_state_total - sum(float(accepted_state_metrics.get(name, 0.0)) for name in (
-                "accepted_runtime_host_wall_seconds",
-                "accepted_generation_load_wall_seconds",
-                "accepted_source_context_wall_seconds",
-                "accepted_feature_authentication_wall_seconds",
-            )))
-        if runtime_observer is not None:
-            runtime_observer.update(**accepted_state_metrics)
+        _record_setup(runtime_observer, accepted_state_metrics, accepted_state_started)
         emit_progress(progress, "planning current candidate frontier and teacher priority")
     planning_started = time.perf_counter()
     selection = select_priority_visit(
@@ -138,10 +153,12 @@ def prepare_bamf_visit_impl(
         if (selection.status == "NO_ADMISSIBLE_TEACHING"
                 and any(reason == OOM_EXHAUSTED for _, reason in selection.holds)):
             return BamfPreparedVisit("RESOURCE_HOLD", parent, selection=selection)
+        measured = _refresh_recovery_evidence(
+            run_dir, selection, context, parent, atlas_path, planning_cache, progress)
         return priority_hold_result(
             run_dir, selection, context, parent, atlas_path, reserve_gib,
-            (progress if strict else None),
-            emit_progress=emit_progress)
+            (progress if strict else None), emit_progress=emit_progress,
+            new_measurements=measured)
     try:
         return execute_selected_visit(
             run_dir, parent, context, atlas_path, feature_path, selection, host_cache,

@@ -20,9 +20,8 @@ from bilqis_mlx.runtime.championship.checkpoint import (
 )
 from bilqis_mlx.runtime.checkpoint_outbox import ordinary_outbox_lineage
 from bilqis_mlx.runtime.capability_retention import Assessment
-from bilqis_mlx.runtime.factory_complete_solver import factory_complete_solver
 from bilqis_mlx.runtime.retention.championship_evidence import (
-    capability_championship_instruments,
+    capability_championship_instruments, championship_solver,
 )
 
 
@@ -268,7 +267,7 @@ def _solver_binding(
         source_context, candidate, artifact_path, cache, capability)
     if tuple(item.case for item in instruments) != cohort.cases:
         _invalid("BAMF_CHAMPIONSHIP_CAPABILITY_PANEL_DRIFT")
-    solver, generation = factory_complete_solver(
+    solver, generation = championship_solver(
         source_context, candidate, artifact_path, instruments)
     checkpoint = _native_checkpoint(candidate)
     if ((expected_checkpoint is not None and checkpoint != expected_checkpoint)

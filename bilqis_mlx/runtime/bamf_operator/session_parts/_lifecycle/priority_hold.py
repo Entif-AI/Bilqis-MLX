@@ -38,7 +38,7 @@ def _rearm_current_grade(run_dir, selection):
 
 def priority_hold_result(
         run_dir, selection, context, parent, atlas_path, reserve_gib, progress,
-        *, emit_progress, adopt_successor=None):
+        *, emit_progress, adopt_successor=None, new_measurements=0):
     adopt_successor = (
         adopt_and_activate_certified_successor
         if adopt_successor is None else adopt_successor)
@@ -57,7 +57,7 @@ def priority_hold_result(
         from bilqis_mlx.runtime.bamf_bundle.publication.preflight import (
             PREFLIGHT_EXHAUSTED, skip_only_exhaustion,
         )
-        if skip_only_exhaustion(run_dir, parent, context.release, cadence):
+        if skip_only_exhaustion(run_dir, parent, context.release, cadence) and not new_measurements:
             emit_progress(progress, "current target preflights exhausted without a training trial")
             return BamfPreparedVisit(PREFLIGHT_EXHAUSTED, parent, selection=selection)
         _rearm_current_grade(run_dir, selection)

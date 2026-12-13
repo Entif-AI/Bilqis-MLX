@@ -227,3 +227,22 @@ def test_exact_replay_does_not_duplicate_a_reserved_primary_lesson_row():
     assert rows.exact_replay_unavailable_reason == (
         "BAMF_EXACT_MISS_REPLAY_ALREADY_IN_LESSON")
     assert rows.exact_replay_selected_sha256 == "e" * 64
+
+
+def test_active_support_rotates_source_rows_within_one_enrollment():
+    from dataclasses import replace
+    from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import enrollment_seed
+
+    context = _BoundSourceContext()
+    count = DEFAULT_BINARY_BALANCE.minimum_total
+    plan = RehearsalPlan(
+        "Z.C2", "GENERATED-ZETA", (), ("Z.C1",), (),
+        "a" * 64, "c" * 64, "d" * 64, "b" * 64,
+        enrolled_support=(("Z.C1", count),))
+    samples = [materialize_rehearsal_rows(context, plan, i)
+               for i in range(1, count + 1)]
+    assert len({s.retention_support[0]["id"] for s in samples}) == count
+    seed = enrollment_seed(plan.active_grade_activation_sha256, "Z.C1")
+    assert {s.bindings[0]["seed"] for s in samples} == {seed}
+    changed = replace(plan, active_grade_activation_sha256="f"*64)
+    assert materialize_rehearsal_rows(context, changed, 1).bindings[0]["seed"] != seed
