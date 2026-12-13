@@ -277,3 +277,29 @@ def test_target_practice_respects_the_primary_lesson():
         context, plan, 1, reserved_rows=first.retention_support)
     assert not duplicate.retention_support
     assert not duplicate.authorities
+
+
+def test_single_pass_skips_unused_support_predictions():
+    target = NS(target_grade_id="Z", protected_capability_ids=("Z.C1",),
+                affected_edges=())
+    active = NS(member_capability_ids=("Z.C1", "Z.C2"), activation_sha256="f" * 64,
+                definition=NS(definition_sha256="6" * 64))
+    context = NS(release=NS(execution_plan=NS(capability_map={"Z.C2": NS(grade_id="Z")})),
+                 execution_for=lambda _: NS(exam_item_count=12))
+    module = "bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal"
+    with patch(module + ".require_current_retention_plan",
+               return_value=(NS(digest="a" * 64), target)), patch(
+            module + ".current_structural_weaknesses", return_value=()), patch(
+            module + ".current_exact_misses", return_value=()), patch(
+            "bilqis_mlx.runtime.active_generated_grade.read_active_generated_grade",
+            return_value=active), patch(
+            "bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence.enrollment_misses",
+            return_value=(("Z.C1", (3,)),)) as score:
+        args = ("/run", object(), object(), context, NS(offer=NS(capability_id="Z.C2")))
+        plan = compile_rehearsal_plan(*args, steps_per_visit=12)
+        score.assert_not_called()
+        assert plan.enrolled_support == (("Z.C1", 12),)
+        assert plan.support_misses == ()
+        repeated = compile_rehearsal_plan(*args, steps_per_visit=13)
+        score.assert_called_once()
+        assert repeated.support_misses == (("Z.C1", (3,)),)

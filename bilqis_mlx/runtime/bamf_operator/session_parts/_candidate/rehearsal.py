@@ -77,7 +77,7 @@ def _seed(plan: RehearsalPlan, role: str, capability: str, ordinal: int) -> int:
 
 
 def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection, *,
-                           preflight=None) -> RehearsalPlan:
+                           preflight=None, steps_per_visit=None) -> RehearsalPlan:
     """Compile WHAT to rehearse from R05/R13 authority without choosing curriculum."""
     capability = selection.offer.capability_id
     protection, target = require_current_retention_plan(
@@ -104,10 +104,12 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection, *,
     if preflight is not None:
         enrolled += ((capability, execution.exam_item_count),)
     support_misses = ()
-    if enrolled:
+    repeated = tuple((cap, count) for cap, count in enrolled
+                     if steps_per_visit is None or steps_per_visit > count)
+    if repeated:
         from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import enrollment_misses
         support_misses = enrollment_misses(
-            source_context, parent, active.activation_sha256, enrolled)
+            source_context, parent, active.activation_sha256, repeated)
     weaknesses = current_structural_weaknesses(
         run_dir, parent, cache, source_context, selection, capability)
     weakness_records = tuple(item["weakness"] for item in weaknesses)

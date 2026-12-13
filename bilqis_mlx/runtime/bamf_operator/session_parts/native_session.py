@@ -111,7 +111,7 @@ def candidate_horizon_execution(
         bind_current_retention_protection_plan(context, parent, cache)
     rehearsal_plan = (
         compile_rehearsal_plan(run_dir, parent, cache, context, selection,
-                               **({"preflight": preflight} if preflight is not None else {}))
+                               preflight=preflight, steps_per_visit=steps_per_visit)
         if type(cache) is AcceptedExecutionCache else None)
     return _candidate_horizon_execution_impl(
         run_dir, parent, context, atlas_path, feature_path, selection, rows,
