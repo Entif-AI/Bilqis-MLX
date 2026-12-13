@@ -37,6 +37,7 @@ class RehearsalPlan:
     identity: str
     exact_miss: dict | None = None
     enrolled_support: tuple[tuple[str, int], ...] = ()
+    support_misses: tuple[tuple[str, tuple[int, ...]], ...] = ()
     exact_replay_unavailable_reason: str | None = None
 
 
@@ -100,6 +101,13 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection, *,
     enrolled = tuple(
         (cap, source_context.execution_for(cap).exam_item_count)
         for cap in support if cap in active.member_capability_ids)
+    if preflight is not None:
+        enrolled += ((capability, execution.exam_item_count),)
+    support_misses = ()
+    if enrolled:
+        from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import enrollment_misses
+        support_misses = enrollment_misses(
+            source_context, parent, active.activation_sha256, enrolled)
     weaknesses = current_structural_weaknesses(
         run_dir, parent, cache, source_context, selection, capability)
     weakness_records = tuple(item["weakness"] for item in weaknesses)
@@ -131,6 +139,7 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection, *,
         "prior_capability_ids": prior,
         "retention_support_capability_ids": support,
         "enrolled_support": enrolled,
+        "support_misses": support_misses,
         "weakness_evidence_sha256": tuple(
             item["weakness_evidence_sha256"] for item in weakness_records),
         "exact_replay_policy_version": EXACT_REPLAY_POLICY_VERSION,
@@ -146,7 +155,7 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection, *,
         capability, target.target_grade_id, prior, support, weakness_records,
         protection.digest, active.definition.definition_sha256,
         active.activation_sha256, contract_digest(payload), exact_miss=exact_miss,
-        enrolled_support=enrolled,
+        enrolled_support=enrolled, support_misses=support_misses,
         exact_replay_unavailable_reason=exact_replay_unavailable_reason)
 
 
@@ -182,6 +191,9 @@ def _draw_one(source_context, plan, role, capability, ordinal):
         from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import enrollment_seed
         seed = enrollment_seed(plan.active_grade_activation_sha256, capability)
         index = _seed(plan, role, capability, 0) + ordinal
+        missed = dict(plan.support_misses).get(capability)
+        if missed and ordinal > each:
+            index = missed[index % len(missed)]
     rows, parent_authority = source_context.draw_bound_rows(
         seed=seed, capability=capability, each=each)
     rows = tuple(rows)
@@ -282,15 +294,21 @@ def materialize_rehearsal_rows(
                         for cap in plan.prior_capability_ids)
     support_pairs = tuple(_draw_one(source_context, plan, "retention_support", cap, ordinal)
                           for cap in plan.retention_support_capability_ids)
+    exact_replay, exact_bindings, exact_authorities, exact_replay_unavailable_reason = (
+        _materialize_exact_replay(source_context, plan, reserved_ids))
+    preservation, preservation_bindings, preservation_authorities = (
+        _materialize_preservation(source_context, plan, ordinal))
+    target = plan.target_capability_id
+    if target in dict(plan.enrolled_support):
+        practice = _draw_one(source_context, plan, "retention_support", target, ordinal)
+        reserved_ids.update(row["id"] for row in (*preservation, *exact_replay))
+        if practice[0]["id"] not in reserved_ids:
+            support_pairs += (practice,)
     prior = tuple(row for row, _binding_record, _authority in prior_pairs)
     support = tuple(row for row, _binding_record, _authority in support_pairs)
     bindings = [record for _row, record, _authority in (*prior_pairs, *support_pairs)]
     authorities = [(row["id"], authority)
                    for row, _record, authority in (*prior_pairs, *support_pairs)]
-    exact_replay, exact_bindings, exact_authorities, exact_replay_unavailable_reason = (
-        _materialize_exact_replay(source_context, plan, reserved_ids))
-    preservation, preservation_bindings, preservation_authorities = (
-        _materialize_preservation(source_context, plan, ordinal))
     bindings.extend((*exact_bindings, *preservation_bindings))
     authorities.extend((*exact_authorities, *preservation_authorities))
     rows = RehearsalRows(

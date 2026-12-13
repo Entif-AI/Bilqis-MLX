@@ -246,3 +246,34 @@ def test_active_support_rotates_source_rows_within_one_enrollment():
     assert {s.bindings[0]["seed"] for s in samples} == {seed}
     changed = replace(plan, active_grade_activation_sha256="f"*64)
     assert materialize_rehearsal_rows(context, changed, 1).bindings[0]["seed"] != seed
+
+
+def test_repeat_slots_revisit_current_misses_after_full_support_coverage():
+    context = _BoundSourceContext()
+    count = DEFAULT_BINARY_BALANCE.minimum_total
+    plan = RehearsalPlan(
+        "Z.C2", "GENERATED-ZETA", (), ("Z.C1",), (),
+        "a" * 64, "c" * 64, "d" * 64, "b" * 64,
+        enrolled_support=(("Z.C1", count),),
+        support_misses=(("Z.C1", (1, 3)),))
+    indices = [
+        int(materialize_rehearsal_rows(context, plan, n)
+            .retention_support[0]["id"].split(":")[-1])
+        for n in range(1, count + 3)]
+    assert sorted(indices[:count]) == list(range(count))
+    assert sorted(indices[count:]) == [1, 3]
+
+
+def test_target_practice_respects_the_primary_lesson():
+    context = _BoundSourceContext()
+    plan = RehearsalPlan(
+        "Z.C2", "GENERATED-ZETA", (), (), (),
+        "a" * 64, "c" * 64, "d" * 64, "b" * 64,
+        enrolled_support=(("Z.C2", DEFAULT_BINARY_BALANCE.minimum_total),))
+    first = materialize_rehearsal_rows(context, plan, 1)
+    assert len(first.retention_support) == 1
+    assert first.retention_support[0]["capability"] == plan.target_capability_id
+    duplicate = materialize_rehearsal_rows(
+        context, plan, 1, reserved_rows=first.retention_support)
+    assert not duplicate.retention_support
+    assert not duplicate.authorities

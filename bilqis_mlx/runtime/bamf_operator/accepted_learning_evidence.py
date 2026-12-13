@@ -56,7 +56,7 @@ def _accepted_predictions(
     rows,
     source_draws,
     *,
-    seed: int,
+    seed: int | None = None,
 ) -> dict[str, str]:
     """Evaluate fresh A09 evidence rows with the exact accepted BAMF solver."""
     rows = tuple(rows)
@@ -101,6 +101,25 @@ def enrollment_seed(activation_sha256: str, capability: str) -> int:
     """Pin direct practice to a generated enrollment across checkpoint changes."""
     key = f"bilqis.bamf.enrolled-direct/v1\n{activation_sha256}\n{capability}"
     return int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], "big")
+
+
+def enrollment_misses(context, parent, activation, enrolled):
+    """Score support rows together before a candidate changes the learner."""
+    from bilqis_mlx.factory.evidence import EvidenceSourceDraw
+
+    groups, draws = {}, []
+    for capability, count in enrolled:
+        seed = enrollment_seed(activation, capability)
+        rows = context.draw_rows(seed=seed, capability=capability, each=count)
+        groups[capability] = rows
+        draws.extend(EvidenceSourceDraw(row["id"], seed, count) for row in rows)
+    predictions = _accepted_predictions(
+        context, parent, context._accepted_feature_context.selection.path,
+        tuple(row for rows in groups.values() for row in rows), draws)
+    return tuple(
+        (capability, tuple(index for index, row in enumerate(rows)
+                           if predictions[row["id"]] != row["gold"]))
+        for capability, rows in groups.items())
 
 
 def _measurement_seed(checkpoint, obligation_id: str, offset: int) -> int:
