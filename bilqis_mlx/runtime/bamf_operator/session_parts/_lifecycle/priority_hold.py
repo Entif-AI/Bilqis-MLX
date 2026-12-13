@@ -47,6 +47,7 @@ def _resume_after_trigger(
     if not confirmed:
         emit_progress(progress, "certification misses unconfirmed by direct evidence")
         return BamfPreparedVisit("HELD", parent, selection=selection)
+    _rearm_current_grade(run_dir, selection)
     emit_progress(progress, "certification misses reopened active grade evidence")
     return BamfPreparedVisit("ACQUISITION_REARMED", parent, selection=selection)
 

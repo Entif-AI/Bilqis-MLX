@@ -111,6 +111,10 @@ def enrollment_misses(context, parent, activation, enrolled):
     for capability, count in enrolled:
         seed = enrollment_seed(activation, capability)
         rows = context.draw_rows(seed=seed, capability=capability, each=count)
+        if (capability in groups or len(rows) != count or count < 1
+                or len({row["id"] for row in rows}) != count
+                or any(row.get("capability") != capability for row in rows)):
+            _invalid("BAMF_OPERATOR_ENROLLMENT_DRAW_INVALID")
         groups[capability] = rows
         draws.extend(EvidenceSourceDraw(row["id"], seed, count) for row in rows)
     predictions = _accepted_predictions(

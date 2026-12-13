@@ -197,3 +197,16 @@ class ActiveGeneratedGradeFrontierTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_learning_first_certification_rechecks_durable_autonomy_without_witness(tmp_path):
+    from bilqis_mlx.runtime.lawful_teaching_frontier_validation import _frontier_autonomy_identity
+    frontier = SimpleNamespace(_autonomy_currentness=None)
+    context = SimpleNamespace(run_dir=tmp_path, release=object())
+    plan = SimpleNamespace(digest=lambda: "verified")
+    with patch("bilqis_mlx.runtime.autonomy_state.read_autonomy_state",
+               return_value=(plan, object())) as read, patch(
+            "bilqis_mlx.runtime.lawful_teaching_frontier_validation._evidence_digest",
+            return_value="fresh"):
+        assert _frontier_autonomy_identity(frontier, context, object()) == ("verified", "fresh")
+        read.assert_called_once_with(tmp_path, context.release)

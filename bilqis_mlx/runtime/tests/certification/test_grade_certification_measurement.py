@@ -24,7 +24,7 @@ def _backend():
         retained_state=SimpleNamespace(
             optimizer=SimpleNamespace(parameters="params")))
     backend.artifact_path = "/artifact"
-    backend.generation_binding = "g" * 64
+    backend.execution_binding = SimpleNamespace(generation_digest="g" * 64)
     backend.feature_context = SimpleNamespace(snapshot="snapshot")
     return backend
 
@@ -41,7 +41,7 @@ def test_trigger_scores_active_and_protected_scopes_without_teaching():
         ),
     )
     with patch.object(backend, "_draw", return_value=cohort), patch.object(
-            backend, "_row_correct", return_value=True):
+            backend, "_correct_rows", return_value=(True, True, True)):
         measured = backend.trigger()
     assert tuple((item.owner, item.obligation_key) for item in measured.scores) == (
         ("ACTIVE", "C.ZETA"),
@@ -63,7 +63,7 @@ def test_row_measurement_uses_forward_inference_and_source_resolved_gold_only():
         "bilqis_mlx.runtime.grade_certification_measurement."
         "compile_factory_evaluation_batch",
         return_value=compiled,
-    ), patch(
+    ) as compile_row, patch(
         "bilqis_mlx.runtime.grade_certification_measurement."
         "factory_task_authority",
         return_value=authority,
@@ -83,8 +83,15 @@ def test_row_measurement_uses_forward_inference_and_source_resolved_gold_only():
         "task_goal_training_targets",
         return_value=(targets, {"route": True}),
     ):
-        assert backend._row_correct({"capability": "C.ZETA"}, 11)
+        prepared = SimpleNamespace(batch=compiled, plan=plan, authority=authority)
+        module = "bilqis_mlx.runtime.grade_certification_measurement"
+        with patch(module + ".replace", return_value=compiled), patch(
+                module + ".PreparedFactoryEvaluation", return_value=prepared), patch(
+                module + ".batched_factory_outputs", return_value=(None,)):
+            assert backend._correct_rows(({"capability": "C.ZETA"},), 11) == (True,)
 
+    assert compile_row.call_args.kwargs["_authenticated"] is backend.feature_context
+    assert compile_row.call_args.kwargs["_release_prevalidated"] is True
     assert forward.call_args.args[3] is ExecutionMode.INFERENCE
     assert forward.call_args.args[4] is None
 
@@ -123,7 +130,7 @@ def test_backend_rejects_stale_injected_student_before_measurement(tmp_path):
         create=True,
     ), patch(
         "bilqis_mlx.runtime.grade_certification_measurement."
-        "execution_generation_digest",
+        "issue_execution_generation_binding",
         return_value="g" * 64,
     ), patch(
         "bilqis_mlx.runtime.grade_certification_measurement."
@@ -132,3 +139,22 @@ def test_backend_rejects_stale_injected_student_before_measurement(tmp_path):
     ), pytest.raises(BilqisError):
         GradeCertificationMeasurementBackend(
             tmp_path, request, source_context, student, "/artifact")
+
+
+def test_shared_inference_keeps_row_order_and_falls_back_only_for_missing_outputs():
+    backend = _backend()
+    backend.execution_binding = object()
+    rows = ({"capability": "X"}, {"capability": "Y"})
+    prepared = tuple(SimpleNamespace(batch=row, plan=i, authority=object())
+                     for i, row in enumerate(rows))
+    outputs = (object(), object())
+    module = "bilqis_mlx.runtime.grade_certification_measurement"
+    with patch.object(backend, "_prepare", side_effect=prepared), patch(
+            module + ".batched_factory_outputs", return_value=(outputs[0], None)) as batch, patch(
+            module + ".forward_bamf", return_value=outputs[1]) as scalar, patch.object(
+            backend, "_score", side_effect=[True, False]) as score:
+        assert backend._correct_rows(rows, 11) == (True, False)
+    batch.assert_called_once_with("params", prepared, execution_binding=backend.execution_binding)
+    scalar.assert_called_once()
+    assert scalar.call_args.args[1] is rows[1]
+    assert [call.args[1] for call in score.call_args_list] == list(outputs)

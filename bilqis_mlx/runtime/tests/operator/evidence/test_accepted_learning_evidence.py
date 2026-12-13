@@ -275,3 +275,13 @@ def test_remeasure_only_active_trigger_misses_and_record_only_failures(tmp_path,
         session.record_measurement.assert_called_once_with(
             evidence, checkpoint={"sha256": "a" * 64, "optimizer_step": 8,
                                   "model_and_native_adamw": True})
+
+
+def test_enrollment_screen_rejects_incomplete_capability_draw():
+    from bilqis_mlx.runtime.bamf_operator import accepted_learning_evidence as subject
+    context = Mock()
+    context.draw_rows.return_value = [{"id": "one", "gold": "TRUE", "capability": "X"}]
+    with patch.object(subject, "_accepted_predictions", return_value={"one": "TRUE"}), \
+            pytest.raises(BilqisError) as failure:
+        subject.enrollment_misses(context, object(), "a" * 64, (("X", 12),))
+    assert failure.value.context["reason"] == "BAMF_OPERATOR_ENROLLMENT_DRAW_INVALID"

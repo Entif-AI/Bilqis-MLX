@@ -134,7 +134,7 @@ def test_sub_entry_requires_new_failed_evidence_before_retry(confirmed, status):
     cache = Mock()
     with patch("bilqis_mlx.runtime.grade_certification.run_grade_boundary_certification",
                return_value=result), patch.object(
-            priority_hold, "_rearm_current_grade", side_effect=AssertionError), patch(
+            priority_hold, "_rearm_current_grade") as rearm, patch(
             "bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence."
             "remeasure_trigger_misses", return_value=confirmed) as measure:
         visit = priority_hold_result(
@@ -143,3 +143,7 @@ def test_sub_entry_requires_new_failed_evidence_before_retry(confirmed, status):
     measure.assert_called_once()
     assert visit.status == status
     cache.evidence_changed.assert_called_once_with()
+    if confirmed:
+        rearm.assert_called_once_with(Path("/run"), selection)
+    else:
+        rearm.assert_not_called()
