@@ -244,3 +244,44 @@ __all__ = (
     "AcceptedLearningEvidenceRefresh",
     "refresh_accepted_learning_evidence",
 )
+
+
+def remeasure_trigger_misses(run_dir, context, parent, atlas_path, result):
+    """Reopen completed evidence only on an independent direct failure."""
+    from bilqis_mlx.factory.evidence import measure_evidence
+    from bilqis_mlx.runtime.active_generated_grade import read_active_generated_grade
+
+    if result.status != "NOT_ELIGIBLE" or type(result.trigger_seed) is not int:
+        _invalid("BAMF_OPERATOR_CERTIFICATION_TRIGGER_REQUIRED")
+    active = read_active_generated_grade(run_dir, repair=False)
+    from bilqis_mlx.learning.atlas_acceptance import candidate_identity_digest
+    accepted = _accepted_checkpoint(run_dir)
+    if (accepted.sha256 != candidate_identity_digest(parent.retained_state)
+            or accepted.optimizer_step != parent.retained_state.optimizer_step):
+        _invalid("BAMF_OPERATOR_CERTIFICATION_CHECKPOINT_DRIFT")
+    checkpoint = {
+        "sha256": accepted.sha256,
+        "optimizer_step": accepted.optimizer_step,
+        "model_and_native_adamw": True,
+    }
+    session = LiveAutonomySession.open(run_dir, Path(context.source_root), context.release)
+    confirmed = False
+    for score in result.blockers:
+        capability = score.obligation_key
+        if (score.owner != "ACTIVE" or score.correct >= score.total
+                or capability not in active.member_capability_ids):
+            continue
+        for obligation in obligations_for_capability(
+                session.release, capability, plan=session.plan):
+            if obligation.kind is not EvidenceKind.DIRECT:
+                continue
+            evidence = measure_evidence(
+                session.source_root, context.graph, session.release,
+                context.source_registry, obligation, checkpoint=checkpoint,
+                seed=result.trigger_seed,
+                source_bound_predictor=lambda rows, source_draws: _accepted_predictions(
+                    context, parent, atlas_path, rows, source_draws))
+            if not evidence.passed:
+                session.record_measurement(evidence, checkpoint=checkpoint)
+                confirmed = True
+    return confirmed

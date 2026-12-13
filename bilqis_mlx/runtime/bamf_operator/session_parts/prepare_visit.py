@@ -158,7 +158,7 @@ def prepare_bamf_visit_impl(
         return priority_hold_result(
             run_dir, selection, context, parent, atlas_path, reserve_gib,
             (progress if strict else None), emit_progress=emit_progress,
-            new_measurements=measured)
+            new_measurements=measured, planning_cache=planning_cache)
     try:
         return execute_selected_visit(
             run_dir, parent, context, atlas_path, feature_path, selection, host_cache,

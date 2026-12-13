@@ -220,7 +220,7 @@ def run_grade_boundary_certification(
     )
     backend = GradeCertificationMeasurementBackend(
         Path(run_dir), request, source_context, accepted_student, artifact_path)
-    return execute_grade_certification(
+    result = execute_grade_certification(
         Path(run_dir),
         request,
         selected_policy,
@@ -229,6 +229,11 @@ def run_grade_boundary_certification(
         require_current=lambda: require_current_grade_certification_request(
             Path(run_dir), request, policy_source()),
     )
+    if result.status == "NOT_ELIGIBLE":
+        from dataclasses import replace
+        from .grade_certification_measurement import _seed
+        return replace(result, trigger_seed=_seed(request, "TRIGGER"))
+    return result
 
 
 __all__ = (

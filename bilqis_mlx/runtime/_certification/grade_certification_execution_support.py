@@ -60,6 +60,7 @@ class CertificationExecutionResult:
     receipt: AcceptedGradeCertificationReceipt | None = None
     blockers: tuple[CertificationObligationScore, ...] = ()
     supersession_reason: str | None = None
+    trigger_seed: int | None = None
 
 
 def _attempt_path(run_dir: Path, request: GradeCertificationRequest) -> Path:

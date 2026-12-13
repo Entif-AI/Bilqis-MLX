@@ -239,3 +239,39 @@ def test_recovery_refresh_stops_at_active_grade_and_expires_phase_authority(tmp_
     assert cache._learning_first_epoch_key is None
     assert cache._learning_first_authority_key is None
     assert cache._learning_first_phase_reuse is None
+
+
+@pytest.mark.parametrize("passed", [False, True])
+def test_remeasure_only_active_trigger_misses_and_record_only_failures(tmp_path, passed):
+    from bilqis_mlx.runtime.bamf_operator import accepted_learning_evidence as subject
+    context = Mock(source_root=tmp_path)
+    session = Mock()
+    active = SimpleNamespace(member_capability_ids=("X", "Y"))
+    result = SimpleNamespace(status="NOT_ELIGIBLE", trigger_seed=42, blockers=tuple(
+        SimpleNamespace(owner=owner, obligation_key=key, correct=n, total=12)
+        for owner, key, n in (
+            ("ACTIVE", "X", 10), ("ACTIVE", "Y", 12),
+            ("PROTECTED", "X", 9), ("ACTIVE", "Z", 8))))
+    evidence = SimpleNamespace(passed=passed)
+    parent = Mock(retained_state=Mock(optimizer_step=8))
+    with patch("bilqis_mlx.learning.atlas_acceptance.candidate_identity_digest",
+               return_value="a" * 64), patch(
+            "bilqis_mlx.runtime.active_generated_grade.read_active_generated_grade",
+            return_value=active), patch.object(
+            subject, "_accepted_checkpoint",
+            return_value=Mock(sha256="a" * 64, optimizer_step=8)), patch.object(
+            subject.LiveAutonomySession, "open", return_value=session), patch.object(
+            subject, "obligations_for_capability", return_value=[
+                Mock(kind=EvidenceKind.DIRECT), Mock(kind=None)]) as obligations, patch(
+            "bilqis_mlx.factory.evidence.measure_evidence", return_value=evidence) as measure:
+        assert subject.remeasure_trigger_misses(
+            tmp_path, context, parent, tmp_path, result) is (not passed)
+    obligations.assert_called_once_with(session.release, "X", plan=session.plan)
+    measure.assert_called_once()
+    assert measure.call_args.kwargs["seed"] == 42
+    if passed:
+        session.record_measurement.assert_not_called()
+    else:
+        session.record_measurement.assert_called_once_with(
+            evidence, checkpoint={"sha256": "a" * 64, "optimizer_step": 8,
+                                  "model_and_native_adamw": True})

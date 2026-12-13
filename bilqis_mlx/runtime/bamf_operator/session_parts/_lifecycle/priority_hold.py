@@ -36,9 +36,24 @@ def _rearm_current_grade(run_dir, selection):
     )
 
 
+def _resume_after_trigger(
+        run_dir, selection, context, parent, atlas_path, certification,
+        planning_cache, progress, emit_progress):
+    from ..accepted_learning_evidence import remeasure_trigger_misses
+    confirmed = remeasure_trigger_misses(
+        Path(run_dir), context, parent, atlas_path, certification)
+    if planning_cache is not None:
+        planning_cache.evidence_changed()
+    if not confirmed:
+        emit_progress(progress, "certification misses unconfirmed by direct evidence")
+        return BamfPreparedVisit("HELD", parent, selection=selection)
+    emit_progress(progress, "certification misses reopened active grade evidence")
+    return BamfPreparedVisit("ACQUISITION_REARMED", parent, selection=selection)
+
+
 def priority_hold_result(
         run_dir, selection, context, parent, atlas_path, reserve_gib, progress,
-        *, emit_progress, adopt_successor=None, new_measurements=0):
+        *, emit_progress, adopt_successor=None, new_measurements=0, planning_cache=None):
     adopt_successor = (
         adopt_and_activate_certified_successor
         if adopt_successor is None else adopt_successor)
@@ -112,12 +127,9 @@ def priority_hold_result(
     if certification.status == "SUPERSEDED":
         return BamfPreparedVisit("CERTIFICATION_SUPERSEDED", parent, selection=selection)
     if certification.status == "NOT_ELIGIBLE":
-        _rearm_current_grade(run_dir, selection)
-        emit_progress(
-            progress,
-            "grade certification entry not yet eligible; resumed ordinary MAIN acquisition",
-        )
-        return BamfPreparedVisit("ACQUISITION_REARMED", parent, selection=selection)
+        return _resume_after_trigger(
+            run_dir, selection, context, parent, atlas_path, certification,
+            planning_cache, progress, emit_progress)
     if certification.status == "FAILED":
         return BamfPreparedVisit("CERTIFICATION_FAILED", parent, selection=selection)
     return BamfPreparedVisit(status, parent, selection=selection)
