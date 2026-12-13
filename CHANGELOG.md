@@ -2,6 +2,136 @@
 
 All new releases use [Semantic Versioning](https://semver.org/) and Conventional Commit subjects. Dates refer to the tagged source release, not to any claim that a neural student has qualified new capabilities.
 
+## [1.6.1](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.0...v1.6.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **bamf:** bound scalar fallback gradient memory ([#1682](https://github.com/Entif-AI/Bilqis-MLX/issues/1682)) ([12d00a9](https://github.com/Entif-AI/Bilqis-MLX/commit/12d00a9f74ba9b159e3d82e0416a59661d372f4f))
+* **bamf:** degrade unavailable championship advisers ([ecddcc4](https://github.com/Entif-AI/Bilqis-MLX/commit/ecddcc4d642dbe28e2f0ae0eaa98708e1680b2e5))
+* **bamf:** fail closed on championship custody drift ([0099bf1](https://github.com/Entif-AI/Bilqis-MLX/commit/0099bf1919876d2eff8c17ff5f56c95867ca035c))
+* **bamf:** honor qualified championship adviser roles ([6b03e68](https://github.com/Entif-AI/Bilqis-MLX/commit/6b03e68179d0ad03d1cda2508290b4bb8164299c))
+* **bamf:** preserve active championship custody and degrade optional advisers ([3ca6a45](https://github.com/Entif-AI/Bilqis-MLX/commit/3ca6a45c83c49c204ca2066ac8b3e1ec97598b5b))
+* **bamf:** preserve replay-critical skip evidence ([#1641](https://github.com/Entif-AI/Bilqis-MLX/issues/1641)) ([#1678](https://github.com/Entif-AI/Bilqis-MLX/issues/1678)) ([2a52693](https://github.com/Entif-AI/Bilqis-MLX/commit/2a52693f222780c63a671d5bffdb0227f92a1a9d))
+* **bamf:** recover scalar fallback throughput ([#1683](https://github.com/Entif-AI/Bilqis-MLX/issues/1683)) ([9110b81](https://github.com/Entif-AI/Bilqis-MLX/commit/9110b81cf33397d8e4b4bf0e33009eaa83f90edc))
+* **bamf:** resolve active championship tensor custody roots ([0611d19](https://github.com/Entif-AI/Bilqis-MLX/commit/0611d1994b1f650eb43146e893e43862b55a3cdc))
+* **bamf:** restore competence-deficit-driven capability selection ([#1676](https://github.com/Entif-AI/Bilqis-MLX/issues/1676)) ([9853fa6](https://github.com/Entif-AI/Bilqis-MLX/commit/9853fa698d6c9f4e0b53c5956e34487e5cdab885))
+* **bamf:** restore teacher replay and terminal cockpit ([#1681](https://github.com/Entif-AI/Bilqis-MLX/issues/1681)) ([81beabb](https://github.com/Entif-AI/Bilqis-MLX/commit/81beabb91c93f21fc8c798850f6070c37fdafa36))
+
+
+### Code Refactoring
+
+* **bamf:** name championship reachability guards ([ebd3ce6](https://github.com/Entif-AI/Bilqis-MLX/commit/ebd3ce6e29e8d5416999c1b94dcb0f1fa7ee237c))
+
+<!-- release-history:pr:1676:start -->
+### PR #1676 constituent commit inventory
+
+Release Please summarized PR #1676 as [`9853fa6`](https://github.com/Entif-AI/Bilqis-MLX/commit/9853fa698d6c9f4e0b53c5956e34487e5cdab885). This generated inventory preserves **43 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **39 source commits and 4 internal merge commits**.
+
+<details>
+<summary>39 source commits (newest-first PR order)</summary>
+
+- [`2e43c0c92c`](https://github.com/Entif-AI/Bilqis-MLX/commit/2e43c0c92ccc11e72cfc841ce99a9c1a2d2adeb4) refactor(bamf): split issue 1628 long functions
+- [`d7be5304cf`](https://github.com/Entif-AI/Bilqis-MLX/commit/d7be5304cf4292a1d2721c8f72c26cb15bc6050c) refactor(bamf): compartmentalize issue 1628 witness
+- [`b995af5e50`](https://github.com/Entif-AI/Bilqis-MLX/commit/b995af5e501501274f0806f838314b71f605c7cb) docs(bamf): turn in issue 1628
+- [`c64e11eee0`](https://github.com/Entif-AI/Bilqis-MLX/commit/c64e11eee06cb63497f78453809934c1766aaa3e) fix(bamf): keep issue1628 comparison lightweight
+- [`ce22359a5c`](https://github.com/Entif-AI/Bilqis-MLX/commit/ce22359a5cfbd1c1e9b946e432cfca3e01c35027) fix(bamf): govern issue1628 witness arms separately
+- [`ec9165cb0b`](https://github.com/Entif-AI/Bilqis-MLX/commit/ec9165cb0b81880dc2ede94f8f2926180f16af80) fix(bamf): isolate matched witness arm memory
+- [`10e70c1503`](https://github.com/Entif-AI/Bilqis-MLX/commit/10e70c1503c91f5d6cddcbdd58a914b4f82110e0) docs(bamf): checkpoint issue 1628 memory lifetime repair
+- [`ba761b50dc`](https://github.com/Entif-AI/Bilqis-MLX/commit/ba761b50dc4fa9b308779dad5f55bf231bd7a536) test(bamf): classify loaded memory probe states
+- [`d7e3685ab5`](https://github.com/Entif-AI/Bilqis-MLX/commit/d7e3685ab5af4ed1b13b05b84efe4d89aecf28b0) revert(bamf): keep C08 planner policy unchanged
+- [`a5af7330c2`](https://github.com/Entif-AI/Bilqis-MLX/commit/a5af7330c27d83d65de5534686b6e75a74abdf35) fix(bamf): release prior ordinary candidate steps
+- [`ca73b2b3d7`](https://github.com/Entif-AI/Bilqis-MLX/commit/ca73b2b3d7c8f336d8f5d3797074c88fbf422bc6) fix(bamf): sample allocation probe process footprint
+- [`9cd1a8db81`](https://github.com/Entif-AI/Bilqis-MLX/commit/9cd1a8db81971781a1188f92b77f7598699b32a1) test(bamf): attribute issue 1628 transient allocations
+- [`6ef415e697`](https://github.com/Entif-AI/Bilqis-MLX/commit/6ef415e697c19f1c469b561e8407ca2d0d0f6030) docs(bamf): checkpoint CR-8s-bound C08 planning
+- [`8dea1c13ff`](https://github.com/Entif-AI/Bilqis-MLX/commit/8dea1c13ff254c968aaa778e19ccabb3d54fad7c) fix(bamf): bind default C08 plan to trainer envelope
+- [`9612be06ae`](https://github.com/Entif-AI/Bilqis-MLX/commit/9612be06ae8ff58eb46ab2016a97b32b80f84216) test(bamf): exercise default C08 resource policy
+- [`62527c7b10`](https://github.com/Entif-AI/Bilqis-MLX/commit/62527c7b10e99043a40deb7daf5a331d8e28d7cf) test(bamf): bind default C08 plan to trainer envelope
+- [`81207eb755`](https://github.com/Entif-AI/Bilqis-MLX/commit/81207eb755dba0e8820a1749f8d0787d041db6ec) docs(bamf): checkpoint loaded-state memory probe
+- [`1c132c4cde`](https://github.com/Entif-AI/Bilqis-MLX/commit/1c132c4cde9993c655887c6d138da23d321546b9) test(bamf): compare loaded low-water states in 1628 probe
+- [`20a9f1b2fd`](https://github.com/Entif-AI/Bilqis-MLX/commit/20a9f1b2fd7a613947227f1b27a40d4345cb9662) docs(bamf): checkpoint issue 1628 memory probe
+- [`53dcd028ce`](https://github.com/Entif-AI/Bilqis-MLX/commit/53dcd028cec02653a08055665a21a2aacd91f024) test(bamf): add issue 1628 memory plateau probe
+- [`5d39c0f972`](https://github.com/Entif-AI/Bilqis-MLX/commit/5d39c0f972774fd6c747f5d8d0545416b814f1dc) docs(bamf): advance issue 1628 collision receipt
+- [`ee671e8065`](https://github.com/Entif-AI/Bilqis-MLX/commit/ee671e8065ab2ad7a5381562f819d572313554bb) fix(bamf): avoid exact replay lesson collisions
+- [`b0d9cae4fd`](https://github.com/Entif-AI/Bilqis-MLX/commit/b0d9cae4fd0604611e88dae6d2e55a842289a781) docs(bamf): advance issue 1628 authority repair receipt
+- [`01d989246a`](https://github.com/Entif-AI/Bilqis-MLX/commit/01d989246a7df76d15967cea1e4548956ae37a8a) fix(bamf): separate exact replay parent identities
+- [`8095ee55f3`](https://github.com/Entif-AI/Bilqis-MLX/commit/8095ee55f395b1abb2b806b9ef29ec576a3be8b8) docs(bamf): advance issue 1628 flow receipt
+- [`1e1bcc5bbc`](https://github.com/Entif-AI/Bilqis-MLX/commit/1e1bcc5bbc5a56f0d9f55bddbdbba8e5a1c9bd98) fix(bamf): carry exact replay metadata on learning-first path
+- [`bda9d263ae`](https://github.com/Entif-AI/Bilqis-MLX/commit/bda9d263ae5a115c21a9f558a536aabf1021f802) docs(bamf): resume issue 1628 flow control
+- [`06fbac3294`](https://github.com/Entif-AI/Bilqis-MLX/commit/06fbac3294bb7c72b8ee24e48071aebdbd5e88be) test(bamf): bind 1628 witness to trainer memory policy
+- [`9ea38614e1`](https://github.com/Entif-AI/Bilqis-MLX/commit/9ea38614e12adfcfea4bf50e1ac61546a0e5e1a8) test(bamf): reuse curated gen71 baseline for competence witness
+- [`fe6f6929f8`](https://github.com/Entif-AI/Bilqis-MLX/commit/fe6f6929f8737c9e55ea6fd0ec48b04841c01939) fix(bamf): bind control witness to public runtime package
+- [`0673cc9b48`](https://github.com/Entif-AI/Bilqis-MLX/commit/0673cc9b48d836aea739dc9dbc7d7f7f06a14146) fix(bamf): preserve control module package context
+- [`8bf5f071fb`](https://github.com/Entif-AI/Bilqis-MLX/commit/8bf5f071fbba1663885e46a78085a21260b8fefe) fix(bamf): use public runtime imports in native witness
+- [`6347112f19`](https://github.com/Entif-AI/Bilqis-MLX/commit/6347112f1974b90f16c44e8d39a94274c3cd0fa3) test(bamf): add matched competence priority witness
+- [`58e8def550`](https://github.com/Entif-AI/Bilqis-MLX/commit/58e8def550da3d99befec03287c125956e1b7856) fix(bamf): keep competence currentness explicit
+- [`5276751860`](https://github.com/Entif-AI/Bilqis-MLX/commit/5276751860e9e9b081fcec42b8cd8ac79455c23e) fix(teacher): consume explicit fixed-reference competence separately from fresh targets
+- [`5be8e6ef6f`](https://github.com/Entif-AI/Bilqis-MLX/commit/5be8e6ef6f421dee51da1bd9c57494f8129c22b0) chore(bamf): reconcile competence owner with reviewed throughput integration
+- [`a6c8e1172e`](https://github.com/Entif-AI/Bilqis-MLX/commit/a6c8e1172e86297d619253ca6aee8d00dc8138ee) perf(teacher): fold rejection credit in an isolated working state
+- [`df0bf6aa76`](https://github.com/Entif-AI/Bilqis-MLX/commit/df0bf6aa7697314dc5578f8e8ab46b91b0742233) perf(teacher): incrementally replay authenticated rejection credit
+- [`116764de1f`](https://github.com/Entif-AI/Bilqis-MLX/commit/116764de1ffbfe6c2314b650acffcc8bbb9f6c59) fix(bamf): prioritize current competence deficits
+
+</details>
+
+<details>
+<summary>4 internal merge commits (newest-first PR order)</summary>
+
+- [`61760a9196`](https://github.com/Entif-AI/Bilqis-MLX/commit/61760a9196a65432d5ec568038093bce82aaeaf3) Merge remote-tracking branch 'origin/main' into codex/1628-competence-priority-20261124
+- [`e93df45dfe`](https://github.com/Entif-AI/Bilqis-MLX/commit/e93df45dfeaabfb6064737c11dacec8580a60078) Merge remote-tracking branch 'origin/main' into codex/1628-competence-priority-20261124
+- [`5929c4796e`](https://github.com/Entif-AI/Bilqis-MLX/commit/5929c4796e7a73545148f7b7ef88e90ea0e5f26e) Merge remote-tracking branch 'origin/main' into codex/1628-competence-priority-20261124
+- [`7c29e4eb21`](https://github.com/Entif-AI/Bilqis-MLX/commit/7c29e4eb21931a070bd76fb83d16de1ec4d86f66) Merge remote-tracking branch 'origin/main' into codex/1628-competence-priority-20261124
+
+</details>
+
+<!-- release-history:pr:1676:end -->
+
+<!-- release-history:pr:1681:start -->
+### PR #1681 constituent commit inventory
+
+Release Please summarized PR #1681 as [`81beabb`](https://github.com/Entif-AI/Bilqis-MLX/commit/81beabb91c93f21fc8c798850f6070c37fdafa36). This generated inventory preserves **2 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **2 source commits**.
+
+<details>
+<summary>2 source commits (newest-first PR order)</summary>
+
+- [`9f7b997217`](https://github.com/Entif-AI/Bilqis-MLX/commit/9f7b9972170981f38998361ddef79615bd1e7f8d) fix(bamf): preserve terminal cockpit with captured stdout
+- [`2920df391e`](https://github.com/Entif-AI/Bilqis-MLX/commit/2920df391e31648500b25418cad7f9d2da3cd68b) fix(bamf): replay fixed-reference teacher outcomes
+
+</details>
+
+<!-- release-history:pr:1681:end -->
+
+<!-- release-history:pr:1682:start -->
+### PR #1682 constituent commit inventory
+
+Release Please summarized PR #1682 as [`12d00a9`](https://github.com/Entif-AI/Bilqis-MLX/commit/12d00a9f74ba9b159e3d82e0416a59661d372f4f). This generated inventory preserves **3 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **3 source commits**.
+
+<details>
+<summary>3 source commits (newest-first PR order)</summary>
+
+- [`a86acdfb46`](https://github.com/Entif-AI/Bilqis-MLX/commit/a86acdfb46883ccb9e38b2e5cde72a2fdd54928a) fix(bamf): replay historical rejection optimizer steps
+- [`6f24775d41`](https://github.com/Entif-AI/Bilqis-MLX/commit/6f24775d418e7dc128955298e45e3bd398e42c55) fix(bamf): scope mentor influence to direct rows
+- [`6d84f38dd3`](https://github.com/Entif-AI/Bilqis-MLX/commit/6d84f38dd37398a3a3b03668fe488b18dd982727) fix(bamf): bound scalar gradient accumulation memory
+
+</details>
+
+<!-- release-history:pr:1682:end -->
+
+<!-- release-history:pr:1683:start -->
+### PR #1683 constituent commit inventory
+
+Release Please summarized PR #1683 as [`9110b81`](https://github.com/Entif-AI/Bilqis-MLX/commit/9110b81cf33397d8e4b4bf0e33009eaa83f90edc). This generated inventory preserves **4 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **4 source commits**.
+
+<details>
+<summary>4 source commits (newest-first PR order)</summary>
+
+- [`e728cb1ca9`](https://github.com/Entif-AI/Bilqis-MLX/commit/e728cb1ca96321121c5afb83f9765e4258d69613) fix(bamf): recover bounded scalar throughput
+- [`e8c3cd563e`](https://github.com/Entif-AI/Bilqis-MLX/commit/e8c3cd563e04e1235a63092b9a05e5f1407cba32) docs(agents): isolate disposable training witnesses
+- [`7d784b1d5a`](https://github.com/Entif-AI/Bilqis-MLX/commit/7d784b1d5abd93530aef25a3b6ef39ec5421c03b) fix(bamf): vectorize mentor weighted batches
+- [`5fd4f03e8c`](https://github.com/Entif-AI/Bilqis-MLX/commit/5fd4f03e8cc20802b318ee8eb1be30db5d8128f1) fix(bamf): recover scalar fallback throughput
+
+</details>
+
+<!-- release-history:pr:1683:end -->
 ## [1.6.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.5.3...v1.6.0) (2026-12-03)
 
 
