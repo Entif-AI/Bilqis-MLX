@@ -188,7 +188,30 @@ def _replay_assessment_extension(root, active, proposal):
             or prior.definition.definition_sha256 != active.predecessor_definition_sha256
             or not custody._activation_is_accepted_ancestor(root, prior)):
         _fail(reason)
-    release = _accepted_release_lineage(root, proposal)[0]
+    release = _assessment_release(root, active.run_id, proposal)
     if synthesize_assessment_extension(release, request, receipt, prior) != (
             proposal, active.definition):
         _fail(reason)
+
+
+def _assessment_release(root, run_id, proposal):
+    """Reuse B13's protected release identity only for the exact current tip."""
+    from bilqis_mlx.runtime.bamf_bundle.publication import _read_pointer
+    from bilqis_mlx.runtime.bamf_bundle.publication.accepted_authority_checkpoint import (
+        read_protected_accepted_authority_tip,
+    )
+    from .admission import _read_executable_factory_release_artifact
+    tip = read_protected_accepted_authority_tip(run_id)
+    pointer = _read_pointer(Path(root) / "bamf-state.json")
+    digest = proposal.current_release_sha256
+    if (tip is not None and pointer is not None
+            and tip.factory_release_sha256 == digest
+            and pointer["run_id"] == tip.run_id == run_id
+            and pointer["generation"] == tip.generation
+            and pointer["manifest_sha256"] == tip.manifest_sha256
+            and pointer["acceptance_sha256"] == tip.acceptance_sha256):
+        return _read_executable_factory_release_artifact(root, {
+            "factory_release_sha256": digest,
+            "factory_release_file": f"factory-releases/{digest}.json",
+        })
+    return _accepted_release_lineage(root, proposal)[0]

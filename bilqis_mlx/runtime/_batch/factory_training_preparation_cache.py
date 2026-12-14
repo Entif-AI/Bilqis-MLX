@@ -8,7 +8,7 @@ from bilqis_mlx.runtime.bamf_bundle import is_authenticated_generation_feature_c
 from bilqis_mlx.runtime.source_execution import SourceExecutionContext
 from bilqis_mlx.semantics.domains import contract_digest
 from .atlas_training_contracts import _invalid
-from .factory_training_source import _prepare_learning_first_model_sources
+from .factory_training_source import _learning_eligibility_digest, _prepare_learning_first_model_sources
 from .learning_first_source import prepare_learning_first_source_rows
 
 _MAX_PREPARED_SOURCE_ROWS = 1024
@@ -65,7 +65,7 @@ class LearningFirstSourceRowCache:
                     context, authenticated, (deepcopy(row),),
                     source_seed=source_seed, source_each=source_each)[0]
                 model = prepare_models(authenticated, (source,))[0]
-                if model.eligibility_digest != source.projection.digest:
+                if model.eligibility_digest != _learning_eligibility_digest(source):
                     _invalid("LEARNING_FIRST_PREPARATION_ELIGIBILITY_DRIFT")
                 cached = (source, model)
                 self._rows[key] = cached

@@ -18,7 +18,7 @@ from bilqis_mlx.semantics.frame_codec import SchemaTagEntry, SchemaTagMap
 from bilqis_mlx.semantics.frame_compiler import (
     FrameCompilerConfig, SourceAtom, StreamingAST,
 )
-from bilqis_mlx.semantics.frame_schema import SourceSpan, frame_schema_from_bytes
+from bilqis_mlx.semantics.frame_schema import AtomicFrame, SourceSpan, frame_schema_from_bytes
 from bilqis_mlx.runtime.factory_training_context import public_training_context
 from bilqis_mlx.runtime.factory_training_source_rows import _FactorySourceRow
 from bilqis_mlx.runtime.atlas_training_contracts import _invalid
@@ -96,6 +96,14 @@ def _learning_projection(tree, row, adapter_id, task, frontier, policy):
         eligible, tuple(sorted(envelopes, key=lambda item: item.frame_handle)))
 
 
+def _numerical_frames(tree, visible_end):
+    """Whole-row fallbacks without a composition law keep their raw token sequence."""
+    if (isinstance(tree.root, AtomicFrame) and visible_end > 1
+            and tree.root.source_span == SourceSpan(0, visible_end)):
+        return ()
+    return (tree,)
+
+
 def prepare_learning_first_source_row(
         source_context, authenticated, row, *, capability, source_seed, source_each):
     """Compile one already-selected lesson row without source/evidence replay."""
@@ -117,6 +125,10 @@ def prepare_learning_first_source_row(
         source_span=span, causal_prefix_end=span.end)
     projection = _learning_projection(
         tree, row, adapter.descriptor.adapter_id, task, frontier, policy)
+    frames = _numerical_frames(tree, span.end)
+    formal_projection = projection
+    if not frames:
+        projection = None
     if strategy.source_family is None:
         schemas, schema_map = (), SchemaTagMap(task.semantic_release, ())
     else:
@@ -132,13 +144,13 @@ def prepare_learning_first_source_row(
             "learning-first:" + adapter.descriptor.adapter_id + ":"
             + source_instance_id + ":" + str(position))
         for position, token_index in enumerate(row["tokens"]))
-    ast = StreamingAST(source_instance_id, atoms, (tree,))
+    ast = StreamingAST(source_instance_id, atoms, frames)
     profile = dict(
         source_context.release.execution_plan.capability_map[capability].provider_parameters)
     return _FactorySourceRow(
         row, adapter, None, profile or None, source_seed, source_each,
-        source_instance_id, (tree,), ast, projection, source_graph, config,
-        task, frontier, policy, (source_instance_id, (tree,)), projection,
+        source_instance_id, frames, ast, projection, source_graph, config,
+        task, frontier, policy, (source_instance_id, frames), formal_projection,
         frontier, source_witness)
 
 

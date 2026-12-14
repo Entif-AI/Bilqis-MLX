@@ -128,6 +128,19 @@ def _bind_b11_rows(source_context, candidate, authenticated, training, source_ro
     return tuple(compiled_rows)
 
 
+def _learning_eligibility_digest(item):
+    if item.projection is not None:
+        return item.projection.digest
+    return contract_digest({
+        "schema": "bilqis.mlx.c02-atomic-eligibility/v1",
+        "task": asdict(item.task),
+        "frontier": asdict(item.frontier),
+        "policy": asdict(item.policy),
+        "source_instance_id": item.ast.source_instance_id,
+        "visible_end": len(item.row["tokens"]),
+    })
+
+
 def _prepare_learning_first_model_sources(authenticated, source_rows):
     """Build only the model inputs needed for learning.
 
@@ -168,16 +181,7 @@ def _prepare_learning_first_model_sources(authenticated, source_rows):
             item.ast, len(visible), item.task.semantic_release, config)
         features = (() if item.projection is None else
                     learning_features(item.projection))
-        eligibility_digest = (
-            item.projection.digest if item.projection is not None else
-            contract_digest({
-                "schema": "bilqis.mlx.c02-atomic-eligibility/v1",
-                "task": asdict(item.task),
-                "frontier": asdict(item.frontier),
-                "policy": asdict(item.policy),
-                "source_instance_id": item.ast.source_instance_id,
-                "visible_end": len(visible),
-            }))
+        eligibility_digest = _learning_eligibility_digest(item)
         model = PreparedModelSourceInput(
             item.row["id"], visible, prefix, features, eligibility_digest)
         model.__post_init__()

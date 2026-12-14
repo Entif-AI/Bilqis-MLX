@@ -55,6 +55,18 @@ def _next_phase(state):
     return ActiveGradeCadencePhase.BOUNDARY, MAX_RECOVERY_ROUNDS + 1
 
 
+def _first_pass_group(epoch, members, authorized):
+    """Order already-authorized cumulative work without expanding the frontier."""
+    plan = getattr(epoch.current_release, "execution_plan", None)
+    grades = getattr(plan, "grades", ())
+    if any(set(grade.cumulative_scope) == set(members) for grade in grades):
+        for grade in grades:
+            subset = tuple(cap for cap in authorized if cap in grade.capabilities)
+            if subset:
+                return subset
+    return authorized
+
+
 def _issue_phase(run_dir, state, lawful_frontier, member_order, census,
                  deficit_counts, deficit_digest, competence, epoch):
     while True:
@@ -74,6 +86,8 @@ def _issue_phase(run_dir, state, lawful_frontier, member_order, census,
             and capability not in deferred)
         authorized = tuple(
             capability for capability in unsatisfied if capability in ready_set)
+        if authorized and state.phase is ActiveGradeCadencePhase.MAIN:
+            authorized = _first_pass_group(epoch, member_order, authorized)
         if authorized:
             return _issue_cadence_authorization(
                 state, authorized, ActiveGradeCadenceDisposition.TEACHING)
