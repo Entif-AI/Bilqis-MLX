@@ -88,7 +88,8 @@ def test_refinement_bearing_shared_batch_stays_vectorized():
                                                 batching, "batched_refine_hidden",
                                                 return_value=refined) as refine, patch.object(
                                                     batching, "prepare_route_microbatch_inference_kernel",
-                                                    return_value=object()), patch.object(
+                                                    return_value=SimpleNamespace(
+                                                        candidate_masks=(mx.ones((2, 1), dtype=mx.bool_),))), patch.object(
                                                         batching, "route_microbatch_trajectory",
                                                         return_value=(trajectory, route_logits)), patch.object(
                                                             batching, "_route_output_from_materialized_logits",
@@ -112,3 +113,16 @@ def test_refinement_bearing_shared_batch_stays_vectorized():
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_numerical_attestation_distinguishes_padding_from_legal_values():
+    mask = (mx.array([[True, False], [True, True]]),)
+    def valid(first, padding):
+        logits = (mx.array([[first, padding], [1.0, -1.0]]),)
+        return bool(batching._route_logits_valid(logits, mask))
+
+    assert valid(0.0, -mx.inf)
+    for value in (mx.inf, -mx.inf, float("nan")):
+        assert not valid(value, -mx.inf)
+    for padding in (0.0, mx.inf, float("nan")):
+        assert not valid(0.0, padding)
