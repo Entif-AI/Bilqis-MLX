@@ -41,3 +41,37 @@ def test_release_verification_rejects_drift_before_scope_lookup():
     object.__setattr__(release.verification, "assessments", ())
     with pytest.raises(ValueError, match="FACTORY_EXECUTABLE_RELEASE"):
         verified_assessment_extension(release, seal.cumulative_scope)
+
+
+def test_shared_semantics_are_distinct_only_across_capabilities():
+    from dataclasses import replace
+    from bilqis_mlx.factory.generated_grade.definition import (
+        GENERATED_GRADE_DEFINITION_V3, GeneratedGradeDefinition, GeneratedGradeMember,
+    )
+    first = GeneratedGradeMember("root", "direct", "source", (), "SELECTED_TARGET", ())
+    second = replace(first, capability_id="compose")
+    digest = "a" * 64
+    value = GeneratedGradeDefinition(
+        digest, (digest,), digest, digest, digest, 0, 0, digest,
+        (first, second), digest, digest, GENERATED_GRADE_DEFINITION_V3)
+    replace(value, definition_sha256=value.expected_digest()).verify()
+    duplicate = replace(value, members=(first, first))
+    with pytest.raises(BilqisError):
+        replace(duplicate, definition_sha256=duplicate.expected_digest()).verify()
+
+
+def test_cumulative_members_bind_each_root_and_reject_untaught_roots():
+    from bilqis_mlx.factory.generated_grade.cumulative_scope import _bound_members
+    direct = SimpleNamespace(taught_roots=("a",), examined_roots=("a",))
+    composite = SimpleNamespace(taught_roots=("a", "b"), examined_roots=("b",))
+    release = SimpleNamespace(
+        curriculum=SimpleNamespace(capability_map={"one": direct, "two": composite}),
+        source_bindings=SimpleNamespace(by_capability={
+            key: SimpleNamespace(source_anchor=key) for key in ("one", "two")}))
+    seal = SimpleNamespace(cumulative_scope=("one", "two"))
+    members = _bound_members(release, seal, {"one"})
+    assert [(m.capability_id, m.semantic_id) for m in members] == [
+        ("one", "a"), ("two", "a"), ("two", "b")]
+    composite.examined_roots = ("missing",)
+    with pytest.raises(BilqisError):
+        _bound_members(release, seal, {"one"})

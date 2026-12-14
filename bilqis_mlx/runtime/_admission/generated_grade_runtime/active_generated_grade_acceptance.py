@@ -136,6 +136,10 @@ def _reconcile_accepted_generated_grade(
     if (_read_issued_proposal(run_dir, receipt.proposal_sha256) != proposal
             or receipt.definition_sha256 != active.definition.definition_sha256):
         _fail("BAMF_GENERATED_GRADE_ACCEPTED_PROPOSAL_MISMATCH")
+    from bilqis_mlx.factory.generated_grade.definition import GENERATED_GRADE_DEFINITION_V3
+    if active.definition.schema == GENERATED_GRADE_DEFINITION_V3:
+        _replay_assessment_extension(run_dir, active, proposal)
+        return
     if not _proposal_bound_at_or_before_accepted_generation(
             run_dir,
             proposal,
@@ -157,3 +161,34 @@ def _reconcile_accepted_generated_grade(
         proposal, historical[-1], release_lineage=historical)
     if reconciled != active.definition:
         _fail("BAMF_GENERATED_GRADE_DEFINITION_ANCESTRY_DRIFT")
+
+
+def _replay_assessment_extension(root, active, proposal):
+    from . import active_generated_grade_custody as custody
+    from .active_generated_grade_transitions import _require_certified_generation
+    from bilqis_mlx.factory.generated_grade.cumulative_scope import synthesize_assessment_extension
+    from bilqis_mlx.runtime.grade_certification_custody import (
+        load_certification_receipt, load_certification_request,
+    )
+
+    reason = "BAMF_GENERATED_GRADE_ASSESSMENT_ANCESTRY_DRIFT"
+    if active.transition_kind != "CERTIFICATION":
+        _fail(reason)
+    receipt = load_certification_receipt(root, active.definition.predecessor_certification_sha256)
+    request = load_certification_request(root, receipt.attempt_sha256)
+    _require_certified_generation((
+        active.run_id, active.activation_generation, active.activation_manifest_sha256,
+        active.activation_acceptance_sha256), request)
+    _, definitions, activations = custody._roots(root)
+    prior_definition = custody.definition_from_record(custody._json(
+        definitions / f"{active.predecessor_definition_sha256}.json", reason))
+    prior = custody.active_from_record(custody._json(
+        activations / f"{active.predecessor_activation_sha256}.json", reason), prior_definition)
+    if (prior.activation_sha256 != active.predecessor_activation_sha256
+            or prior.definition.definition_sha256 != active.predecessor_definition_sha256
+            or not custody._activation_is_accepted_ancestor(root, prior)):
+        _fail(reason)
+    release = _accepted_release_lineage(root, proposal)[0]
+    if synthesize_assessment_extension(release, request, receipt, prior) != (
+            proposal, active.definition):
+        _fail(reason)

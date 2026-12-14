@@ -51,6 +51,44 @@ def activate_certified_generated_grade(
         owner._fail("BAMF_ACTIVE_GENERATED_GRADE_CERTIFICATION_ANCESTRY_DRIFT")
     identity = owner._accepted_generation_identity(root)
     definition = owner.seal_accepted_generated_grade(root, proposal)
+    return _publish_certified(root, identity, predecessor, proposal, definition,
+                              certification_receipt_sha256)
+
+
+def _require_certified_generation(identity, request):
+    if identity != (request.run_id, request.accepted_generation,
+                    request.accepted_manifest_sha256, request.accepted_acceptance_sha256):
+        _custody._fail("BAMF_ACTIVE_GENERATED_GRADE_CERTIFICATION_GENERATION_DRIFT")
+
+
+def activate_assessment_extension(run_dir: Path, *, certification_receipt_sha256: str):
+    from . import active_generated_grade as owner
+    from .atlas_admission import read_accepted_atlas_factory_release
+    from .generated_grade import _persist_issued_proposal
+    from bilqis_mlx.factory.generated_grade.cumulative_scope import synthesize_assessment_extension
+    from bilqis_mlx.runtime.grade_certification import require_current_accepted_certification_receipt
+    from bilqis_mlx.runtime.grade_certification_custody import load_certification_request
+
+    root = Path(run_dir)
+    identity = owner._accepted_generation_identity(root)
+    predecessor = owner.read_active_generated_grade(root)
+    receipt = require_current_accepted_certification_receipt(root, certification_receipt_sha256)
+    request = load_certification_request(root, receipt.attempt_sha256)
+    _require_certified_generation(identity, request)
+    result = synthesize_assessment_extension(
+        read_accepted_atlas_factory_release(root), request, receipt, predecessor)
+    if result is None:
+        return False
+    proposal, definition = result
+    _persist_issued_proposal(root, proposal)
+    _publish_certified(root, identity, predecessor, proposal, definition,
+                       certification_receipt_sha256)
+    return True
+
+
+def _publish_certified(root, identity, predecessor, proposal, definition,
+                       certification_receipt_sha256):
+    from . import active_generated_grade as owner
     from bilqis_mlx.runtime.bamf_bundle.publication import _pointer_lock
     with _pointer_lock(root, create=True):
         owner._require_identity_still_current(root, identity)

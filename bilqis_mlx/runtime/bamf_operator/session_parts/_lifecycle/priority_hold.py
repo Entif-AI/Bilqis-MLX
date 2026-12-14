@@ -11,7 +11,11 @@ def adopt_and_activate_certified_successor(
     run_dir: Path, context, *, certification_receipt_sha256: str,
     reserve_gib: float,
 ) -> bool:
-    """Compose #1320 -> C07/B13 -> #1314 without acquiring any authority."""
+    """Reuse verified assessment scope before requesting an atlas delta."""
+    from bilqis_mlx.runtime.active_generated_grade import activate_assessment_extension
+    if getattr(context, "release", None) is not None and activate_assessment_extension(
+            Path(run_dir), certification_receipt_sha256=certification_receipt_sha256):
+        return True
     from bilqis_mlx.runtime.atlas_flywheel_runtime import run_accepted_atlas_flywheel
     result = run_accepted_atlas_flywheel(
         Path(run_dir), context.graph, reserve_gib=reserve_gib, max_advances=1)

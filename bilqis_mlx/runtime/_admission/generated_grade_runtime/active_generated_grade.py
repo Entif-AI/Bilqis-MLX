@@ -209,6 +209,7 @@ from .active_generated_grade_currentness import (  # noqa: E402
     _require_active_generated_grade_currentness,
 )
 from .active_generated_grade_transitions import (  # noqa: E402
+    activate_assessment_extension,
     activate_certified_generated_grade,
     activate_corrected_generated_grade,
 )

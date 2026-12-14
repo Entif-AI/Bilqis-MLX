@@ -270,3 +270,18 @@ class BamfOperatorRoutingTests(unittest.TestCase):
                         },
                     )
                 self.assertEqual(fsync.call_count, 0)
+
+
+def test_certified_same_release_does_not_request_atlas_admission():
+    context = SimpleNamespace(release=object(), graph={})
+    with patch(
+        "bilqis_mlx.runtime.active_generated_grade.activate_assessment_extension",
+        return_value=True,
+    ) as activate, patch(
+        "bilqis_mlx.runtime.atlas_flywheel_runtime.run_accepted_atlas_flywheel",
+    ) as admission:
+        assert _adopt_and_activate_certified_successor(
+            Path("/run"), context, certification_receipt_sha256="c" * 64,
+            reserve_gib=32.0)
+    activate.assert_called_once_with(Path("/run"), certification_receipt_sha256="c" * 64)
+    admission.assert_not_called()

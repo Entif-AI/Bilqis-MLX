@@ -11,6 +11,7 @@ from .contracts import GeneratedGradeProposal
 from .proposal_contracts import GENERATED_GRADE_PROPOSAL_V2
 
 GENERATED_GRADE_DEFINITION_V1 = "bilqis.generated-grade-definition/v1"
+GENERATED_GRADE_DEFINITION_V3 = "bilqis.generated-grade-definition/v3"
 GENERATED_GRADE_DEFINITION_V2 = "bilqis.generated-grade-definition/v2"
 
 
@@ -50,29 +51,34 @@ class GeneratedGradeDefinition:
             if field.name not in {
                 "definition_sha256", "predecessor_certification_sha256"}
         }
-        if self.schema == GENERATED_GRADE_DEFINITION_V2:
+        if self.schema in {GENERATED_GRADE_DEFINITION_V2, GENERATED_GRADE_DEFINITION_V3}:
             payload["predecessor_certification_sha256"] = (
                 self.predecessor_certification_sha256)
         return hashlib.sha256(_bytes(payload)).hexdigest()
 
     def verify(self) -> None:
+        keys = tuple(
+            (item.capability_id, item.semantic_id)
+            if self.schema == GENERATED_GRADE_DEFINITION_V3 else item.semantic_id
+            for item in self.members)
         digests = (
             self.adopted_release_sha256, self.release_verification_sha256,
             self.proposal_sha256, self.learner_foot_sha256,
             self.policy_sha256, self.definition_sha256,
         )
         if (self.schema not in {
-                    GENERATED_GRADE_DEFINITION_V1, GENERATED_GRADE_DEFINITION_V2}
+                    GENERATED_GRADE_DEFINITION_V1, GENERATED_GRADE_DEFINITION_V2,
+                    GENERATED_GRADE_DEFINITION_V3}
                 or any(not _sha(value) for value in digests)
                 or not self.release_lineage_sha256s
                 or any(not _sha(value) for value in self.release_lineage_sha256s)
                 or self.release_lineage_sha256s[-1] != self.adopted_release_sha256
                 or not self.members
                 or self.members != tuple(self.members)
-                or len({item.semantic_id for item in self.members}) != len(self.members)
+                or len(set(keys)) != len(self.members)
                 or (self.schema == GENERATED_GRADE_DEFINITION_V1
                     and self.predecessor_certification_sha256 is not None)
-                or (self.schema == GENERATED_GRADE_DEFINITION_V2
+                or (self.schema in {GENERATED_GRADE_DEFINITION_V2, GENERATED_GRADE_DEFINITION_V3}
                     and not _sha(self.predecessor_certification_sha256))
                 or self.definition_sha256 != self.expected_digest()):
             _fail("BAMF_GENERATED_GRADE_DEFINITION_INVALID")

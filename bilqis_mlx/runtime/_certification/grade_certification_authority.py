@@ -207,8 +207,8 @@ def current_components(run_dir: Path, policy: GradeCertificationPolicy):
     accepted = _accepted_snapshot(Path(run_dir))
     release = read_accepted_atlas_factory_release(Path(run_dir))
     learner_evidence_epoch = _learner_evidence_epoch(Path(run_dir), accepted, release)
-    active_obligations = tuple(
-        member.capability_id for member in active.definition.members)
+    active_obligations = tuple(dict.fromkeys(
+        member.capability_id for member in active.definition.members))
     protected, ordered, predecessor = _protected_evidence(
         Path(run_dir), active, active_obligations)
     requested_scope = tuple(dict.fromkeys((*active_obligations, *protected)))
