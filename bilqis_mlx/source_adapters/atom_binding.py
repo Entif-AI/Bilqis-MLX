@@ -31,6 +31,17 @@ def _verified_source_row_witness(
     *,
     expected_adapter_id: str | None = None,
 ) -> tuple[SourceRowWitness | None, str | None]:
+    return _row_witness(row, expected_adapter_id, live_source_registry)
+
+
+def _verified_source_row_witnesses(entries):
+    """Resolve the canonical registry once per upstream-verified draw."""
+    from functools import cache
+    registry = cache(live_source_registry)
+    return tuple(_row_witness(row, expected, registry) for row, expected in entries)
+
+
+def _row_witness(row, expected_adapter_id, registry):
     """Derive row identity after an upstream owner already proved draw/check."""
     if (not isinstance(row, dict)
             or not isinstance(row.get("tokens"), list)
@@ -40,7 +51,7 @@ def _verified_source_row_witness(
                 "generator", "oracle", "capability"))):
         return None, "SOURCE_ATOM_SOURCE_ROW_INVALID"
     try:
-        canonical = live_source_registry().resolve_owner(row["generator"])
+        canonical = registry().resolve_owner(row["generator"])
     except (KeyError, TypeError, ValueError, BilqisError):
         return None, "SOURCE_ATOM_SOURCE_ADAPTER_UNSUPPORTED"
     if (expected_adapter_id is not None

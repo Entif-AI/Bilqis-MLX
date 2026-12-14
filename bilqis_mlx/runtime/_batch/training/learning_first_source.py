@@ -22,7 +22,7 @@ from bilqis_mlx.semantics.frame_schema import AtomicFrame, SourceSpan, frame_sch
 from bilqis_mlx.runtime.factory_training_context import public_training_context
 from bilqis_mlx.runtime.factory_training_source_rows import _FactorySourceRow
 from bilqis_mlx.runtime.atlas_training_contracts import _invalid
-from bilqis_mlx.source_adapters.atom_binding import _verified_source_row_witness
+from bilqis_mlx.source_adapters.atom_binding import _verified_source_row_witnesses
 
 
 _SEMANTICS_ROOT = Path(__file__).resolve().parents[3] / "semantics"
@@ -104,15 +104,10 @@ def _numerical_frames(tree, visible_end):
     return (tree,)
 
 
-def prepare_learning_first_source_row(
-        source_context, authenticated, row, *, capability, source_seed, source_each):
+def _prepare_row(source_context, authenticated, row, adapter, witness, source_seed, source_each):
     """Compile one already-selected lesson row without source/evidence replay."""
-    if row.get("capability") != capability:
-        from .atlas_training_contracts import _invalid
-        _invalid("FACTORY_TRAINING_CAPABILITY_MISMATCH")
-    adapter = source_context.source_registry.resolve_owner(row.get("generator"))
-    source_witness, witness_reason = _verified_source_row_witness(
-        row, expected_adapter_id=adapter.descriptor.adapter_id)
+    capability = row["capability"]
+    source_witness, witness_reason = witness
     if source_witness is None:
         _invalid("LEARNING_FIRST_SOURCE_ROW_WITNESS_INVALID:" + str(witness_reason))
     strategy = source_frame_strategy(adapter.descriptor.adapter_id)
@@ -156,11 +151,13 @@ def prepare_learning_first_source_row(
 
 def prepare_learning_first_source_rows(
         source_context, authenticated, rows, *, source_seed, source_each):
+    entries = tuple((row, source_context.source_registry.resolve_owner(row.get("generator")))
+                    for row in rows)
+    witnesses = _verified_source_row_witnesses(
+        (row, adapter.descriptor.adapter_id) for row, adapter in entries)
     return tuple(
-        prepare_learning_first_source_row(
-            source_context, authenticated, row, capability=row["capability"],
-            source_seed=source_seed, source_each=source_each)
-        for row in rows)
+        _prepare_row(source_context, authenticated, row, adapter, witness, source_seed, source_each)
+        for (row, adapter), witness in zip(entries, witnesses, strict=True))
 
 
 __all__ = ("prepare_learning_first_source_rows",)

@@ -56,29 +56,38 @@ class LearningFirstSourceRowCache:
         if self._binding != binding:
             self._binding = binding
             self._rows.clear()
-        sources, models = [], []
-        for row in rows:
-            key = (source_seed, source_each, content_digest(row))
+        keyed = tuple(((source_seed, source_each, content_digest(row)), row) for row in rows)
+        missing = {}
+        for key, row in keyed:
             cached = self._rows.get(key)
             if cached is None or cached[0].row != row:
-                source = prepare_rows(
-                    context, authenticated, (deepcopy(row),),
-                    source_seed=source_seed, source_each=source_each)[0]
-                model = prepare_models(authenticated, (source,))[0]
-                if model.eligibility_digest != _learning_eligibility_digest(source):
+                missing[key] = row
+        prepared = {}
+        if missing:
+            batch = prepare_rows(
+                context, authenticated, tuple(deepcopy(row) for row in missing.values()),
+                source_seed=source_seed, source_each=source_each)
+            for key, source, model in zip(
+                    missing, batch, prepare_models(authenticated, batch), strict=True):
+                if (source.row != missing[key]
+                        or model.eligibility_digest != _learning_eligibility_digest(source)):
                     _invalid("LEARNING_FIRST_PREPARATION_ELIGIBILITY_DRIFT")
-                cached = (source, model)
-                self._rows[key] = cached
+                prepared[key] = (source, model)
+        sources, models = [], []
+        for key, row in keyed:
+            if key in prepared:
+                self._rows[key] = prepared.pop(key)
                 self.misses += 1
             else:
                 self.hits += 1
+            source, model = self._rows[key]
+            if source.row != row:
+                _invalid("LEARNING_FIRST_PREPARATION_ELIGIBILITY_DRIFT")
             self._rows.move_to_end(key)
-            if len(self._rows) > _MAX_PREPARED_SOURCE_ROWS:
-                self._rows.popitem(last=False)
-            # Keep the cache's comparison row private. The prepared structures
-            # are independent of optimizer state; the delivered row is current.
-            sources.append(replace(cached[0], row=row))
-            models.append(cached[1])
+            sources.append(replace(source, row=row))
+            models.append(model)
+        while len(self._rows) > _MAX_PREPARED_SOURCE_ROWS:
+            self._rows.popitem(last=False)
         return tuple(sources), tuple(models)
 
 

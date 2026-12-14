@@ -99,7 +99,8 @@ class LearningFirstSourcePathTests(PreNeuralJourneySupport, unittest.TestCase):
                         selected_source_authority=selected_source_authority,
                         learning_first_cache=cache)
 
-        self.assertEqual(prepare_model_sources.call_count, len(rows))
+        prepare_model_sources.assert_called_once()
+        self.assertEqual(tuple(s.row for s in prepare_model_sources.call_args.args[1]), tuple(rows))
         self.assertEqual(
             tuple(row.provenance.optimizer_step_seed for row in first.training_batch.rows),
             (7,) * len(rows))

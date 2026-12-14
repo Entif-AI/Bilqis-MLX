@@ -58,3 +58,19 @@ def test_release_reuse_requires_exact_tip_and_current_pointer(tmp_path, monkeypa
         pointer[key] = previous
     tip.factory_release_sha256 = "another"
     assert resolve(tmp_path, "run", proposal) == "cold"
+
+
+def test_witness_batch_resolves_once_and_checks_every_owner(monkeypatch):
+    from bilqis_mlx.source_adapters import atom_binding as owner
+    from unittest.mock import Mock
+
+    registry = Mock(wraps=owner.live_source_registry)
+    monkeypatch.setattr(owner, "live_source_registry", registry)
+    row = dict(generator="bilqis_mlx.grade_a_probe.make_record", tokens=[1],
+               oracle="fixture", capability="A.IDENTITY")
+    entries = ((row, "source.micro.predicates/v1"), (row, "wrong"))
+    for _ in range(2):
+        valid, invalid = owner._verified_source_row_witnesses(entries)
+        assert valid[0].capability_id == row["capability"]
+        assert invalid == (None, "SOURCE_ATOM_SOURCE_ADAPTER_UNSUPPORTED")
+    assert registry.call_count == 2
