@@ -231,8 +231,7 @@ def run_grade_boundary_certification(
     )
     if result.status == "NOT_ELIGIBLE":
         from dataclasses import replace
-        from .grade_certification_measurement import _seed
-        return replace(result, trigger_seed=_seed(request, "TRIGGER"))
+        return replace(result, trigger_seeds=tuple(backend._enrollment_seeds().items()))
     return result
 
 

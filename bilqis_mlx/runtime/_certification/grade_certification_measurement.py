@@ -88,7 +88,23 @@ class GradeCertificationMeasurementBackend:
         self.feature_context = authenticate_bamf_execution_feature_context(
             accepted_student, artifact_path, self.run_dir)
 
+    def _enrollment_seeds(self):
+        from .grade_certification_enrollment import enrollment_seeds
+        return enrollment_seeds(self.run_dir, self.request)
+
     def _draw(self, capabilities, purpose):
+        from .grade_certification_enrollment import draw_enrollment
+        from .grade_certification_execution_support import _attempt_path
+        from .grade_certification_custody_common import _root
+        directory = _root(self.run_dir) / "enrollments" / self.request.attempt_sha256
+        # Preserve the draw protocol of an already-started historical sweep.
+        if directory.exists() or not _attempt_path(self.run_dir, self.request).exists():
+            return draw_enrollment(
+                self.run_dir, self.request, self.source_context,
+                capabilities, self._enrollment_seeds())
+        return self._legacy_draw(capabilities, purpose)
+
+    def _legacy_draw(self, capabilities, purpose):
         from bilqis_mlx.runtime.assessment import (
             _draw_executable_scope_cohort,
             _persist_executable_cohort,
@@ -138,7 +154,8 @@ class GradeCertificationMeasurementBackend:
             replace(compiled, task_authority=authority), plan, authority)
 
     def _correct_rows(self, rows, seed):
-        prepared = tuple(self._prepare(row, seed) for row in rows)
+        prepared = tuple(self._prepare(
+            row, seed[row["capability"]] if isinstance(seed, dict) else seed) for row in rows)
         parameters = self.student.retained_state.optimizer.parameters
         outputs = batched_factory_outputs(
             parameters, prepared, execution_binding=self.execution_binding)
@@ -168,7 +185,8 @@ class GradeCertificationMeasurementBackend:
         cohort = self._draw(capabilities, purpose)
         correct = Counter()
         total = Counter()
-        results = self._correct_rows(cohort.rows, cohort.seed)
+        seeds = getattr(cohort, "seeds", None)
+        results = self._correct_rows(cohort.rows, seeds if seeds is not None else cohort.seed)
         for row, passed in zip(cohort.rows, results, strict=True):
             capability = row["capability"]
             total[capability] += 1

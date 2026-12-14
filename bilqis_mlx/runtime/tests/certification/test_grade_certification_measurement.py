@@ -158,3 +158,52 @@ def test_shared_inference_keeps_row_order_and_falls_back_only_for_missing_output
     scalar.assert_called_once()
     assert scalar.call_args.args[1] is rows[1]
     assert [call.args[1] for call in score.call_args_list] == list(outputs)
+
+
+def test_foundation_sweep_reuses_enrollment_draws_and_recomputes_scores(tmp_path):
+    from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import enrollment_seed
+    backend = _backend()
+    backend.run_dir = tmp_path
+    backend.source_context = SimpleNamespace(
+        source_root=tmp_path, graph={}, release=object(), source_registry=object(),
+        execution_for=lambda _: SimpleNamespace(exam_item_count=3))
+    seeds = {}
+    active = backend.request.active_grade_activation_sha256
+    for cap in backend.request.active_obligations:
+        seeds[cap] = enrollment_seed(active, cap)
+    for cap in backend.request.protected_obligations:
+        seeds[cap] = enrollment_seed("b" * 64, cap)
+
+    def draw(*args, capabilities, seed):
+        cap, = capabilities
+        assert seed == seeds[cap]
+        rows = tuple({"capability": cap, "id": f"{cap}-{i}"} for i in range(3))
+        return SimpleNamespace(digest="a" * 64, seed=seed, rows=rows), object()
+
+    with patch.object(backend, "_enrollment_seeds", return_value=seeds), patch(
+            "bilqis_mlx.runtime.assessment._draw_executable_scope_cohort",
+            side_effect=draw), patch("bilqis_mlx.runtime.assessment._persist_executable_cohort"), patch.object(
+            backend, "_correct_rows", side_effect=[(True,) * 9, (True, False, True)]) as score:
+        trigger = backend.trigger()
+        replacement = backend.obligation("C.ZETA")
+    assert trigger.scores[0].correct == 3
+    assert replacement.scores[0].correct == 2
+    assert score.call_count == 2
+    assert score.call_args_list[0].args[0][:3] == score.call_args_list[1].args[0]
+
+
+def test_expansion_refreshes_prior_questions_once_for_the_new_enrollment(tmp_path):
+    from bilqis_mlx.runtime.grade_certification_enrollment import enrollment_seeds
+    from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import enrollment_seed
+    request = _request()
+    active = SimpleNamespace(
+        activation_sha256=request.active_grade_activation_sha256,
+        definition=SimpleNamespace(definition_sha256=request.active_grade_definition_sha256),
+        member_capability_ids=request.active_obligations, run_id=request.run_id)
+    with patch("bilqis_mlx.runtime.active_generated_grade.read_active_generated_grade",
+               return_value=active):
+        seeds = enrollment_seeds(tmp_path, request)
+        assert seeds == enrollment_seeds(tmp_path, request)
+    for capability in request.assessment_capabilities:
+        assert seeds[capability] == enrollment_seed(active.activation_sha256, capability)
+        assert seeds[capability] != enrollment_seed("0" * 64, capability)

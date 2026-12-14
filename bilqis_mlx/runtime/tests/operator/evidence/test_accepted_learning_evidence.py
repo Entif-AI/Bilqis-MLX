@@ -247,7 +247,7 @@ def test_remeasure_only_active_trigger_misses_and_record_only_failures(tmp_path,
     context = Mock(source_root=tmp_path)
     session = Mock()
     active = SimpleNamespace(member_capability_ids=("X", "Y"))
-    result = SimpleNamespace(status="NOT_ELIGIBLE", trigger_seed=42, blockers=tuple(
+    result = SimpleNamespace(status="NOT_ELIGIBLE", trigger_seeds=(("X", 42),), blockers=tuple(
         SimpleNamespace(owner=owner, obligation_key=key, correct=n, total=12)
         for owner, key, n in (
             ("ACTIVE", "X", 10), ("ACTIVE", "Y", 12),

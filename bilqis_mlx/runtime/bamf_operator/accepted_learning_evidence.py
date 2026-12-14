@@ -255,7 +255,7 @@ def remeasure_trigger_misses(run_dir, context, parent, atlas_path, result):
     from bilqis_mlx.factory.evidence import measure_evidence
     from bilqis_mlx.runtime.active_generated_grade import read_active_generated_grade
 
-    if result.status != "NOT_ELIGIBLE" or type(result.trigger_seed) is not int:
+    if result.status != "NOT_ELIGIBLE" or not result.trigger_seeds:
         _invalid("BAMF_OPERATOR_CERTIFICATION_TRIGGER_REQUIRED")
     active = read_active_generated_grade(run_dir, repair=False)
     from bilqis_mlx.learning.atlas_acceptance import candidate_identity_digest
@@ -282,7 +282,7 @@ def remeasure_trigger_misses(run_dir, context, parent, atlas_path, result):
             evidence = measure_evidence(
                 session.source_root, context.graph, session.release,
                 context.source_registry, obligation, checkpoint=checkpoint,
-                seed=result.trigger_seed,
+                seed=dict(result.trigger_seeds)[capability],
                 source_bound_predictor=lambda rows, source_draws: _accepted_predictions(
                     context, parent, atlas_path, rows, source_draws))
             if not evidence.passed:
