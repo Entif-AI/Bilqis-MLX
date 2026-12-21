@@ -9,6 +9,38 @@ All new releases use [Semantic Versioning](https://semver.org/) and Conventional
 
 * **bamf:** fix issues with trainer around retention, enrollment, etc ([#1689](https://github.com/Entif-AI/Bilqis-MLX/issues/1689)) ([6b9926b](https://github.com/Entif-AI/Bilqis-MLX/commit/6b9926bb90118e75419fa4f4af221aa8e8c6ea35))
 
+<!-- release-history:pr:1689:start -->
+### PR #1689 constituent commit inventory
+
+Release Please summarized PR #1689 as [`6b9926b`](https://github.com/Entif-AI/Bilqis-MLX/commit/6b9926bb90118e75419fa4f4af221aa8e8c6ea35). This generated inventory preserves **14 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **13 source commits and 1 internal merge commit**.
+
+<details>
+<summary>13 source commits (newest-first PR order)</summary>
+
+- [`e7701d63d6`](https://github.com/Entif-AI/Bilqis-MLX/commit/e7701d63d643160ad6d5ed1515fdccbf0494ba10) fix(trainer): reselect duplicate priority source batches
+- [`5f08d829ee`](https://github.com/Entif-AI/Bilqis-MLX/commit/5f08d829ee0ef5abcd861868484e9904377b1245) perf(trainer): share canonical source resolution per batch and initialize pinned providers on resume
+- [`6a81160470`](https://github.com/Entif-AI/Bilqis-MLX/commit/6a81160470c4ad634803341d01cb55872a5fd5c5) fix(evaluation): attest legal logits and exact padding separately in mixed answer batches
+- [`aa64ef9bb9`](https://github.com/Entif-AI/Bilqis-MLX/commit/aa64ef9bb985c5ba2fe12105735063d78a7fab01) fix(trainer): preserve raw fallback tokens and sequence cumulative teaching with protected release reuse
+- [`96416f15b6`](https://github.com/Entif-AI/Bilqis-MLX/commit/96416f15b68a3cb0428ee8b2622bd619a6bacb25) feat(trainer): activate certified cumulative assessments within the accepted release
+- [`328fb408f0`](https://github.com/Entif-AI/Bilqis-MLX/commit/328fb408f0e37ef412bc39699d6a8a9cc4d8981c) feat(factory): resolve verified cumulative assessment extensions by capability scope
+- [`b7bd388cfd`](https://github.com/Entif-AI/Bilqis-MLX/commit/b7bd388cfde94bc211c6b6be18d2b21fce9203e5) perf(factory): index family evidence and count dependents once per planning epoch
+- [`6b23b4f6a6`](https://github.com/Entif-AI/Bilqis-MLX/commit/6b23b4f6a6a77f28716dd12b8e8917241ab18cda) fix(trainer): rescore enrolled capabilities independently through the promotion sweep
+- [`fb38028ff8`](https://github.com/Entif-AI/Bilqis-MLX/commit/fb38028ff8adca15c7f0948dffdbdf49de0e0fed) fix(trainer): evaluate policy-qualified grade passes on independent certification cohorts
+- [`4a8b5190a1`](https://github.com/Entif-AI/Bilqis-MLX/commit/4a8b5190a1e5275aa83988d5f5525c703243f1b0) perf(trainer): skip enrollment inference when rehearsal has no repeat slots
+- [`d67a893da0`](https://github.com/Entif-AI/Bilqis-MLX/commit/d67a893da0336badbdc34e3a963decb05640ca9d) fix(trainer): reopen direct evidence after a below-entry graduation check
+- [`b22ab8c3a7`](https://github.com/Entif-AI/Bilqis-MLX/commit/b22ab8c3a75c6b113881ece58dadb626f8f8e083) fix(trainer): revisit enrollment misses after full rehearsal coverage
+- [`c3072cfc30`](https://github.com/Entif-AI/Bilqis-MLX/commit/c3072cfc30806084f5f0f9c5b842d3318e1d4e8e) fix(bamf): connect enrollment evidence, replay and durable championship scoring
+
+</details>
+
+<details>
+<summary>1 internal merge commit (newest-first PR order)</summary>
+
+- [`387b295d53`](https://github.com/Entif-AI/Bilqis-MLX/commit/387b295d531603446cf420a7687b12854ad85a3a) Merge remote-tracking branch 'origin/main' into codex/terminal-learning-20261212
+
+</details>
+
+<!-- release-history:pr:1689:end -->
 ## [1.6.1](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.0...v1.6.1) (2026-12-10)
 
 
