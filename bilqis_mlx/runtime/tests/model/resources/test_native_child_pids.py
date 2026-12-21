@@ -56,3 +56,9 @@ def test_emergency_cleanup_discovers_detached_children(monkeypatch):
     monkeypatch.setattr(os, "killpg", Mock())
     governor._kill_owned_process_tree(2, 9)
     assert [call.args[0] for call in kill.call_args_list] == [4, 3]
+
+
+def test_saturated_final_buffer_refuses_partial_coverage(monkeypatch):
+    monkeypatch.setattr(governor, "_MAX_CHILD_PID_CAPACITY", 32)
+    monkeypatch.setattr(governor, "_CHILD_QUERY", lambda pid, buf, size: len(buf))
+    assert governor._native_children(42) is None
