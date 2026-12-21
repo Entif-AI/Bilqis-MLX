@@ -37,13 +37,15 @@ def _restore_state(run_dir, state, lawful_frontier, member_order, census,
     context_changed = state is None or not context_matches(
         state, lawful_frontier, census)
     if context_changed:
-        boundary = _latest_boundary(run_dir, lawful_frontier, census)
+        # Returning to an older policy must not resurrect its obsolete pass.
+        switching_policy = state is not None and state.policy_epoch != CADENCE_POLICY_EPOCH
+        boundary = None if switching_policy else _latest_boundary(run_dir, lawful_frontier, census)
         seeded = None
         if (boundary is not None
                 and boundary["cadence_epoch"] >= _attempt_epoch(attempts)):
             seeded = _seed_boundary(
                 run_dir, state, lawful_frontier, census, boundary)
-        if seeded is None:
+        if seeded is None and not switching_policy:
             seeded = replay_seed(
                 run_dir, state, lawful_frontier, census, attempts)
         if seeded is not None:
