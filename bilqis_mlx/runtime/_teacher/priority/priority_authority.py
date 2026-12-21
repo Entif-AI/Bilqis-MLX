@@ -283,6 +283,13 @@ def issue_foundation_priority_authority(
         run_dir, parent, cache, source_context.release, program,
         lawful_frontier.ready_capability_ids)
     if competence:
+        from .priority_competence import fill_missing_references
+        from bilqis_mlx.runtime.retention.priority_reference import (
+            measure_missing_priority_references,
+        )
+        competence = fill_missing_references(
+            competence, lambda missing: measure_missing_priority_references(
+                source_context, parent, cache, atlas_artifact_path, missing))
         competence = with_failed_obligations(
             competence, planning_epoch, planning_generation.parent_candidate_identity_sha256,
             parent.retained_state.optimizer_step)

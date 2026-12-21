@@ -20,20 +20,6 @@ def test_only_whole_row_multi_atom_fallback_uses_raw_tokens():
     assert _numerical_frames(partial, 6) == (partial,)
 
 
-def test_first_pass_advances_only_after_earlier_ready_group_is_attempted():
-    from bilqis_mlx.runtime.active_grade_cadence import _first_pass_group
-
-    grades = (
-        SimpleNamespace(capabilities=("x", "y"), cumulative_scope=("x", "y")),
-        SimpleNamespace(capabilities=("z",), cumulative_scope=("x", "y", "z")),
-    )
-    epoch = SimpleNamespace(current_release=SimpleNamespace(
-        execution_plan=SimpleNamespace(grades=grades)))
-    assert _first_pass_group(epoch, ("x", "y", "z"), ("y", "z")) == ("y",)
-    assert _first_pass_group(epoch, ("x", "y", "z"), ("z",)) == ("z",)
-    assert _first_pass_group(epoch, ("x", "z"), ("x", "z")) == ("x", "z")
-
-
 def test_release_reuse_requires_exact_tip_and_current_pointer(tmp_path, monkeypatch):
     from bilqis_mlx.runtime import active_generated_grade_acceptance as acceptance
     from bilqis_mlx.runtime.bamf_bundle import publication

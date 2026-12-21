@@ -90,6 +90,8 @@ def test_measured_deficit_overrides_recency_and_certification_counts():
     competence = _project(_accepted_fixture())
     assert instructional_members(MEMBERS, competence) == (MEDIUM, WEAK, UNMEASURED)
     assert competence[WEAK].reference.correct == 2
+    assert competence[WEAK].regressed_on_acceptance
+    assert not competence[PERFECT].regressed_on_acceptance
     assert competence[PERFECT].reference.correct == 6
     assert competence[MEDIUM].target.correct == 5
     assert competence[UNMEASURED].to_record()["reason"] == "UNMEASURED"
@@ -101,7 +103,7 @@ def test_measured_deficit_overrides_recency_and_certification_counts():
     state = SimpleNamespace(recovery_retained_counts=((WEAK, 8),),
                             recovery_attempt_counts=((WEAK, 8),))
     assert recovery_members(state, MEMBERS, {PERFECT: 99, WEAK: 1},
-                            MEMBERS, competence) == (WEAK, MEDIUM, UNMEASURED)
+                            MEMBERS, competence) == (MEDIUM,)
 
 
 def test_current_rejection_uses_parent_not_candidate_and_stale_scores_do_not_survive():
@@ -137,30 +139,20 @@ def test_incompatible_rubric_and_conflicting_reference_do_not_supply_perfection(
     assert weak.to_record()["reason"] == "REFERENCE_CONFLICT"
 
 
-def test_main_and_recovery_skip_perfect_but_preserve_unknown_exploration(tmp_path):
+def test_main_and_recovery_do_not_teach_stronger_members(tmp_path):
     competence = _project(_accepted_fixture())
     frontier = _frontier(tuple(_capability(cap) for cap in MEMBERS))
     epoch = _epoch({PERFECT: 9, MEDIUM: 2, WEAK: 1, UNMEASURED: 1})
     with patch("bilqis_mlx.runtime.active_grade_cadence_policy.obligations_for_capability",
                side_effect=_obligations(epoch)):
-        for cap in (WEAK, MEDIUM, UNMEASURED):
+        for phase in (ActiveGradeCadencePhase.MAIN,
+                      ActiveGradeCadencePhase.RECOVERY_1,
+                      ActiveGradeCadencePhase.RECOVERY_2):
             issued = issue_active_grade_cadence(tmp_path, epoch, frontier,
                                                 competence=competence)
-            assert cap in issued.authorized_capability_ids
-            assert PERFECT not in issued.authorized_capability_ids
-            _record_terminal(tmp_path, issued, cap, "REJECTED")
-        recovery = issue_active_grade_cadence(tmp_path, epoch, frontier,
-                                              competence=competence)
-        assert recovery.phase is ActiveGradeCadencePhase.RECOVERY_1
-        assert recovery.authorized_capability_ids == (WEAK, MEDIUM, UNMEASURED)
-        for cap in (WEAK, MEDIUM, UNMEASURED):
-            issued = issue_active_grade_cadence(tmp_path, epoch, frontier,
-                                                competence=competence)
-            _record_terminal(tmp_path, issued, cap, "REJECTED")
-        second = issue_active_grade_cadence(tmp_path, epoch, frontier,
-                                            competence=competence)
-        assert second.phase is ActiveGradeCadencePhase.RECOVERY_2
-        assert second.authorized_capability_ids == (WEAK, MEDIUM, UNMEASURED)
+            assert issued.phase is phase
+            assert issued.authorized_capability_ids == (WEAK,)
+            _record_terminal(tmp_path, issued, WEAK, "REJECTED")
 
 
 def test_all_perfect_is_not_grade_certification():
@@ -198,20 +190,55 @@ def test_legacy_cadence_migrates_once_and_preserves_history(tmp_path):
     epoch = _epoch({cap: 1 for cap in MEMBERS})
     with patch("bilqis_mlx.runtime.active_grade_cadence_policy.obligations_for_capability",
                side_effect=_obligations(epoch)):
-        with patch("bilqis_mlx.runtime.active_grade_cadence_policy.CADENCE_POLICY_EPOCH", 2):
+        with patch("bilqis_mlx.runtime.active_grade_cadence_policy.CADENCE_POLICY_EPOCH", 4):
             legacy = issue_active_grade_cadence(tmp_path, epoch, frontier)
-        assert legacy.state.policy_epoch == 2
+        assert legacy.state.policy_epoch == 4
         assert PERFECT in legacy.authorized_capability_ids
         migrated = issue_active_grade_cadence(tmp_path, epoch, frontier,
                                               competence=competence)
         resumed = issue_active_grade_cadence(tmp_path, epoch, frontier,
                                              competence=competence)
-    assert migrated.state.policy_epoch == 3
+    assert migrated.state.policy_epoch == 5
     assert migrated.state.predecessor_sha256 == legacy.state.cadence_sha256
     assert migrated.state.cadence_epoch == legacy.state.cadence_epoch + 1
     assert PERFECT not in migrated.authorized_capability_ids
     assert resumed.state.cadence_sha256 == migrated.state.cadence_sha256
     assert resumed.authorized_capability_ids == migrated.authorized_capability_ids
+
+
+def test_cumulative_main_dispatch_and_retained_regression_are_grade_neutral(tmp_path):
+    members = ("A.weak", "B.weak", "B.peer")
+    a, b, peer = members
+    frontier = _frontier(tuple(_capability(cap) for cap in members))
+    epoch = _epoch({cap: 1 for cap in members})
+    epoch.current_release = SimpleNamespace(execution_plan=SimpleNamespace(grades=(
+        SimpleNamespace(capabilities=(a,), cumulative_scope=(a,)),
+        SimpleNamespace(capabilities=(b, peer), cumulative_scope=members))))
+    def score(correct):
+        return CompetenceScore(correct, 6, "FIXED_REFERENCE", SHA)
+    competence = {a: CapabilityCompetence(score(2)),
+                  b: CapabilityCompetence(score(3)), peer: CapabilityCompetence(score(5))}
+    with patch("bilqis_mlx.runtime.active_grade_cadence_policy.obligations_for_capability",
+               side_effect=_obligations(epoch)):
+        first = issue_active_grade_cadence(tmp_path, epoch, frontier, competence=competence)
+        assert first.authorized_capability_ids == (a,)
+        _record_terminal(tmp_path, first, a, "RETAINED")
+        epoch.checkpoint.sha256 = "c" * 64
+        epoch.checkpoint.optimizer_step += 12
+        competence[a] = CapabilityCompetence(score(5))
+        next_pass = issue_active_grade_cadence(tmp_path, epoch, frontier, competence=competence)
+        assert next_pass.authorized_capability_ids == (b,)
+        _record_terminal(tmp_path, next_pass, b, "RETAINED")
+        epoch.checkpoint.sha256 = "d" * 64
+        epoch.checkpoint.optimizer_step += 12
+        competence[a] = CapabilityCompetence(score(1), regressed_on_acceptance=True)
+        competence[b] = CapabilityCompetence(score(4))
+        restored = issue_active_grade_cadence(tmp_path, epoch, frontier, competence=competence)
+        assert restored.authorized_capability_ids == (a,)
+        _record_terminal(tmp_path, restored, a, "REJECTED")
+        unchanged = issue_active_grade_cadence(tmp_path, epoch, frontier, competence=competence)
+        assert unchanged.phase is ActiveGradeCadencePhase.RECOVERY_1
+        assert unchanged.authorized_capability_ids == (a,)
 
 
 def test_contradictory_target_sample_does_not_displace_reference_deficits():
@@ -226,7 +253,7 @@ def test_contradictory_target_sample_does_not_displace_reference_deficits():
         WEAK, MEDIUM, UNMEASURED, PERFECT)
     state = SimpleNamespace(recovery_retained_counts=(), recovery_attempt_counts=())
     assert recovery_members(state, MEMBERS, {PERFECT: 99}, MEMBERS, competence) == (
-        WEAK, MEDIUM, UNMEASURED)
+        WEAK,)
 
 
 def test_recovery_rotates_equally_weak_members_after_rejected_attempts():
@@ -289,10 +316,99 @@ def test_current_failed_obligation_keeps_perfect_reference_teachable():
         updated = with_failed_obligations(snapshot, epoch, SHA, 9)
         assert instructional_members((PERFECT, WEAK), updated) == (PERFECT, WEAK)
         assert updated[PERFECT].reference == perfect.reference
-        assert updated[PERFECT].priority < weak.priority
+        assert updated[PERFECT].priority > weak.priority
         assert updated[PERFECT].state == CompetenceEvidenceState.MEASURED_DEFICIENT
         assert updated[PERFECT].to_record()['reason'] == 'FAILED_OBLIGATION'
         assert with_failed_obligations(snapshot, epoch, SHA, 10) == snapshot
         assert with_failed_obligations(snapshot, epoch, 'd'*64, 9) == snapshot
         receipt.passed = True
         assert with_failed_obligations(snapshot, epoch, SHA, 9) == snapshot
+
+
+def test_missing_cross_grade_reference_is_measured_before_weakest_dispatch(tmp_path):
+    from bilqis_mlx.runtime.priority_competence import fill_missing_references
+
+    a, b, strong = "A.EDGE", "B.AND", "B.IFF"
+    members = (a, b, strong)
+    stale = CapabilityCompetence(currentness_issue=CompetenceEvidenceState.STALE)
+    score = lambda correct: CompetenceScore(correct, 6, "FIXED_REFERENCE", SHA)
+    before = {a: stale, b: CapabilityCompetence(score(4)),
+              strong: CapabilityCompetence(score(5))}
+    calls = []
+
+    def measure(missing):
+        calls.append(missing)
+        return {a: (3, 6, SHA)}
+
+    competence = fill_missing_references(before, measure)
+    assert calls == [(a,)]
+    assert competence[a].reference.accuracy == score(3).accuracy
+    assert competence[a].reference.kind == "FIXED_REFERENCE_PROBE"
+    assert competence[a].currentness_issue is None
+    assert not competence[a].regressed_on_acceptance
+    assert fill_missing_references(competence, measure) is competence
+    assert calls == [(a,)]
+    frontier = _frontier(tuple(_capability(cap) for cap in members))
+    epoch = _epoch({cap: 1 for cap in members})
+    with patch("bilqis_mlx.runtime.active_grade_cadence_policy.obligations_for_capability",
+               side_effect=_obligations(epoch)):
+        issued = issue_active_grade_cadence(tmp_path, epoch, frontier, competence=competence)
+        assert issued.authorized_capability_ids == (a,)
+        _record_terminal(tmp_path, issued, a, "REJECTED")
+        recovery = issue_active_grade_cadence(tmp_path, epoch, frontier, competence=competence)
+        assert recovery.authorized_capability_ids == (b,)
+
+
+def test_reference_probe_reuses_only_current_generation_scores():
+    from bilqis_mlx.runtime.retention.priority_reference import (
+        cached_priority_references,
+    )
+    calls = []
+    def measure(missing):
+        calls.append(missing)
+        return {cap: (3, 6, SHA) for cap in missing}
+    cache = SimpleNamespace()
+    first = cached_priority_references(cache, SHA, ("A.EDGE",), measure)
+    assert first == {"A.EDGE": (3, 6, SHA)}
+    assert cached_priority_references(cache, SHA, ("A.EDGE",), measure) == first
+    cached_priority_references(cache, SHA, ("A.EDGE", "B.AND"), measure)
+    next_cache = SimpleNamespace()
+    cached_priority_references(next_cache, "b" * 64, ("A.EDGE",), measure)
+    assert calls == [("A.EDGE",), ("B.AND",), ("A.EDGE",)]
+    assert all(isinstance(score, tuple) for score in cache._priority_reference_scores.values())
+
+
+def test_weighted_rotation_tries_other_weak_capabilities_before_strong(tmp_path):
+    from bilqis_mlx.runtime.priority_competence import weak_instructional_members
+
+    edge, disjunction, link, conjunction, strong = (
+        "A.EDGE", "B.OR", "A.LINK", "B.AND", "B.IFF")
+    members = (edge, disjunction, link, conjunction, strong)
+    scores = {cap: CapabilityCompetence(CompetenceScore(correct, total, "FIXED_REFERENCE", SHA))
+              for cap, correct, total in ((edge, 3, 6), (disjunction, 6, 12),
+                                          (link, 4, 6), (conjunction, 8, 12),
+                                          (strong, 5, 6))}
+    assert weak_instructional_members(members, scores) == members[:-1]
+    # Enough exposure to the weakest members makes a modest remaining deficit
+    # competitive, without a fixed mastery threshold.
+    assert strong in weak_instructional_members(
+        members, scores, {cap: 2 for cap in members[:-1]})
+    frontier = _frontier(tuple(_capability(cap) for cap in members))
+    epoch = _epoch({cap: 1 for cap in members})
+    with patch("bilqis_mlx.runtime.active_grade_cadence_policy.obligations_for_capability",
+               side_effect=_obligations(epoch)):
+        for cap in members[:-1]:
+            issued = issue_active_grade_cadence(tmp_path, epoch, frontier, competence=scores)
+            assert issued.phase is ActiveGradeCadencePhase.MAIN
+            assert cap in issued.authorized_capability_ids
+            assert strong not in issued.authorized_capability_ids
+            _record_terminal(tmp_path, issued, cap, "REJECTED")
+        first_recovery = issue_active_grade_cadence(tmp_path, epoch, frontier, competence=scores)
+        assert first_recovery.phase is ActiveGradeCadencePhase.RECOVERY_1
+        assert strong not in first_recovery.authorized_capability_ids
+        for _ in range(3):
+            issued = issue_active_grade_cadence(tmp_path, epoch, frontier, competence=scores)
+            _record_terminal(tmp_path, issued, issued.authorized_capability_ids[0], "REJECTED")
+        next_recovery = issue_active_grade_cadence(tmp_path, epoch, frontier, competence=scores)
+        assert next_recovery.phase is ActiveGradeCadencePhase.RECOVERY_2
+        assert conjunction in next_recovery.authorized_capability_ids

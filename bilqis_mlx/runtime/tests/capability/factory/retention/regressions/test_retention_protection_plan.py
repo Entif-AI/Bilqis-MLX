@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import patch
 
-from bilqis_mlx.runtime.capability_retention import EvidenceStage
+from bilqis_mlx.runtime.capability_evaluation import EvidenceStage
 from bilqis_mlx.runtime.baseline.lifecycle import (
     BaselineComparisonIdentity, BaselineLedger,
     _issue_factory_baseline_transition, apply_factory_baseline_transition,
@@ -13,7 +13,6 @@ from bilqis_mlx.runtime.retention.protection_plan import (
 )
 from bilqis_mlx.runtime.retention.protection_plan_compiler import (
     _compile_plan, _current_established_capabilities, _rubric_sha256,
-    policy_epoch_sha256,
 )
 from bilqis_mlx.semantics.domains import contract_digest
 
@@ -87,7 +86,7 @@ def _plan(release, established):
 
 
 class RetentionProtectionPlanTests(unittest.TestCase):
-    def test_ordinary_scope_uses_only_compiled_factory_relations(self):
+    def test_ordinary_scope_protects_all_established_school_members(self):
         plan = _plan(
             _release(),
             {"PRE", "PART", "DEPENDENT", "SIBLING", "RAW_SKOS_NEIGHBOR"})
@@ -96,9 +95,10 @@ class RetentionProtectionPlanTests(unittest.TestCase):
 
         self.assertEqual(
             target.evaluated_capability_ids,
-            ("TARGET", "DEPENDENT", "PART", "PRE", "SIBLING"),
+            ("TARGET", "DEPENDENT", "PART", "PRE", "RAW_SKOS_NEIGHBOR", "SIBLING"),
         )
-        self.assertNotIn("RAW_SKOS_NEIGHBOR", target.evaluated_capability_ids)
+        self.assertIn("RAW_SKOS_NEIGHBOR", target.protected_capability_ids)
+        self.assertNotIn("RAW_SKOS_NEIGHBOR", {edge.capability_id for edge in target.affected_edges})
 
     def test_established_same_grade_peers_join_ordinary_scope(self):
         established = {"PRE", "PART", "DEPENDENT", "SIBLING"}
@@ -126,7 +126,7 @@ class RetentionProtectionPlanTests(unittest.TestCase):
     def test_accepted_baseline_measurement_establishes_protection_authority(self):
         release = _release(extra=1)
         stage = EvidenceStage.FOUNDATION_ACQUISITION
-        policy = policy_epoch_sha256(stage)
+        policy = "d" * 64  # comparison identity, not a policy-generation test
         rubric = _rubric_sha256(release)
         registry = "6" * 64
         correction = "7" * 64
@@ -216,7 +216,7 @@ class RetentionProtectionPlanTests(unittest.TestCase):
                 side_effect=AssertionError("retention planning attempted network")):
             plan = _plan(
                 release,
-                {"PRE", "PART", "DEPENDENT", "SIBLING", "RAW_SKOS_NEIGHBOR"},
+                {"PRE", "PART", "DEPENDENT", "SIBLING"},
             )
 
         target = plan.for_target("TARGET")

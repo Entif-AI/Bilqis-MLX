@@ -38,6 +38,7 @@ class CapabilityCompetence:
     reference_conflict: bool = False
     currentness_issue: CompetenceEvidenceState | None = None
     failed_obligations: tuple[str, ...] = ()
+    regressed_on_acceptance: bool = False
 
     @property
     def deficit(self):
@@ -49,18 +50,19 @@ class CapabilityCompetence:
 
     @property
     def priority(self):
-        # A failed obligation belongs to this checkpoint only. Give it a turn
-        # before publication makes that evidence stale.
-        if self.failed_obligations:
-            return -1, Fraction(0)
-        # Fixed references are comparable across capabilities. Fresh target
-        # samples identify possible weaknesses but cannot outrank established
-        # reference deficits, especially when a perfect reference contradicts them.
+        # Prefer the current reference for each capability; a fresh target
+        # sample supplies its score when no comparable reference exists.
         deficit = self.deficit
         if self.reference is not None and self.reference.accuracy < 1:
             return 0, self.reference.accuracy
+        if self.reference is None and deficit is not None:
+            return 0, deficit.accuracy
+        # Certification debt remains schedulable, but is not a license to
+        # teach a stronger capability before a measured weaker one.
+        if self.failed_obligations:
+            return 1, Fraction(0)
         if self.reference is None:
-            return (1, deficit.accuracy) if deficit is not None else (2, Fraction(0))
+            return 2, Fraction(0)
         if deficit is not None:
             return 3, deficit.accuracy
         return _CERTIFICATION_DEBT_PRIORITY, Fraction(1)
@@ -95,6 +97,9 @@ class CapabilityCompetence:
         else:
             reason = "UNMEASURED"
         record = asdict(self)
+        # The flag is a process-local cadence input; the paired score receipt
+        # remains the durable authority, not a second serialized claim.
+        del record["regressed_on_acceptance"]
         if not self.failed_obligations:
             del record["failed_obligations"]
         return {**record, "state": self.state.value, "reason": reason}
@@ -115,6 +120,57 @@ def instructional_members(ready, competence):
                    if competence.get(cap, UNKNOWN_COMPETENCE).priority[0]
                    < _CERTIFICATION_DEBT_PRIORITY)
     return active or ready
+
+
+def _deficit_weight(score, attempts=0):
+    """Remaining error ratio per unit of teaching exposure."""
+    return (1 - score.priority[1]) / (1 + attempts)
+
+
+def weak_instructional_members(ready, competence, exposure=None):
+    """Admit alternatives competitive with the best member's next visit.
+
+    The comparison is relative: a candidate's unused turn competes against
+    the best deficit after one additional visit, not a fixed accuracy cutoff.
+    Accumulated recovery attempts reduce weight, admitting other weaknesses.
+    """
+    exposure = exposure or {}
+    active = instructional_members(ready, competence)
+    measured = tuple(cap for cap in active
+                     if competence.get(cap, UNKNOWN_COMPETENCE).priority[0] == 0)
+    if measured:
+        next_weight = max(_deficit_weight(competence[cap], exposure.get(cap, 0) + 1)
+                          for cap in measured)
+        return tuple(cap for cap in measured
+                     if _deficit_weight(competence[cap], exposure.get(cap, 0)) >= next_weight)
+    if not active:
+        return ()
+    floor = min(competence.get(cap, UNKNOWN_COMPETENCE).priority for cap in active)
+    return tuple(cap for cap in active
+                 if competence.get(cap, UNKNOWN_COMPETENCE).priority == floor)
+
+
+def teaching_priority(score, attempts=0):
+    """Rank by exposure-adjusted deficit, with a relative restoration boost."""
+    tier, accuracy = score.priority
+    if tier == 0:
+        weight = _deficit_weight(score, attempts)
+        if score.regressed_on_acceptance:
+            weight *= Fraction(3, 2)
+        return tier, -weight
+    return tier, accuracy
+
+
+def lowest_instructional_members(ready, competence, exposure=None):
+    """Order the remaining unattempted pool, not the whole curriculum."""
+    ready = tuple(ready)
+    if not ready:
+        return ()
+    exposure = exposure or {}
+    rank = lambda cap: teaching_priority(
+        competence.get(cap, UNKNOWN_COMPETENCE), exposure.get(cap, 0))
+    floor = min(map(rank, ready))
+    return tuple(cap for cap in ready if rank(cap) == floor)
 
 
 def _validated_scores(scores):
@@ -204,6 +260,7 @@ def current_competence(parent, cache, release, program, members, rejections):
     grades = {cap.id: grade for grade in program.grades for cap in grade.capabilities}
     contexts = {}
     reference, target_scores, conflicts, currentness = {}, {}, set(), {}
+    regressed = set()
 
     def mark_currentness(observation, issue):
         rows = _validated_scores(observation.get("scores")) if isinstance(observation, dict) else None
@@ -228,6 +285,13 @@ def current_competence(parent, cache, release, program, members, rejections):
         if issue is not None:
             mark_currentness(observation, CompetenceEvidenceState(issue))
             return
+        if accepted and valid_hex(observation.get("outcome_sha256"), SHA256_HEX_LENGTH):
+            scores = _validated_scores(observation.get("scores"))
+            if scores is not None:
+                for cap, (before, after, _total) in _reference_rows(
+                        observation, scores, target).items():
+                    if cap in members and after < before:
+                        regressed.add(cap)
         for cap, score in _score_rows(observation, target, accepted, members):
             if score.kind == "TARGET_SAMPLE":
                 target_scores[cap] = score
@@ -258,7 +322,8 @@ def current_competence(parent, cache, release, program, members, rejections):
     return {
         cap: CapabilityCompetence(
             None if cap in conflicts else reference.get(cap), target_scores.get(cap),
-            cap in conflicts, currentness.get(cap))
+            cap in conflicts, currentness.get(cap),
+            regressed_on_acceptance=cap in regressed and cap not in conflicts)
         for cap in members
     }
 
@@ -270,6 +335,22 @@ def priority_competence_snapshot(run_dir, parent, cache, release, program, membe
     from .priority_rejection_replay import rejection_priority_snapshot
     snapshot = rejection_priority_snapshot(run_dir, parent, cache)
     return current_competence(parent, cache, release, program, members, snapshot[2]), snapshot
+
+
+def fill_missing_references(competence, measure):
+    """Do not rank stale/unknown members below established scores without measuring."""
+    missing = tuple(sorted(cap for cap, score in competence.items()
+                           if score.reference is None))
+    if not missing:
+        return competence
+    measured = measure(missing)
+    return {
+        cap: (replace(score, reference=CompetenceScore(
+            *measured[cap][:2], "FIXED_REFERENCE_PROBE", measured[cap][2]),
+            reference_conflict=False, currentness_issue=None)
+              if cap in measured else score)
+        for cap, score in competence.items()
+    }
 
 
 def with_failed_obligations(competence, epoch, checkpoint_sha256, optimizer_step):

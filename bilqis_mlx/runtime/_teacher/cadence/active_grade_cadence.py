@@ -1,10 +1,12 @@
-"""#1333 BAMF-native MAIN/RECOVERY cadence inside one active generated grade."""
+"""#1333 BAMF-native MAIN/RECOVERY cadence across the active cumulative curriculum."""
 from __future__ import annotations
 
 from pathlib import Path
 
 from bilqis_mlx.errors import ErrorBus, SCHOOL
-from bilqis_mlx.runtime.priority_competence import instructional_members
+from bilqis_mlx.runtime.priority_competence import (
+    lowest_instructional_members, weak_instructional_members,
+)
 
 from .active_grade_cadence_contracts import (
     ActiveGradeCadenceAuthorization,
@@ -55,25 +57,14 @@ def _next_phase(state):
     return ActiveGradeCadencePhase.BOUNDARY, MAX_RECOVERY_ROUNDS + 1
 
 
-def _first_pass_group(epoch, members, authorized):
-    """Order already-authorized cumulative work without expanding the frontier."""
-    plan = getattr(epoch.current_release, "execution_plan", None)
-    grades = getattr(plan, "grades", ())
-    if any(set(grade.cumulative_scope) == set(members) for grade in grades):
-        for grade in grades:
-            subset = tuple(cap for cap in authorized if cap in grade.capabilities)
-            if subset:
-                return subset
-    return authorized
-
-
 def _issue_phase(run_dir, state, lawful_frontier, member_order, census,
                  deficit_counts, deficit_digest, competence, epoch):
     while True:
         ready_set = set(lawful_frontier.ready_capability_ids)
         ready = tuple(
             capability for capability in member_order if capability in ready_set)
-        deferred = ready_set - set(instructional_members(ready, competence))
+        exposure = dict(state.recovery_attempt_counts)
+        deferred = ready_set - set(weak_instructional_members(ready, competence, exposure))
         complete = {
             item.capability_id for item in lawful_frontier.capabilities
             if getattr(item.disposition, "value", item.disposition)
@@ -86,11 +77,10 @@ def _issue_phase(run_dir, state, lawful_frontier, member_order, census,
             and capability not in deferred)
         authorized = tuple(
             capability for capability in unsatisfied if capability in ready_set)
-        if authorized and state.phase is ActiveGradeCadencePhase.MAIN:
-            authorized = _first_pass_group(epoch, member_order, authorized)
         if authorized:
             return _issue_cadence_authorization(
-                state, authorized, ActiveGradeCadenceDisposition.TEACHING)
+                state, lowest_instructional_members(authorized, competence, exposure),
+                ActiveGradeCadenceDisposition.TEACHING)
         active_state = getattr(
             lawful_frontier.active_grade_state, "value",
             lawful_frontier.active_grade_state)
@@ -141,9 +131,34 @@ def issue_active_grade_cadence(run_dir: Path, epoch, lawful_frontier, *, compete
     census = member_census_digest(lawful_frontier)
     deficit_counts, deficit_digest = deficits(epoch, member_order)
     state = read_current_cadence(run_dir)
+    previous_deficit = None if state is None else state.deficit_evidence_sha256
     attempts = _terminal_attempts(run_dir, state)
     state = _restore_state(
         run_dir, state, lawful_frontier, member_order, census, deficit_digest, attempts)
+    # A retained peer loss invalidates the assumption that an already-attempted
+    # member is done for this pass. Reopen only on changed checkpoint evidence,
+    # never on repeated reads or a rejected candidate's hypothetical losses.
+    regressed = {cap for cap in lawful_frontier.ready_capability_ids
+                 if getattr((competence or {}).get(cap), "regressed_on_acceptance", False)}
+    ready_pool = set(weak_instructional_members(
+        lawful_frontier.ready_capability_ids, competence or {},
+        dict(state.recovery_attempt_counts)))
+    pending = (ready_pool.intersection(state.phase_capability_ids)
+               - set(state.attempted_capability_ids))
+    # Do not erase the rotation budget when an acceptance causes a regression:
+    # finish the remaining weak visits first, then re-open the lost capability.
+    if (previous_deficit is not None and previous_deficit != deficit_digest
+            and regressed.intersection(ready_pool) and not pending
+            and (state.phase is not ActiveGradeCadencePhase.MAIN
+                 or regressed.intersection(state.attempted_capability_ids))):
+        state = new_state(
+            run_dir, state, lawful_frontier,
+            phase=ActiveGradeCadencePhase.MAIN, phase_round=0,
+            phase_capability_ids=member_order,
+            attempted_capability_ids=tuple(cap for cap in state.attempted_capability_ids
+                                           if cap not in regressed),
+            deficit_evidence_sha256=deficit_digest, member_census_sha256=census,
+            cadence_epoch=state.cadence_epoch + 1)
     return _issue_phase(
         run_dir, state, lawful_frontier, member_order, census,
         deficit_counts, deficit_digest, competence or {}, epoch)

@@ -8,7 +8,7 @@ from pathlib import Path
 from bilqis_mlx.errors import ErrorBus, SCHOOL
 from bilqis_mlx.factory.autonomy import obligations_for_capability
 from bilqis_mlx.runtime.priority_competence import (
-    UNKNOWN_COMPETENCE, instructional_members,
+    UNKNOWN_COMPETENCE, teaching_priority, weak_instructional_members,
 )
 
 from .active_grade_cadence_contracts import (
@@ -166,11 +166,10 @@ def recovery_members(state, ready, deficit_counts, member_order, competence=None
     order = {capability: index for index, capability in enumerate(member_order)}
     competence = competence or {}
     return tuple(sorted(
-        instructional_members(ready, competence),
+        weak_instructional_members(ready, competence, attempts),
         key=lambda capability: (
-            competence.get(capability, UNKNOWN_COMPETENCE).priority,
-            (attempts.get(capability, 0)
-             if competence.get(capability, UNKNOWN_COMPETENCE).deficit is not None else 0),
+            teaching_priority(competence.get(capability, UNKNOWN_COMPETENCE),
+                              attempts.get(capability, 0)),
             -deficit_counts.get(capability, 0),
             exposure.get(capability, 0),
             order.get(capability, len(order)),
