@@ -1,3 +1,4 @@
+import os
 import signal
 import sys
 import tempfile
@@ -73,6 +74,32 @@ class DehGuhbohnayhituhTests(unittest.TestCase):
         self.assertEqual(result.status, "RESOURCE_ENVELOPE_EXCEEDED")
         self.assertGreaterEqual(result.max_physical_footprint_bytes, policy.trip_bytes)
         self.assertNotEqual(result.returncode, 0)
+
+    def test_human_poll_interval_and_override(self):
+        key = "BILQIS_TRAINER_MEMORY_SAMPLE_MS"
+        for override, expected in ((None, 500), ("20", 20)):
+            with patch.dict(os.environ, {}, clear=True), patch(
+                    "bilqis_mlx.runtime.trainer_resource_governor.run_governed_command",
+                    return_value=SimpleNamespace(status="EXITED", returncode=0)) as run:
+                if override:
+                    os.environ[key] = override
+                run_governed_train(["train", "--human-run"], run_dir=Path("run"), ceiling_gib=12)
+                policy = run.call_args.kwargs["policy"]
+                self.assertEqual(policy.sample_interval_seconds, expected / 1000)
+                self.assertEqual(run.call_args.kwargs["env"][key], str(expected))
+                self.assertEqual(policy.trip_bytes, 11 * GIB)
+                self.assertEqual(TrainerMemoryPolicy.from_environment().sample_interval_seconds, 0.02)
+
+    def test_missing_samples_still_fail_closed_promptly(self):
+        process = SimpleNamespace(pid=4321, poll=lambda: None, wait=lambda: -signal.SIGKILL)
+        delays = []
+        samples = iter((GIB, None, None, None))
+        result = supervise_running_process(
+            process, policy=TrainerMemoryPolicy.from_gib(12, sample_interval_ms=500),
+            footprint_bytes=lambda pid: next(samples), sleep=delays.append,
+            kill_process_group=Mock())
+        self.assertEqual(delays, [0.5, 0.02, 0.02])
+        self.assertEqual(result.status, "RESOURCE_GOVERNOR_UNAVAILABLE")
 
     def test_custom_cli_ceiling_is_forwarded_to_child_mlx_policy(self):
         result = GovernorResult(

@@ -60,7 +60,8 @@ class TrainerMemoryPolicy:
         )
 
     @classmethod
-    def from_environment(cls, ceiling_gib: float | None = None):
+    def from_environment(cls, ceiling_gib: float | None = None, *,
+                         default_sample_ms: int = DEFAULT_SAMPLE_INTERVAL_MS):
         raw_ceiling = os.environ.get(TRAINER_MEMORY_CEILING_ENV)
         selected = (
             float(raw_ceiling) if ceiling_gib is None and raw_ceiling is not None
@@ -76,7 +77,7 @@ class TrainerMemoryPolicy:
                 DEFAULT_TRIP_MARGIN_MIB)),
             sample_interval_ms=int(os.environ.get(
                 "BILQIS_TRAINER_MEMORY_SAMPLE_MS",
-                DEFAULT_SAMPLE_INTERVAL_MS)),
+                default_sample_ms)),
         )
 
     def to_dict(self) -> dict:
