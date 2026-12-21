@@ -1,6 +1,7 @@
 """External memory containment for Bilqis trainer processes."""
 from __future__ import annotations
 
+import ctypes
 from dataclasses import asdict, dataclass
 import json
 import os
@@ -68,21 +69,70 @@ def _process_parent_map() -> dict[int, int] | None:
     return result
 
 
-def _owned_process_ids(root_pid: int) -> tuple[int, ...] | None:
-    parents = _process_parent_map()
-    if parents is None or root_pid not in parents:
+def _load_child_query():
+    try:
+        query = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True).proc_listchildpids
+    except (OSError, AttributeError):
         return None
+    query.argtypes = (ctypes.c_int, ctypes.c_void_p, ctypes.c_int)
+    query.restype = ctypes.c_int
+    return query
+
+
+_CHILD_QUERY = _load_child_query()
+
+
+def _native_children(pid):
+    # libproc accepts buffer bytes but returns a PID count. A full buffer
+    # cannot distinguish an exact fit from truncation.
+    capacity = 16
+    while capacity <= 65536:
+        buffer = (ctypes.c_int * capacity)()
+        ctypes.set_errno(0)
+        count = _CHILD_QUERY(pid, buffer, ctypes.sizeof(buffer))
+        if ctypes.get_errno() or not 0 <= count <= capacity:
+            return None
+        if count < capacity:
+            children = buffer[:count]
+            return children if all(child > 0 for child in children) else None
+        capacity *= 2
+    return None
+
+
+def _descendants(root_pid, children_for):
     owned = [root_pid]
     seen = {root_pid}
-    cursor = 0
-    while cursor < len(owned):
-        parent = owned[cursor]
-        cursor += 1
-        for pid, candidate_parent in parents.items():
-            if candidate_parent == parent and pid not in seen:
+    for parent in owned:
+        children = children_for(parent)
+        if children is None:
+            return None
+        for pid in children:
+            if pid not in seen:
                 seen.add(pid)
                 owned.append(pid)
     return tuple(owned)
+
+
+def _emergency_process_ids(root_pid):
+    """Last resort for killing detached children when libproc fails."""
+    parents = _process_parent_map()
+    if parents is None or root_pid not in parents:
+        return None
+    children = {}
+    for pid, parent in parents.items():
+        children.setdefault(parent, []).append(pid)
+    return _descendants(root_pid, lambda pid: children.get(pid, ()))
+
+
+def _owned_process_ids(root_pid: int) -> tuple[int, ...] | None:
+    if _CHILD_QUERY is None:
+        return None
+    # A nonexistent PID also produces an empty child list.
+    try:
+        os.kill(root_pid, 0)
+        return _descendants(root_pid, _native_children)
+    except OSError:
+        return None
 
 
 def _owned_process_tree_footprint_bytes(root_pid: int) -> int | None:
@@ -93,16 +143,23 @@ def _owned_process_tree_footprint_bytes(root_pid: int) -> int | None:
     for pid in owned:
         sample = process_memory_snapshot(pid)
         if sample is None:
-            refreshed = _process_parent_map()
-            if refreshed is None or pid == root_pid or pid in refreshed:
+            if pid == root_pid:
                 return None
-            continue
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                continue
+            except OSError:
+                return None
+            return None
         total += sample.physical_footprint_bytes
     return total
 
 
 def _kill_owned_process_tree(root_pid: int, signum: int) -> None:
     owned = _owned_process_ids(root_pid)
+    if owned is None:
+        owned = _emergency_process_ids(root_pid)
     if owned is not None:
         for pid in reversed(owned):
             if pid == root_pid:
