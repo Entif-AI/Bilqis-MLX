@@ -2,6 +2,13 @@
 
 All new releases use [Semantic Versioning](https://semver.org/) and Conventional Commit subjects. Dates refer to the tagged source release, not to any claim that a neural student has qualified new capabilities.
 
+## [1.6.2](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.1...v1.6.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* **bamf:** fix issues with trainer around retention, enrollment, etc ([#1689](https://github.com/Entif-AI/Bilqis-MLX/issues/1689)) ([6b9926b](https://github.com/Entif-AI/Bilqis-MLX/commit/6b9926bb90118e75419fa4f4af221aa8e8c6ea35))
+
 ## [1.6.1](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.0...v1.6.1) (2026-12-10)
 
 

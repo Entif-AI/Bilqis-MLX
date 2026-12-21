@@ -1,5 +1,5 @@
 """Private, neural-inert Bilqis MLX school controls."""
-__version__ = "1.6.1"  # x-release-please-version
+__version__ = "1.6.2"  # x-release-please-version
 
 from pathlib import Path
 
