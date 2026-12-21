@@ -312,6 +312,27 @@ def test_ordinary_lessons_redraw_target_rows_at_each_step():
     assert request["source_family_id"] == "family:A.EDGE:29"
 
 
+def test_target_lane_carries_reselected_seed_and_authority():
+    selection, context, parent = _fixture("B.COMPOSITE")
+    selection.offer.source_each = 2
+    def draw(*, seed, capability, each):
+        rows = tuple({"id": "duplicate" if seed == 10 else str(index),
+                      "capability": capability} for index in range(each))
+        return rows, SimpleNamespace(seed=seed, source_family_id="family",
+                                     content_sha256=source_content_digest(rows))
+    context.draw_bound_rows = draw
+    lane = CandidateSourceLane(selection, context, parent, 2, workers=0,
+        executor=None, metrics=SourcePrefetchMetrics(), policy_support_enabled=True)
+    with patch.object(lane, "_step_target_seed", return_value=10):
+        rows, authority, seed = lane._target_batch(2)
+    assert seed != 10 and authority.seed == seed
+    assert len({row["id"] for row in rows}) == 2
+    request = priority_source_request(selection, context, parent, 2,
+                                      target_batch=(rows, authority, seed))
+    assert request["source_seed"] == seed
+    assert request["source_content_sha256"] == source_content_digest(rows)
+
+
 def test_prefetched_lesson_rechecks_offer_currentness_before_use():
     selection, context, parent = _fixture("A.EDGE")
     calls = []

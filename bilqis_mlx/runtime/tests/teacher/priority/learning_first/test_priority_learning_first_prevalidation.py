@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
+import pytest
 
 from bilqis_mlx.runtime import priority_rejection_replay as rejection_replay
 from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
@@ -14,7 +15,8 @@ from bilqis_mlx.runtime.tests.teacher.priority.authority.test_priority_signer im
 
 
 
-def test_learning_first_source_intent_draws_only_after_selection():
+@pytest.mark.parametrize("collision", [False, True])
+def test_learning_first_source_intent_draws_only_after_selection(collision):
     from bilqis_mlx.runtime import priority_source_offer as offer_module
     from bilqis_mlx.runtime import priority_planning_generation as planning_module
     from bilqis_mlx.runtime._learning_first import priority_source_intent as intent_module
@@ -36,11 +38,20 @@ def test_learning_first_source_intent_draws_only_after_selection():
             receipt=SimpleNamespace(
                 generation_manifest_sha256=cache.accepted_manifest_sha256),
             features=SimpleNamespace(semantic_release="0" * 64))
+        original_draw = type(context).draw_rows
+
+        def draw(self, **kwargs):
+            rows = original_draw(self, **kwargs)
+            if collision and kwargs["seed"] == 17:
+                return [rows[0], *rows[:-1]]
+            return rows
+
         with evidence_mode(strict=False), patch.object(
                 intent_module, "_require_planning_generation_identity",
                 return_value=(cache, authenticated)), patch.object(
                 offer_module, "_require_planning_generation_identity",
-                return_value=(cache, authenticated)):
+                return_value=(cache, authenticated)), patch.object(
+                type(context), "draw_rows", draw):
             intent = offer_module.plan_priority_source_intent(
                 context, object(), "unused", capability="Z.C0",
                 source_seed=17, source_each=4, planning_generation=planning)
@@ -49,10 +60,12 @@ def test_learning_first_source_intent_draws_only_after_selection():
                 intent, context, object(), source_each=32)
 
         assert selected.capability_id == intent.capability_id == "Z.C0"
-        assert selected.source_seed == intent.source_seed == 17
+        assert selected.requested_source_seed == intent.source_seed == 17
+        assert (selected.source_seed != intent.source_seed) == collision
+        assert selected.source_authority.seed == selected.source_seed
         assert selected.source_each == 32
-        assert len(selected.rows()) == 32
-        assert context._source_preparation_metrics.provider_draws == 1
+        assert len({row["id"] for row in selected.rows()}) == 32
+        assert context._source_preparation_metrics.provider_draws == (2 if collision else 1)
     finally:
         fixture.doCleanups()
 

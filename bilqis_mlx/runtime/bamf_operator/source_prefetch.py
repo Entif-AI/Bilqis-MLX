@@ -160,9 +160,9 @@ class CandidateSourceLane:
         if not self.policy_support_enabled or ordinal == 1:
             return None
         seed = self._step_target_seed(ordinal)
-        rows, authority = self.source_context.draw_bound_rows(
+        from bilqis_mlx.runtime.source_batch_authority import draw_distinct_priority_rows
+        return draw_distinct_priority_rows(self.source_context,
             seed=seed, capability=offer.capability_id, each=offer.source_each)
-        return rows, authority, seed
 
     def _enrichment_rows(self, seed):
         source_registry = getattr(self.source_context, "source_registry", None)

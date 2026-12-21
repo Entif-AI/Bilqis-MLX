@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from bilqis_mlx.runtime.source_execution import SourceBatchAuthority, SourceExecutionContext, _invalid_source_batch
+from bilqis_mlx.runtime.source_batch_authority import draw_distinct_priority_rows
 from bilqis_mlx.semantics.domains import contract_digest
 from .priority_planning_generation import (
     PriorityPlanningGeneration,
@@ -63,6 +64,7 @@ class PreparedPrioritySourceOffer:
     generation_binding: str
     release_sha256: str
     capability_id: str
+    requested_source_seed: int
     source_seed: int
     source_each: int
     source_family_id: str
@@ -86,6 +88,8 @@ class PreparedPrioritySourceOffer:
                 or type(self.source_authority) is not SourceBatchAuthority
                 or self.source_authority.release_sha256 != self.release_sha256
                 or self.source_authority.capability_id != self.capability_id
+                or type(self.requested_source_seed) is not int
+                or self.requested_source_seed < 0
                 or self.source_authority.seed != self.source_seed
                 or self.source_authority.each != self.source_each
                 or self.source_authority.source_family_id != self.source_family_id
@@ -235,10 +239,9 @@ def prepare_priority_source_offer(source_context, parent, atlas_artifact_path, *
             or capability not in source_context.release.execution_plan.capability_map
             or source_context.source_root is None):
         _invalid_source_batch('BAMF_PRIORITY_SOURCE_OFFER_INPUT_INVALID')
-    rows, authority = source_context.draw_bound_rows(
+    requested_source_seed = source_seed
+    rows, authority, source_seed = draw_distinct_priority_rows(source_context,
         seed=source_seed, capability=capability, each=source_each)
-    if len(rows) != source_each:
-        _invalid_source_batch('BAMF_PRIORITY_SOURCE_ROWS_INVALID')
     if authenticated.receipt.generation_manifest_sha256 != cache.accepted_manifest_sha256:
         _invalid_source_batch('BAMF_PRIORITY_SOURCE_ACCEPTED_GENERATION_DRIFT')
     qualification_owner = None
@@ -257,7 +260,8 @@ def prepare_priority_source_offer(source_context, parent, atlas_artifact_path, *
     for name, value in (
         ('source_authority', authority), ('accepted_manifest_sha256', cache.accepted_manifest_sha256),
         ('generation_binding', cache.generation_binding), ('release_sha256', source_context.release.release_sha256),
-        ('capability_id', capability), ('source_seed', source_seed), ('source_each', source_each),
+        ('capability_id', capability), ('requested_source_seed', requested_source_seed),
+        ('source_seed', source_seed), ('source_each', source_each),
         ('source_family_id', authority.source_family_id),
         ('source_binding_digest', contract_digest(source_context.release.source_bindings.by_capability[capability])),
         ('_rows_json', wire), ('_rows_sha256', rows_sha256),
@@ -291,13 +295,13 @@ def expand_selected_priority_source_offer(
     expanded = prepare_priority_source_offer(
         source_context, parent, None,
         capability=offer.capability_id,
-        source_seed=offer.source_seed,
+        source_seed=offer.requested_source_seed,
         source_each=source_each,
         planning_generation=offer._planning_generation,
         materialization_cache=offer._materialization_cache)
     continuity_fields = (
         'accepted_manifest_sha256', 'generation_binding', 'release_sha256',
-        'capability_id', 'source_seed', 'source_family_id', 'source_binding_digest',
+        'capability_id', 'requested_source_seed', 'source_family_id', 'source_binding_digest',
     )
     if (expanded._planning_generation is not offer._planning_generation
             or any(getattr(expanded, name) != getattr(offer, name)
