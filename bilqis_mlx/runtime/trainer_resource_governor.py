@@ -80,13 +80,16 @@ def _load_child_query():
 
 
 _CHILD_QUERY = _load_child_query()
+# Cap temporary child enumeration storage at 256 KiB of 32-bit Darwin PIDs.
+# A saturated final buffer is an unavailable measurement, never a partial sum.
+_MAX_CHILD_PID_CAPACITY = 65536
 
 
 def _native_children(pid):
     # libproc accepts buffer bytes but returns a PID count. A full buffer
     # cannot distinguish an exact fit from truncation.
     capacity = 16
-    while capacity <= 65536:
+    while capacity <= _MAX_CHILD_PID_CAPACITY:
         buffer = (ctypes.c_int * capacity)()
         ctypes.set_errno(0)
         count = _CHILD_QUERY(pid, buffer, ctypes.sizeof(buffer))
