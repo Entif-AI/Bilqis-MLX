@@ -48,6 +48,40 @@ def _exception_fields(exc_type, exc):
     return _bounded_error_text(code), _bounded_error_text(detail) if detail is not None else None
 
 
+def _bounded_snapshot(record, visits, learning_health):
+    """Trim private snapshot copies using exact default JSON separator sizes."""
+    def encode():
+        return json.dumps({
+            'schema': SCHEMA,
+            'learning_health_run_id': record['run_id'],
+            'visits': [*visits, record],
+            'learning_health_by_capability': learning_health,
+        }, allow_nan=False).encode()
+
+    payload = encode()
+    size = len(payload)
+    if size <= MAX_SNAPSHOT_BYTES:
+        return payload
+    # ensure_ascii=True makes JSON character counts identical to UTF-8 bytes.
+    # Each removed list item has a trailing comma and space. Keep the live
+    # visit and newest step, even when no earlier history fits.
+    while size > MAX_SNAPSHOT_BYTES and learning_health:
+        key = next(iter(learning_health))
+        item = {key: learning_health.pop(key)}
+        size -= len(json.dumps(item, allow_nan=False)) - 2
+        if learning_health:
+            size -= 2
+    while size > MAX_SNAPSHOT_BYTES and visits:
+        size -= len(json.dumps(visits.pop(0), allow_nan=False)) + 2
+    steps = record.get('candidate_steps')
+    while size > MAX_SNAPSHOT_BYTES and isinstance(steps, list) and len(steps) > 1:
+        size -= len(json.dumps(steps.pop(0), allow_nan=False)) + 2
+    if size > MAX_SNAPSHOT_BYTES:
+        return None
+    payload = encode()
+    return payload if len(payload) <= MAX_SNAPSHOT_BYTES else None
+
+
 class TrainerObservation:
     def __init__(self, run_dir: Path, visit_index: int, *, heartbeat_seconds=1.0):
         self.run_dir = Path(run_dir)
@@ -205,52 +239,8 @@ class TrainerObservation:
             if (type(revision) is int and revision <= self.persisted_revision):
                 return
             try:
-                payload = json.dumps({
-                    'schema': SCHEMA,
-                    'learning_health_run_id': record['run_id'],
-                    'visits': [*visits, record],
-                    'learning_health_by_capability': learning_health,
-                }, allow_nan=False).encode()
-                # Preserve the established recent-visit window before
-                # expendable per-capability summary history.
-                while len(payload) > MAX_SNAPSHOT_BYTES and learning_health:
-                    learning_health.pop(next(iter(learning_health)))
-                    payload = json.dumps({
-                        'schema': SCHEMA,
-                        'learning_health_run_id': record['run_id'],
-                        'visits': [*visits, record],
-                        'learning_health_by_capability': learning_health,
-                    }, allow_nan=False).encode()
-                while len(payload) > MAX_SNAPSHOT_BYTES and visits:
-                    visits.pop(0)
-                    payload = json.dumps({
-                        'schema': SCHEMA,
-                        'learning_health_run_id': record['run_id'],
-                        'visits': [*visits, record],
-                        'learning_health_by_capability': learning_health,
-                    }, allow_nan=False).encode()
-                # Live telemetry must degrade in detail before it disappears entirely.
-                # A fully populated candidate-step history can approach the snapshot
-                # byte ceiling. Preserve the newest completed steps and active visit.
-                steps = record.get('candidate_steps')
-                while (len(payload) > MAX_SNAPSHOT_BYTES
-                       and isinstance(steps, list) and len(steps) > 1):
-                    steps.pop(0)
-                    payload = json.dumps({
-                        'schema': SCHEMA,
-                        'learning_health_run_id': record['run_id'],
-                        'visits': [*visits, record],
-                        'learning_health_by_capability': learning_health,
-                    }, allow_nan=False).encode()
-                while len(payload) > MAX_SNAPSHOT_BYTES and learning_health:
-                    learning_health.pop(next(iter(learning_health)))
-                    payload = json.dumps({
-                        'schema': SCHEMA,
-                        'learning_health_run_id': record['run_id'],
-                        'visits': [*visits, record],
-                        'learning_health_by_capability': learning_health,
-                    }, allow_nan=False).encode()
-                if len(payload) > MAX_SNAPSHOT_BYTES:
+                payload = _bounded_snapshot(record, visits, learning_health)
+                if payload is None:
                     return
                 fd, temporary = tempfile.mkstemp(
                     prefix='.trainer-observed-', dir=self.run_dir)

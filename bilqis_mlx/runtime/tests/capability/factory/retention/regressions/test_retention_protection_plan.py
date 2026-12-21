@@ -225,3 +225,18 @@ class RetentionProtectionPlanTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_fixed_draw_reuse_is_scoped_to_generation_plan_and_capability():
+    from unittest.mock import Mock
+    from bilqis_mlx.runtime.retention.priority_reference import cached_reference_draw
+
+    draw = Mock(side_effect=lambda: object())
+    cache = NS(_retention_source_rows={})
+    first = cached_reference_draw(cache, "plan", "edge", draw)
+    assert cached_reference_draw(cache, "plan", "edge", draw) is first
+    assert cached_reference_draw(cache, "plan", "other", draw) is not first
+    assert cached_reference_draw(cache, "next", "edge", draw) is not first
+    fresh = NS(_retention_source_rows={})
+    assert cached_reference_draw(fresh, "plan", "edge", draw) is not first
+    assert draw.call_count == 4

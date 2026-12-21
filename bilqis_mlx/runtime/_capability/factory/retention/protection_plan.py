@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import cached_property
 
 from bilqis_mlx.semantics.domains import contract_digest
 
@@ -185,7 +186,7 @@ class RetentionProtectionPlan:
             self, "_by_target", {item.target_capability_id: item
                                 for item in self.targets})
 
-    @property
+    @cached_property
     def digest(self) -> str:
         return contract_digest(self._payload_record())
 

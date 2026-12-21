@@ -13,9 +13,9 @@ def measure_missing_priority_references(source_context, parent, cache, artifact_
         evaluate_capabilities,
     )
     from bilqis_mlx.runtime.factory_complete_solver import factory_complete_solver
-    from .._factory_retention_support import _fresh_rows, _instruments
+    from .._factory_retention_support import _instruments
     from ..factory_retention_owner import (
-        _local_retention_seed, bind_current_retention_protection_plan,
+        _fixed_reference_draw, bind_current_retention_protection_plan,
     )
     from .protection_plan_compiler import _scope_sha256
 
@@ -30,9 +30,7 @@ def measure_missing_priority_references(source_context, parent, cache, artifact_
         for cap in missing:
             target = plan.for_target(cap)
             groups.append((cap, target.target_grade_id))
-            draw = _fresh_rows(
-                source_context, (cap,), seed=_local_retention_seed(cache, release, cap),
-                training=((), ()), require_independent=False)
+            draw = _fixed_reference_draw(source_context, cache, plan, cap)
             instruments.extend(_instruments(
                 source_context, parent, artifact_path, draw.rows, seed=draw.seed,
                 release_prevalidated=True, authenticated=authenticated))
@@ -69,3 +67,12 @@ def cached_priority_references(cache, plan_sha256, capabilities, measure):
         for cap in missing:
             memo[(plan_sha256, cap)] = scores[cap]
     return {cap: memo[(plan_sha256, cap)] for cap in capabilities}
+
+
+def cached_reference_draw(cache, plan_digest, capability, draw):
+    """Share only fixed C05 rows within an accepted execution cache."""
+    key = ("fixed-reference", plan_digest, capability)
+    store = cache._retention_source_rows
+    if key not in store:
+        store[key] = draw()
+    return store[key]

@@ -111,6 +111,17 @@ def bind_current_retention_protection_plan(source_context, parent, cache):
         cache, source_context.release, parent, CURRENT_EVIDENCE_STAGE)
 
 
+def _fixed_reference_draw(source_context, cache, plan, capability):
+    from .retention.priority_reference import cached_reference_draw
+
+    def draw():
+        seed = _local_retention_seed(cache, source_context.release, capability)
+        return _fresh_rows(source_context, (capability,), seed=seed,
+                           training=((), ()), require_independent=False)
+
+    return cached_reference_draw(cache, plan.digest, capability, draw)
+
+
 def bind_current_retention_source_rows(source_context, cache, capability_id):
     """Prebind exact local C05 rows before candidate training/retention."""
     plan = require_retention_protection_plan(cache, source_context.release)
@@ -124,10 +135,7 @@ def bind_current_retention_source_rows(source_context, cache, capability_id):
         return current
     bound = []
     for capability in target_plan.evaluated_capability_ids:
-        seed = _local_retention_seed(cache, source_context.release, capability)
-        draw = _fresh_rows(
-            source_context, (capability,), seed=seed, training=((), ()),
-            require_independent=False)
+        draw = _fixed_reference_draw(source_context, cache, plan, capability)
         bound.append((capability, draw.seed, draw.rows))
     result = tuple(bound)
     store[key] = result
