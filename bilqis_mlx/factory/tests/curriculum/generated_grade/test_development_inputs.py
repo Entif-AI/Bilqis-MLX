@@ -3,7 +3,7 @@ import unittest
 
 from bilqis_mlx.factory.generated_grade.development_inputs import (
     _minimal_contrast_value,
-    _reusable_constituent_value,
+    _reusable_constituent_values,
 )
 
 
@@ -16,10 +16,13 @@ class GeneratedGradeDevelopmentInputTests(unittest.TestCase):
             "peer": set(),
         }
 
-        self.assertEqual(_reusable_constituent_value("root", graph), 2)
-        self.assertEqual(_reusable_constituent_value("middle", graph), 1)
-        self.assertEqual(_reusable_constituent_value("leaf", graph), 0)
-        self.assertEqual(_reusable_constituent_value("peer", graph), 0)
+        self.assertEqual(_reusable_constituent_values(graph),
+                         {"root": 2, "middle": 1, "leaf": 0, "peer": 0})
+
+    def test_shared_paths_and_cycles_count_each_other_dependent_once(self):
+        graph = {"a": {"b"}, "b": {"a"}, "c": {"a", "b"}, "d": {"c", "external"}}
+        self.assertEqual(_reusable_constituent_values(graph),
+                         {"a": 3, "b": 3, "c": 1, "d": 0})
 
     def test_minimal_contrast_value_counts_mastered_family_overlap(self):
         families = {

@@ -25,7 +25,7 @@ def _frontier_checkpoint_identity(
 
 
 def _frontier_autonomy_identity(frontier, source_context, currentness_step):
-    if currentness_step is None:
+    if currentness_step is None or frontier._autonomy_currentness is None:
         from bilqis_mlx.runtime.autonomy_state import read_autonomy_state
         plan, ledger = read_autonomy_state(
             Path(source_context.run_dir), source_context.release)

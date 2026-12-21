@@ -312,3 +312,33 @@ def test_neutral_perfect_skips_exhaust_bounded_cadence_without_training_credit(t
         assert not boundary.state.recovery_retained_counts
         assert not boundary.state.recovery_rejected_counts
         assert issue_active_grade_cadence(tmp_path, epoch, frontier).state == boundary.state
+
+
+@pytest.mark.parametrize("mistakes,expected", [
+    (5, ActiveGradeCadenceDisposition.GRADE_COMPLETE),
+    (6, ActiveGradeCadenceDisposition.TEACHING),
+])
+def test_completed_pass_uses_policy_mean_without_minting_mastery(tmp_path, mistakes, expected):
+    from bilqis_mlx.runtime.grade_certification import historical_mean_stability_policy
+    members = tuple("ABCDEF")
+    frontier = _frontier(tuple(_capability(k) for k in members))
+    epoch = _epoch({k: 1 for k in members})
+    with patch("bilqis_mlx.runtime.active_grade_cadence_policy.obligations_for_capability",
+               side_effect=_obligations(epoch)), patch(
+            "bilqis_mlx.runtime.active_grade_progression._enrollment_scores",
+            return_value=tuple((k, 12 - int(i < mistakes), 12)
+                               for i, k in enumerate(members))) as scores, patch(
+            "bilqis_mlx.runtime.grade_certification.selected_grade_certification_policy",
+            return_value=historical_mean_stability_policy()):
+        for member in members:
+            _attempt(tmp_path, epoch, frontier, member)
+        scores.assert_not_called()
+        result = issue_active_grade_cadence(tmp_path, epoch, frontier)
+        assert result.disposition is expected
+        assert not epoch.evidence_ledger.receipts
+        assert frontier.active_grade_state.value == "INCOMPLETE_READY"
+        scores.assert_called_once()
+        if result.disposition is ActiveGradeCadenceDisposition.GRADE_COMPLETE:
+            restored = issue_active_grade_cadence(tmp_path, epoch, frontier)
+            assert restored.disposition is result.disposition
+            assert restored.state.cadence_sha256 == result.state.cadence_sha256

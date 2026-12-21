@@ -11,7 +11,11 @@ def adopt_and_activate_certified_successor(
     run_dir: Path, context, *, certification_receipt_sha256: str,
     reserve_gib: float,
 ) -> bool:
-    """Compose #1320 -> C07/B13 -> #1314 without acquiring any authority."""
+    """Reuse verified assessment scope before requesting an atlas delta."""
+    from bilqis_mlx.runtime.active_generated_grade import activate_assessment_extension
+    if getattr(context, "release", None) is not None and activate_assessment_extension(
+            Path(run_dir), certification_receipt_sha256=certification_receipt_sha256):
+        return True
     from bilqis_mlx.runtime.atlas_flywheel_runtime import run_accepted_atlas_flywheel
     result = run_accepted_atlas_flywheel(
         Path(run_dir), context.graph, reserve_gib=reserve_gib, max_advances=1)
@@ -36,9 +40,25 @@ def _rearm_current_grade(run_dir, selection):
     )
 
 
+def _resume_after_trigger(
+        run_dir, selection, context, parent, atlas_path, certification,
+        planning_cache, progress, emit_progress):
+    from ..accepted_learning_evidence import remeasure_trigger_misses
+    confirmed = remeasure_trigger_misses(
+        Path(run_dir), context, parent, atlas_path, certification)
+    if planning_cache is not None:
+        planning_cache.evidence_changed()
+    if not confirmed:
+        emit_progress(progress, "certification misses unconfirmed by direct evidence")
+        return BamfPreparedVisit("HELD", parent, selection=selection)
+    _rearm_current_grade(run_dir, selection)
+    emit_progress(progress, "certification misses reopened active grade evidence")
+    return BamfPreparedVisit("ACQUISITION_REARMED", parent, selection=selection)
+
+
 def priority_hold_result(
         run_dir, selection, context, parent, atlas_path, reserve_gib, progress,
-        *, emit_progress, adopt_successor=None):
+        *, emit_progress, adopt_successor=None, new_measurements=0, planning_cache=None):
     adopt_successor = (
         adopt_and_activate_certified_successor
         if adopt_successor is None else adopt_successor)
@@ -57,7 +77,7 @@ def priority_hold_result(
         from bilqis_mlx.runtime.bamf_bundle.publication.preflight import (
             PREFLIGHT_EXHAUSTED, skip_only_exhaustion,
         )
-        if skip_only_exhaustion(run_dir, parent, context.release, cadence):
+        if skip_only_exhaustion(run_dir, parent, context.release, cadence) and not new_measurements:
             emit_progress(progress, "current target preflights exhausted without a training trial")
             return BamfPreparedVisit(PREFLIGHT_EXHAUSTED, parent, selection=selection)
         _rearm_current_grade(run_dir, selection)
@@ -112,12 +132,9 @@ def priority_hold_result(
     if certification.status == "SUPERSEDED":
         return BamfPreparedVisit("CERTIFICATION_SUPERSEDED", parent, selection=selection)
     if certification.status == "NOT_ELIGIBLE":
-        _rearm_current_grade(run_dir, selection)
-        emit_progress(
-            progress,
-            "grade certification entry not yet eligible; resumed ordinary MAIN acquisition",
-        )
-        return BamfPreparedVisit("ACQUISITION_REARMED", parent, selection=selection)
+        return _resume_after_trigger(
+            run_dir, selection, context, parent, atlas_path, certification,
+            planning_cache, progress, emit_progress)
     if certification.status == "FAILED":
         return BamfPreparedVisit("CERTIFICATION_FAILED", parent, selection=selection)
     return BamfPreparedVisit(status, parent, selection=selection)

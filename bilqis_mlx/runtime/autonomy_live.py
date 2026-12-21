@@ -87,6 +87,9 @@ class LiveAutonomySession:
             self.source_root, graph, self.release, work,
             checkpoint=checkpoint, seed=seed, predictor=predictor,
             source_bound_predictor=source_bound_predictor)
+        return self.record_measurement(evidence, checkpoint=checkpoint)
+
+    def record_measurement(self, evidence, *, checkpoint: dict):
         self.ledger = record_evidence(
             self.release, self.ledger, evidence, plan=self.plan,
             current_checkpoint_sha256=checkpoint["sha256"],

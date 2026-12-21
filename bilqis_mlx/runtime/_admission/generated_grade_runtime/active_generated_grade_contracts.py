@@ -123,7 +123,7 @@ class ActiveGeneratedGrade:
 
     @property
     def member_capability_ids(self) -> tuple[str, ...]:
-        return tuple(item.capability_id for item in self.definition.members)
+        return tuple(dict.fromkeys(item.capability_id for item in self.definition.members))
 
     @property
     def member_semantic_ids(self) -> tuple[str, ...]:

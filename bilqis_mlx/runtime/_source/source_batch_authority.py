@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import hashlib
 
 from bilqis_mlx.factory.teaching import content_digest, optional_teaching_rows
 from bilqis_mlx.semantics.domains import contract_digest
@@ -9,6 +10,7 @@ from bilqis_mlx.semantics.domains import contract_digest
 
 _ISSUER = object()
 _DERIVED_ROW_KEYS = frozenset(("grade", "native_output", "auxiliary_labels"))
+_DISTINCT_DRAW_ATTEMPTS = 16
 
 
 def _invalid(reason: str):
@@ -110,6 +112,27 @@ def draw_bound_rows(context, *, seed: int, capability: str, each: int):
     return rows, _issue(context, rows, seed=seed, capability=capability)
 
 
+def draw_distinct_priority_rows(context, *, seed, capability, each):
+    """Select a full distinct lesson without changing a pinned provider's draws.
+
+    A collision rejects the whole draw. Carry the replacement's actual seed and
+    authority together so historical replay still uses exact provider draws.
+    """
+    requested_seed = seed
+    for attempt in range(_DISTINCT_DRAW_ATTEMPTS):
+        if attempt:
+            payload = (f"bilqis.bamf.distinct-priority-draw/v1|"
+                       f"{requested_seed}|{capability}|{each}|{attempt}").encode()
+            seed = int.from_bytes(hashlib.sha256(payload).digest()[:8], "big")
+        rows, authority = context.draw_bound_rows(
+            seed=seed, capability=capability, each=each)
+        if len(rows) != each:
+            _invalid('BAMF_PRIORITY_SOURCE_ROWS_INVALID')
+        if len({row['id'] for row in rows}) == each:
+            return rows, authority, seed
+    _invalid('BAMF_PRIORITY_DISTINCT_SOURCE_EXHAUSTED')
+
+
 def require_bound_rows(context, rows, authority: SourceBatchAuthority):
     if type(authority) is not SourceBatchAuthority or not isinstance(rows, (tuple, list)):
         _invalid("FACTORY_SOURCE_BATCH_AUTHORITY_INVALID")
@@ -194,5 +217,6 @@ SourceBatchAuthority.__module__ = "bilqis_mlx.runtime._source.source_execution"
 __all__ = (
     "SourceBatchAuthority", "bind_authorized_subset_rows", "bind_delivery_rows",
     "bind_prequalified_delivery_rows", "bind_rows", "draw_bound_rows",
+    "draw_distinct_priority_rows",
     "require_bound_rows", "source_content_digest",
 )

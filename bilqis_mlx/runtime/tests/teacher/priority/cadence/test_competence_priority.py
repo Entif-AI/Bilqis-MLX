@@ -273,3 +273,26 @@ def test_accepted_target_reference_uses_successor_score_not_fresh_or_parent():
     competence = _project(fixture)
     assert competence[MEDIUM].reference.correct == 3
     assert competence[MEDIUM].target.correct == 5
+
+
+def test_current_failed_obligation_keeps_perfect_reference_teachable():
+    from bilqis_mlx.runtime.priority_competence import with_failed_obligations
+    perfect = CapabilityCompetence(reference=CompetenceScore(6, 6, 'REFERENCE', SHA))
+    weak = CapabilityCompetence(reference=CompetenceScore(2, 6, 'REFERENCE', SHA))
+    snapshot = {PERFECT: perfect, WEAK: weak}
+    receipt = SimpleNamespace(obligation_id='opaque', checkpoint_sha256=SHA,
+                              optimizer_step=9, passed=False)
+    epoch = SimpleNamespace(evidence_ledger=SimpleNamespace(receipts=(receipt,)),
+                            current_release=object(), autonomy_plan=object())
+    with patch('bilqis_mlx.factory.autonomy.obligations_for_capability',
+               side_effect=lambda _, cap, **kw: (receipt,) if cap == PERFECT else ()):
+        updated = with_failed_obligations(snapshot, epoch, SHA, 9)
+        assert instructional_members((PERFECT, WEAK), updated) == (PERFECT, WEAK)
+        assert updated[PERFECT].reference == perfect.reference
+        assert updated[PERFECT].priority < weak.priority
+        assert updated[PERFECT].state == CompetenceEvidenceState.MEASURED_DEFICIENT
+        assert updated[PERFECT].to_record()['reason'] == 'FAILED_OBLIGATION'
+        assert with_failed_obligations(snapshot, epoch, SHA, 10) == snapshot
+        assert with_failed_obligations(snapshot, epoch, 'd'*64, 9) == snapshot
+        receipt.passed = True
+        assert with_failed_obligations(snapshot, epoch, SHA, 9) == snapshot

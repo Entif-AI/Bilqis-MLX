@@ -116,7 +116,7 @@ def materialize_priority_source_intent(
             or offer.generation_binding != intent.generation_binding
             or offer.release_sha256 != intent.release_sha256
             or offer.capability_id != intent.capability_id
-            or offer.source_seed != intent.source_seed
+            or offer.requested_source_seed != intent.source_seed
             or offer.source_binding_digest != intent.source_binding_digest):
         _invalid_source_batch('BAMF_PRIORITY_SOURCE_INTENT_MATERIALIZATION_DRIFT')
     return offer

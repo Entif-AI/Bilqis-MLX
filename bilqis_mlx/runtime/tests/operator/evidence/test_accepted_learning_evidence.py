@@ -23,7 +23,7 @@ from bilqis_mlx.source_adapters.atom_binding import verify_source_row
 def _work(capability, obligation):
     return SimpleNamespace(
         capability_id=capability,
-        obligation=SimpleNamespace(obligation_id=obligation),
+        obligation=SimpleNamespace(obligation_id=obligation, kind=EvidenceKind.DIRECT),
     )
 
 
@@ -205,3 +205,83 @@ class AcceptedEvidenceSourceDrawTests(
         self.assertTrue(receipt.passed)
         self.assertEqual(len(observed), 1)
         self.assertEqual(observed[0].source_each, 8)
+
+
+def test_recovery_refresh_stops_at_active_grade_and_expires_phase_authority(tmp_path):
+    from bilqis_mlx.runtime.bamf_operator import accepted_learning_evidence as subject
+    from bilqis_mlx.runtime.priority_planning_owner import PriorityPlanningCache
+
+    cache = PriorityPlanningCache(tmp_path)
+    cache._learning_first_epoch_key = ('before',)
+    cache._learning_first_authority_key = ('before',)
+    cache._learning_first_phase_reuse = object()
+    context = SimpleNamespace(source_root=tmp_path, release=object(), graph=object())
+    active = SimpleNamespace(member_capability_ids=('current',), activation_sha256='f'*64)
+    checkpoint = SimpleNamespace(sha256='c'*64, optimizer_step=7)
+    session = Mock()
+    session.action.side_effect = [
+        SimpleNamespace(kind=AutonomyActionKind.LEARNING_EVIDENCE,
+                        evidence_work=_work(cap, cap + '/direct'))
+        for cap in ('current', 'future')]
+    session.measure.return_value = SimpleNamespace(passed=True)
+    with patch('bilqis_mlx.runtime.active_generated_grade.read_active_generated_grade',
+               return_value=active), patch.object(
+            subject, '_accepted_checkpoint', return_value=checkpoint), patch.object(
+            subject, '_measurement_bound', return_value=2), patch.object(
+            subject.LiveAutonomySession, 'open', return_value=session):
+        result = subject.refresh_rearmed_grade(
+            tmp_path, context, object(), 'atlas', cache, None)
+    assert result.measured == result.passed == 1
+    assert session.measure.call_count == 1
+    assert session.measure.call_args.args[1].capability_id == 'current'
+    assert session.measure.call_args.kwargs['seed'] == subject.enrollment_seed(
+        active.activation_sha256, 'current')
+    assert cache._learning_first_epoch_key is None
+    assert cache._learning_first_authority_key is None
+    assert cache._learning_first_phase_reuse is None
+
+
+@pytest.mark.parametrize("passed", [False, True])
+def test_remeasure_only_active_trigger_misses_and_record_only_failures(tmp_path, passed):
+    from bilqis_mlx.runtime.bamf_operator import accepted_learning_evidence as subject
+    context = Mock(source_root=tmp_path)
+    session = Mock()
+    active = SimpleNamespace(member_capability_ids=("X", "Y"))
+    result = SimpleNamespace(status="NOT_ELIGIBLE", trigger_seeds=(("X", 42),), blockers=tuple(
+        SimpleNamespace(owner=owner, obligation_key=key, correct=n, total=12)
+        for owner, key, n in (
+            ("ACTIVE", "X", 10), ("ACTIVE", "Y", 12),
+            ("PROTECTED", "X", 9), ("ACTIVE", "Z", 8))))
+    evidence = SimpleNamespace(passed=passed)
+    parent = Mock(retained_state=Mock(optimizer_step=8))
+    with patch("bilqis_mlx.learning.atlas_acceptance.candidate_identity_digest",
+               return_value="a" * 64), patch(
+            "bilqis_mlx.runtime.active_generated_grade.read_active_generated_grade",
+            return_value=active), patch.object(
+            subject, "_accepted_checkpoint",
+            return_value=Mock(sha256="a" * 64, optimizer_step=8)), patch.object(
+            subject.LiveAutonomySession, "open", return_value=session), patch.object(
+            subject, "obligations_for_capability", return_value=[
+                Mock(kind=EvidenceKind.DIRECT), Mock(kind=None)]) as obligations, patch(
+            "bilqis_mlx.factory.evidence.measure_evidence", return_value=evidence) as measure:
+        assert subject.remeasure_trigger_misses(
+            tmp_path, context, parent, tmp_path, result) is (not passed)
+    obligations.assert_called_once_with(session.release, "X", plan=session.plan)
+    measure.assert_called_once()
+    assert measure.call_args.kwargs["seed"] == 42
+    if passed:
+        session.record_measurement.assert_not_called()
+    else:
+        session.record_measurement.assert_called_once_with(
+            evidence, checkpoint={"sha256": "a" * 64, "optimizer_step": 8,
+                                  "model_and_native_adamw": True})
+
+
+def test_enrollment_screen_rejects_incomplete_capability_draw():
+    from bilqis_mlx.runtime.bamf_operator import accepted_learning_evidence as subject
+    context = Mock()
+    context.draw_rows.return_value = [{"id": "one", "gold": "TRUE", "capability": "X"}]
+    with patch.object(subject, "_accepted_predictions", return_value={"one": "TRUE"}), \
+            pytest.raises(BilqisError) as failure:
+        subject.enrollment_misses(context, object(), "a" * 64, (("X", 12),))
+    assert failure.value.context["reason"] == "BAMF_OPERATOR_ENROLLMENT_DRAW_INVALID"

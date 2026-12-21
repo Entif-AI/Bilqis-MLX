@@ -43,9 +43,24 @@ def _qualified_transfer_savings(cost_rows, prerequisite_capabilities):
     return tuple(sorted(result)) or None
 
 
+def _family_capabilities(epoch):
+    """Group realized capabilities once for this immutable planning epoch."""
+    grouped = {}
+    for row in epoch.closure.candidates:
+        grouped.setdefault(row.semantic_id, []).append(row)
+    result = {}
+    for identity in epoch.closure.constituent_order:
+        rows = tuple(grouped.get(identity, ()))
+        if rows:
+            realized, _ = _realization(epoch, identity, rows)
+            for row in rows:
+                result.setdefault(row.family_id, set()).update(realized)
+    return result
+
+
 def _measured_cost_profile(
     epoch, learner, plan, foot, capability_ids, family_ids,
-    prerequisite_capabilities=(),
+    prerequisite_capabilities=(), *, family_capabilities=None,
 ):
     """Estimate candidate cost from accepted completed same-family teaching history."""
     known = {item.capability_id for item in release_capabilities(epoch.current_release)}
@@ -57,14 +72,10 @@ def _measured_cost_profile(
         if capability in known and capability in mastered
     }
     if not comparable:
-        for semantic_id in epoch.closure.constituent_order:
-            rows = tuple(row for row in epoch.closure.candidates
-                         if row.semantic_id == semantic_id)
-            if not candidate_families.intersection(row.family_id for row in rows):
-                continue
-            realized, _anchors = _realization(epoch, semantic_id, rows)
-            comparable.update(capability for capability in realized
-                              if capability in known and capability in mastered)
+        if family_capabilities is None:
+            family_capabilities = _family_capabilities(epoch)
+        for family in candidate_families:
+            comparable.update(known.intersection(mastered, family_capabilities.get(family, ())))
     if not comparable:
         return None, None
     costs = []

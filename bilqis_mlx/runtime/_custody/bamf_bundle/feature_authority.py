@@ -7,6 +7,8 @@ factor-map digest.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from bilqis_mlx.semantics.atlas_features import build_feature_manifest
@@ -108,22 +110,16 @@ def authenticate_bamf_candidate_feature_context(
     """Return the exact source selection, schema and replayed feature map."""
     if type(candidate) is not BamfBundleCandidate:
         invalid("BAMF_FEATURE_CANDIDATE_REQUIRED")
-    source = _feature_source(candidate.compiler_features)
-    schema = _feature_schema(candidate.compiler_features)
-    identity = _artifact_identity(source)
-    selection = AtlasArtifactSelection(
-        str(artifact_path), identity.bundle_id,
-        identity.release_sha256, identity.source_bundle_id)
-    snapshot = load_pinned_atlas_snapshot(selection)
     # A02 may stage an append-only identity row into the candidate generation
     # before C07 admits it.  The immutable source snapshot therefore still
     # carries the parent active set while the candidate extents carry the staged
     # generation set.  Candidate feature authentication proves source identity
     # and factor construction only; accepted-generation replay below remains
     # strict about active-set drift and C07 still owns admission.
-    features = _authenticate_features(
+    material = _authenticate_feature_materialization(
         candidate, artifact_path, require_active_set_match=False)
-    return _issue_candidate_feature_context(selection, snapshot, schema, features)
+    return _issue_candidate_feature_context(
+        material.selection, material.snapshot, material.schema, material.features)
 
 
 def authenticate_bamf_generation_feature_context(
@@ -166,6 +162,21 @@ def authenticate_bamf_generation_feature_context(
         feature_manifest_rebuild_count=materialization_count)
 
 
+_CANDIDATE_FEATURES = ContextVar("bamf_candidate_features", default=None)
+
+
+@contextmanager
+def candidate_feature_scope():
+    """Share pinned features only within one synchronous championship decision."""
+    entries = {}
+    token = _CANDIDATE_FEATURES.set(entries)
+    try:
+        yield
+    finally:
+        entries.clear()
+        _CANDIDATE_FEATURES.reset(token)
+
+
 def authenticate_bamf_execution_feature_context(
         candidate: BamfBundleCandidate, artifact_path: str,
         run_dir: Path | None = None):
@@ -181,7 +192,18 @@ def authenticate_bamf_execution_feature_context(
         return bind_accepted_execution_feature_context(
             run_dir, candidate, artifact_path)
     if type(candidate) is BamfBundleCandidate:
-        return authenticate_bamf_candidate_feature_context(candidate, artifact_path)
+        entries = _CANDIDATE_FEATURES.get()
+        if entries is None:
+            return authenticate_bamf_candidate_feature_context(candidate, artifact_path)
+        from bilqis_mlx.semantics.domains import contract_digest
+        key = (id(candidate), run_dir, str(artifact_path),
+               candidate.extents.factor_map_digest, candidate.provenance.release_digest,
+               contract_digest(candidate.compiler_features))
+        if key not in entries:
+            context = authenticate_bamf_candidate_feature_context(candidate, artifact_path)
+            # Keep the owner alive so Python cannot recycle its identity mid-decision.
+            entries[key] = (candidate, context)
+        return entries[key][1]
     invalid("BAMF_FEATURE_CANDIDATE_REQUIRED")
 
 

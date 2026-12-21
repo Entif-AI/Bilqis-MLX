@@ -5,6 +5,7 @@ from dataclasses import asdict, replace
 import time
 
 from bilqis_mlx.errors import ErrorBus, SCHOOL
+from bilqis_mlx.runtime.bamf_bundle.feature_authority import candidate_feature_scope
 from bilqis_mlx.learning.capability_championship import (
     assessment_exam,
 )
@@ -164,6 +165,7 @@ def _epoch_identity(source_context, successor, cohort):
     )
 
 
+@candidate_feature_scope()
 def bind_accepted_championship_successor(
         run_dir, parent, cache, successor, source_context, artifact_path,
         target_capability, evaluation, *, checkpoint_origin_group,

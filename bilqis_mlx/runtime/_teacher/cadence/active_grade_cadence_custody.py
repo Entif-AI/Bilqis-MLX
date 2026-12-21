@@ -125,6 +125,20 @@ def _state_chain_tip(run_dir: Path) -> ActiveGradeCadenceState | None:
     return tip
 
 
+def boundary_predecessor(run_dir, state):
+    """Read the phase immediately preceding a verified boundary tip."""
+    state.verify()
+    digest = state.predecessor_sha256
+    if digest is None:
+        return None
+    previous = cadence_state_from_record(_json(
+        _states_root(run_dir) / f"{digest}.json",
+        "BAMF_ACTIVE_GRADE_CADENCE_RECORD_INVALID"))
+    if previous.cadence_sha256 != digest or previous.revision + 1 != state.revision:
+        _invalid("BAMF_ACTIVE_GRADE_CADENCE_CHAIN_DRIFT")
+    return previous
+
+
 def read_current_cadence(run_dir: Path) -> ActiveGradeCadenceState | None:
     """Read the unique chain tip and heal a missing/stale current pointer."""
     root = _root(run_dir)

@@ -57,7 +57,7 @@ class ProspectiveTarget:
 
     def require(self):
         if (type(self) is not ProspectiveTarget
-                or _ISSUED.get(self) != _fingerprint(self)):
+                or _ISSUED.get(self, (None,))[0] != _fingerprint(self)):
             _invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
 
 
@@ -138,7 +138,7 @@ def prepare_factory_target_preflight(
         _binding(parent, cache, release, plan, target_plan), draw.seed,
         draw.rows, assessment, coverage, epoch.identity(target), identity, cadence, journal_ordinal,
         release.release_sha256, plan.digest)
-    _ISSUED[issued] = _fingerprint(issued)
+    _ISSUED[issued] = (_fingerprint(issued), instruments)
     return issued
 
 
@@ -165,3 +165,19 @@ def reuse_parent_assessment(preflight, parent, cache, release, plan, target_plan
             != preflight.assessment.cohort):
         _invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
     return replace(preflight.assessment, cohort=cohort)
+
+
+def preflight_misses(preflight, parent, cache, release, plan, target_plan, visit):
+    """Use the scored parent's source instruments for an available replay slot."""
+    from bilqis_mlx.runtime.exact_miss_replay import capture_accepted_parent_exact_misses
+
+    require_reusable_preflight(preflight, parent, cache, release, plan, target_plan)
+    if preflight.visit != visit:
+        _invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
+    _, instruments = _ISSUED[preflight]
+    return capture_accepted_parent_exact_misses(
+        preflight.assessment, instruments, run_id=parent.run_id,
+        accepted_generation=parent.generation,
+        accepted_manifest_sha256=cache.accepted_manifest_sha256,
+        factory_release_sha256=release.release_sha256,
+        retention_policy_epoch_sha256=plan.policy_epoch_sha256)

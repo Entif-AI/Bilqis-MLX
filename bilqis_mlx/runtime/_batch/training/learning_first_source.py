@@ -18,11 +18,11 @@ from bilqis_mlx.semantics.frame_codec import SchemaTagEntry, SchemaTagMap
 from bilqis_mlx.semantics.frame_compiler import (
     FrameCompilerConfig, SourceAtom, StreamingAST,
 )
-from bilqis_mlx.semantics.frame_schema import SourceSpan, frame_schema_from_bytes
+from bilqis_mlx.semantics.frame_schema import AtomicFrame, SourceSpan, frame_schema_from_bytes
 from bilqis_mlx.runtime.factory_training_context import public_training_context
 from bilqis_mlx.runtime.factory_training_source_rows import _FactorySourceRow
 from bilqis_mlx.runtime.atlas_training_contracts import _invalid
-from bilqis_mlx.source_adapters.atom_binding import _verified_source_row_witness
+from bilqis_mlx.source_adapters.atom_binding import _verified_source_row_witnesses
 
 
 _SEMANTICS_ROOT = Path(__file__).resolve().parents[3] / "semantics"
@@ -96,15 +96,18 @@ def _learning_projection(tree, row, adapter_id, task, frontier, policy):
         eligible, tuple(sorted(envelopes, key=lambda item: item.frame_handle)))
 
 
-def prepare_learning_first_source_row(
-        source_context, authenticated, row, *, capability, source_seed, source_each):
+def _numerical_frames(tree, visible_end):
+    """Whole-row fallbacks without a composition law keep their raw token sequence."""
+    if (isinstance(tree.root, AtomicFrame) and visible_end > 1
+            and tree.root.source_span == SourceSpan(0, visible_end)):
+        return ()
+    return (tree,)
+
+
+def _prepare_row(source_context, authenticated, row, adapter, witness, source_seed, source_each):
     """Compile one already-selected lesson row without source/evidence replay."""
-    if row.get("capability") != capability:
-        from .atlas_training_contracts import _invalid
-        _invalid("FACTORY_TRAINING_CAPABILITY_MISMATCH")
-    adapter = source_context.source_registry.resolve_owner(row.get("generator"))
-    source_witness, witness_reason = _verified_source_row_witness(
-        row, expected_adapter_id=adapter.descriptor.adapter_id)
+    capability = row["capability"]
+    source_witness, witness_reason = witness
     if source_witness is None:
         _invalid("LEARNING_FIRST_SOURCE_ROW_WITNESS_INVALID:" + str(witness_reason))
     strategy = source_frame_strategy(adapter.descriptor.adapter_id)
@@ -117,6 +120,10 @@ def prepare_learning_first_source_row(
         source_span=span, causal_prefix_end=span.end)
     projection = _learning_projection(
         tree, row, adapter.descriptor.adapter_id, task, frontier, policy)
+    frames = _numerical_frames(tree, span.end)
+    formal_projection = projection
+    if not frames:
+        projection = None
     if strategy.source_family is None:
         schemas, schema_map = (), SchemaTagMap(task.semantic_release, ())
     else:
@@ -132,23 +139,25 @@ def prepare_learning_first_source_row(
             "learning-first:" + adapter.descriptor.adapter_id + ":"
             + source_instance_id + ":" + str(position))
         for position, token_index in enumerate(row["tokens"]))
-    ast = StreamingAST(source_instance_id, atoms, (tree,))
+    ast = StreamingAST(source_instance_id, atoms, frames)
     profile = dict(
         source_context.release.execution_plan.capability_map[capability].provider_parameters)
     return _FactorySourceRow(
         row, adapter, None, profile or None, source_seed, source_each,
-        source_instance_id, (tree,), ast, projection, source_graph, config,
-        task, frontier, policy, (source_instance_id, (tree,)), projection,
+        source_instance_id, frames, ast, projection, source_graph, config,
+        task, frontier, policy, (source_instance_id, frames), formal_projection,
         frontier, source_witness)
 
 
 def prepare_learning_first_source_rows(
         source_context, authenticated, rows, *, source_seed, source_each):
+    entries = tuple((row, source_context.source_registry.resolve_owner(row.get("generator")))
+                    for row in rows)
+    witnesses = _verified_source_row_witnesses(
+        (row, adapter.descriptor.adapter_id) for row, adapter in entries)
     return tuple(
-        prepare_learning_first_source_row(
-            source_context, authenticated, row, capability=row["capability"],
-            source_seed=source_seed, source_each=source_each)
-        for row in rows)
+        _prepare_row(source_context, authenticated, row, adapter, witness, source_seed, source_each)
+        for (row, adapter), witness in zip(entries, witnesses, strict=True))
 
 
 __all__ = ("prepare_learning_first_source_rows",)

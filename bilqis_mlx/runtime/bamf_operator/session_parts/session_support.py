@@ -100,6 +100,10 @@ def _execution_context(
             run_dir, parent, host._accepted_cache, metrics=currentness_metrics)
     started = time.perf_counter() if performance_metrics is not None else None
     context = host.source_context(source_root=LEGACY_SOURCE.resolve())
+    # A resumed visit may draw from any admitted provider before a predicate draw.
+    if getattr(context, "source_root", None) == LEGACY_SOURCE.resolve():
+        from bilqis_mlx.grade_a_probe import read_sources
+        read_sources(context.source_root)
     if performance_metrics is not None:
         performance_metrics["accepted_source_context_wall_seconds"] = max(
             0.0, time.perf_counter() - started)

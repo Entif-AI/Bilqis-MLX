@@ -264,3 +264,21 @@ def test_stage_reuses_exact_issued_target_and_executes_only_candidate(monkeypatc
     assert pair.parent.cohort.training_family_ids == ('delivered',)
     assert pair.candidate.score('target') == (len(cases), len(cases))
     assert decision is None
+
+
+def test_rehearsal_uses_issued_parent_misses_without_rescoring(monkeypatch):
+    from bilqis_mlx.runtime import exact_miss_replay
+    issued, parent, cache, release, plan, target, solver = _fixture(monkeypatch, True, False)
+    capture = Mock(return_value=({'case_id': 'failed'},))
+    monkeypatch.setattr(exact_miss_replay, 'capture_accepted_parent_exact_misses', capture)
+    args = (parent, cache, release, plan, target, issued.visit)
+    assert pre.preflight_misses(issued, *args) == capture.return_value
+    assessment, instruments = capture.call_args.args
+    assert assessment is issued.assessment
+    assert tuple(item.case for item in instruments) == assessment.cohort.cases
+    assert solver.call_count == 1
+    with pytest.raises(BilqisError):
+        pre.preflight_misses(replace(issued), *args)
+    with pytest.raises(BilqisError):
+        pre.preflight_misses(issued, *args[:-1], replace(issued.visit, generation=2))
+    assert capture.call_count == 1

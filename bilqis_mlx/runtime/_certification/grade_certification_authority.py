@@ -170,24 +170,45 @@ def request_values(request: GradeCertificationRequest) -> dict:
     }
 
 
+def _learner_evidence_epoch(root, accepted, release):
+    from bilqis_mlx.runtime.accepted_corrections import AcceptedRuntimeHost
+    from bilqis_mlx.runtime.atlas_admission import read_accepted_atlas_lease_v2
+    from bilqis_mlx.runtime.atlas_flywheel_runtime import (
+        AcceptedAtlasFlywheelSupervisor, _accepted_selection,
+    )
+
+    host = AcceptedRuntimeHost(root)
+    lease = read_accepted_atlas_lease_v2(root, source_authority=host.source_authority())
+    if lease is None:
+        # ADR-149: the accepted planning epoch predates the admission selector.
+        from bilqis_mlx.runtime.priority_planning_owner import build_priority_planning_epoch
+        selection, _ = _accepted_selection(root)
+        context = host.source_context(source_root=None)
+        epoch = build_priority_planning_epoch(root, context, selection.path)
+        identity = epoch.checkpoint.sha256
+        step = epoch.checkpoint.optimizer_step
+    else:
+        state = AcceptedAtlasFlywheelSupervisor(root, None).load_state()
+        epoch = state.epoch
+        identity = state.learner_evidence.checkpoint_sha256
+        step = state.learner_evidence.optimizer_step
+    if (epoch.current_release.release_sha256 != release.release_sha256
+            or identity != accepted["checkpoint_sha256"]
+            or step != accepted["optimizer_step"]):
+        _invalid("BAMF_GRADE_CERTIFICATION_LEARNER_EVIDENCE_DRIFT")
+    return epoch.snapshot.qualification_epoch
+
+
 def current_components(run_dir: Path, policy: GradeCertificationPolicy):
     from bilqis_mlx.runtime.active_generated_grade import read_active_generated_grade
     from bilqis_mlx.runtime.atlas_admission import read_accepted_atlas_factory_release
-    from bilqis_mlx.runtime.atlas_flywheel_runtime import AcceptedAtlasFlywheelSupervisor
 
     active = read_active_generated_grade(Path(run_dir))
     accepted = _accepted_snapshot(Path(run_dir))
     release = read_accepted_atlas_factory_release(Path(run_dir))
-    state = AcceptedAtlasFlywheelSupervisor(Path(run_dir), None).load_state()
-    if (
-        state.epoch.current_release.release_sha256 != release.release_sha256
-        or state.learner_evidence.checkpoint_sha256 != accepted["checkpoint_sha256"]
-        or state.learner_evidence.optimizer_step != accepted["optimizer_step"]
-    ):
-        _invalid("BAMF_GRADE_CERTIFICATION_LEARNER_EVIDENCE_DRIFT")
-    learner_evidence_epoch = state.epoch.snapshot.qualification_epoch
-    active_obligations = tuple(
-        member.capability_id for member in active.definition.members)
+    learner_evidence_epoch = _learner_evidence_epoch(Path(run_dir), accepted, release)
+    active_obligations = tuple(dict.fromkeys(
+        member.capability_id for member in active.definition.members))
     protected, ordered, predecessor = _protected_evidence(
         Path(run_dir), active, active_obligations)
     requested_scope = tuple(dict.fromkeys((*active_obligations, *protected)))

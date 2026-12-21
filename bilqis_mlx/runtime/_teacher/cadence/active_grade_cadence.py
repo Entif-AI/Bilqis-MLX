@@ -10,11 +10,10 @@ from .active_grade_cadence_contracts import (
     ActiveGradeCadenceAuthorization,
     ActiveGradeCadenceDisposition,
     ActiveGradeCadencePhase,
-    CADENCE_POLICY_EPOCH,
     MAX_RECOVERY_ROUNDS,
     _issue_cadence_authorization,
 )
-from .active_grade_cadence_boundary import _latest_boundary, _persist_boundary
+from .active_grade_cadence_boundary import _persist_boundary
 from .active_grade_cadence_custody import read_current_cadence
 from .active_grade_cadence_policy import (
     context_matches,
@@ -24,11 +23,9 @@ from .active_grade_cadence_policy import (
     new_state,
     recovery_members,
 )
-from .active_grade_cadence_projection import (
-    consume_attempt,
-    reconcile_terminal_attempts,
-    replay_seed,
-)
+from .active_grade_cadence_projection import consume_attempt
+from .active_grade_cadence_restore import _restore_state
+from .active_grade_progression import _completed_pass, _new_failed_evidence, _progression_ready
 
 
 _RECOVERY_PHASES = (
@@ -58,102 +55,20 @@ def _next_phase(state):
     return ActiveGradeCadencePhase.BOUNDARY, MAX_RECOVERY_ROUNDS + 1
 
 
-def _attempt_epoch(attempts) -> int:
-    values = [
-        record.get("cadence_epoch")
-        for record, _capability, _outcome in attempts
-        if type(record.get("cadence_epoch")) is int
-    ]
-    return max(values, default=-1)
-
-
-def _seed_boundary(run_dir, state, frontier, census, boundary):
-    return new_state(
-        run_dir, state, frontier,
-        phase=ActiveGradeCadencePhase.BOUNDARY,
-        phase_round=MAX_RECOVERY_ROUNDS + 1,
-        phase_capability_ids=(),
-        deficit_evidence_sha256=boundary["deficit_evidence_sha256"],
-        member_census_sha256=census,
-        recovery_attempt_counts=dict(boundary["recovery_attempt_counts"]),
-        recovery_retained_counts=dict(boundary["recovery_retained_counts"]),
-        recovery_rejected_counts=dict(boundary["recovery_rejected_counts"]),
-        cadence_epoch=boundary["cadence_epoch"],
-        phase_sha256=boundary["phase_sha256"],
-    )
-
-
-def _restore_state(run_dir, state, lawful_frontier, member_order, census,
-                   deficit_digest, attempts):
-    context_changed = state is None or not context_matches(
-        state, lawful_frontier, census)
-    if context_changed:
-        boundary = _latest_boundary(run_dir, lawful_frontier, census)
-        seeded = None
-        if (boundary is not None
-                and boundary["cadence_epoch"] >= _attempt_epoch(attempts)):
-            seeded = _seed_boundary(
-                run_dir, state, lawful_frontier, census, boundary)
-        if seeded is None:
-            seeded = replay_seed(
-                run_dir, state, lawful_frontier, census, attempts)
-        if seeded is not None:
-            state = seeded
-        else:
-            reset_exposure = (
-                state is None
-                or state.active_grade_activation_sha256
-                != lawful_frontier.active_grade_activation_sha256
-                or state.policy_epoch != CADENCE_POLICY_EPOCH)
-            state = new_state(
-                run_dir, state, lawful_frontier,
-                phase=ActiveGradeCadencePhase.MAIN, phase_round=0,
-                phase_capability_ids=member_order,
-                deficit_evidence_sha256=deficit_digest,
-                member_census_sha256=census,
-                cadence_epoch=max(
-                    0 if state is None else state.cadence_epoch + 1,
-                    _attempt_epoch(attempts) + 1),
-                recovery_attempt_counts=(
-                    {} if reset_exposure else dict(state.recovery_attempt_counts)),
-                recovery_retained_counts=(
-                    {} if reset_exposure else dict(state.recovery_retained_counts)),
-                recovery_rejected_counts=(
-                    {} if reset_exposure else dict(state.recovery_rejected_counts)),
-            )
-    state = reconcile_terminal_attempts(run_dir, state, attempts)
-    if state.deficit_evidence_sha256 != deficit_digest:
-        if state.phase is ActiveGradeCadencePhase.BOUNDARY:
-            state = new_state(
-                run_dir, state, lawful_frontier,
-                phase=ActiveGradeCadencePhase.MAIN,
-                phase_round=0,
-                phase_capability_ids=member_order,
-                deficit_evidence_sha256=deficit_digest,
-                member_census_sha256=census,
-                cadence_epoch=state.cadence_epoch + 1,
-                recovery_attempt_counts={},
-                recovery_retained_counts={},
-                recovery_rejected_counts={},
-            )
-        else:
-            state = new_state(
-                run_dir, state, lawful_frontier,
-                phase=state.phase, phase_round=state.phase_round,
-                phase_capability_ids=state.phase_capability_ids,
-                attempted_capability_ids=state.attempted_capability_ids,
-                deficit_evidence_sha256=deficit_digest,
-                member_census_sha256=census,
-                cadence_epoch=state.cadence_epoch,
-                recovery_attempt_counts=dict(state.recovery_attempt_counts),
-                recovery_retained_counts=dict(state.recovery_retained_counts),
-                recovery_rejected_counts=dict(state.recovery_rejected_counts),
-            )
-    return state
+def _first_pass_group(epoch, members, authorized):
+    """Order already-authorized cumulative work without expanding the frontier."""
+    plan = getattr(epoch.current_release, "execution_plan", None)
+    grades = getattr(plan, "grades", ())
+    if any(set(grade.cumulative_scope) == set(members) for grade in grades):
+        for grade in grades:
+            subset = tuple(cap for cap in authorized if cap in grade.capabilities)
+            if subset:
+                return subset
+    return authorized
 
 
 def _issue_phase(run_dir, state, lawful_frontier, member_order, census,
-                 deficit_counts, deficit_digest, competence):
+                 deficit_counts, deficit_digest, competence, epoch):
     while True:
         ready_set = set(lawful_frontier.ready_capability_ids)
         ready = tuple(
@@ -171,13 +86,20 @@ def _issue_phase(run_dir, state, lawful_frontier, member_order, census,
             and capability not in deferred)
         authorized = tuple(
             capability for capability in unsatisfied if capability in ready_set)
+        if authorized and state.phase is ActiveGradeCadencePhase.MAIN:
+            authorized = _first_pass_group(epoch, member_order, authorized)
         if authorized:
             return _issue_cadence_authorization(
                 state, authorized, ActiveGradeCadenceDisposition.TEACHING)
         active_state = getattr(
             lawful_frontier.active_grade_state, "value",
             lawful_frontier.active_grade_state)
-        if active_state in {"COMPLETE", "GLOBAL_FIXED_POINT"}:
+        finished = _completed_pass(
+            run_dir, state, lawful_frontier, census, complete, deferred)
+        if active_state in {"COMPLETE", "GLOBAL_FIXED_POINT"} or (
+                finished and set(member_order) == ready_set | complete
+                and _progression_ready(
+                    run_dir, finished, lawful_frontier, epoch, member_order)):
             if state.phase is not ActiveGradeCadencePhase.BOUNDARY:
                 state = new_state(
                     run_dir, state, lawful_frontier,
@@ -224,7 +146,7 @@ def issue_active_grade_cadence(run_dir: Path, epoch, lawful_frontier, *, compete
         run_dir, state, lawful_frontier, member_order, census, deficit_digest, attempts)
     return _issue_phase(
         run_dir, state, lawful_frontier, member_order, census,
-        deficit_counts, deficit_digest, competence or {})
+        deficit_counts, deficit_digest, competence or {}, epoch)
 
 
 def record_active_grade_cadence_attempt(
@@ -257,7 +179,9 @@ def rearm_active_grade_acquisition(
     authorization.verify()
     state = authorization.state
     if (
-        authorization.disposition is not ActiveGradeCadenceDisposition.RECOVERY_EXHAUSTED
+        not (authorization.disposition is ActiveGradeCadenceDisposition.RECOVERY_EXHAUSTED
+             or (authorization.disposition is ActiveGradeCadenceDisposition.GRADE_COMPLETE
+                 and _new_failed_evidence(run_dir, lawful_frontier)))
         or state.phase is not ActiveGradeCadencePhase.BOUNDARY
         or authorization.authorized_capability_ids
     ):

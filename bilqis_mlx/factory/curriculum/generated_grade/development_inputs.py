@@ -6,29 +6,22 @@ from bilqis_mlx.factory.atlas_frontier_contracts import _bytes
 from bilqis_mlx.factory.atlas_frontier_selection import frontier_target_metrics
 from .candidate_inputs import _realization
 from .contracts import AcquisitionCostEvidence, CandidateDevelopmentEvidence, CostEvidenceKind
-from .cost_inputs import _measured_cost_profile
+from .cost_inputs import _family_capabilities, _measured_cost_profile
 
-def _reusable_constituent_value(
-    semantic_id: str,
-    graph: dict[str, set[str]],
-) -> int:
-    """Count compiled descendants that can reuse this semantic as a constituent."""
-    reusable = 0
-    for candidate in graph:
-        if candidate == semantic_id:
-            continue
-        pending = list(graph[candidate])
-        seen = set()
+def _reusable_constituent_values(graph: dict[str, set[str]]) -> dict[str, int]:
+    """Credit each reachable prerequisite once per dependent."""
+    counts = dict.fromkeys(graph, 0)
+    for candidate, prerequisites in graph.items():
+        pending = list(prerequisites)
+        seen = {candidate}
         while pending:
             current = pending.pop()
-            if current in seen:
+            if current in seen or current not in graph:
                 continue
-            if current == semantic_id:
-                reusable += 1
-                break
             seen.add(current)
-            pending.extend(graph.get(current, ()))
-    return reusable
+            counts[current] += 1
+            pending.extend(graph[current])
+    return counts
 
 
 def _minimal_contrast_value(
@@ -72,12 +65,13 @@ def _development_context(epoch, foot):
         semantic_specs.update(successor.curriculum.capability_map)
     return (
         graph, families, metrics, mastered_semantics, mastered_family_ids,
-        capability_definitions, semantic_specs)
+        capability_definitions, semantic_specs, _reusable_constituent_values(graph),
+        _family_capabilities(epoch))
 
 
 def _candidate_measurements(
     epoch, foot, learner, plan, semantic_id, graph, family_ids,
-    capability_ids, capability_definitions, semantic_specs, rows,
+    capability_ids, capability_definitions, semantic_specs, rows, family_capabilities,
 ):
     unmet = {
         reason.dependency_id
@@ -92,7 +86,7 @@ def _candidate_measurements(
         for prerequisite in sorted(graph[semantic_id]))
     measured_cost, learning_progress = _measured_cost_profile(
         epoch, learner, plan, foot, capability_ids, family_ids,
-        prerequisite_capabilities)
+        prerequisite_capabilities, family_capabilities=family_capabilities)
     cost = measured_cost or AcquisitionCostEvidence(
         CostEvidenceKind.BOOTSTRAPPED,
         "a09-unmet-prerequisite-slope/v1",
@@ -120,7 +114,7 @@ def _candidate_development_evidence(
     epoch, foot, learner, plan, semantic_id, context,
 ):
     (graph, families, metrics, mastered_semantics, mastered_family_ids,
-     capability_definitions, semantic_specs) = context
+     capability_definitions, semantic_specs, reuse_counts, family_capabilities) = context
     rows = tuple(item for item in epoch.closure.candidates
                  if item.semantic_id == semantic_id)
     capability_ids, anchors = _realization(epoch, semantic_id, rows)
@@ -134,9 +128,9 @@ def _candidate_development_evidence(
     (unmet, cost, learning_progress, modality_complete,
      answer_kinds, ast_burden) = _candidate_measurements(
         epoch, foot, learner, plan, semantic_id, graph, family_ids,
-        capability_ids, capability_definitions, semantic_specs, rows)
+        capability_ids, capability_definitions, semantic_specs, rows, family_capabilities)
     transfer = cost.transfer_savings
-    reusable_constituent_value = _reusable_constituent_value(semantic_id, graph)
+    reusable_constituent_value = reuse_counts[semantic_id]
     minimal_contrast_value = _minimal_contrast_value(
         semantic_id, families, mastered_semantics)
     return CandidateDevelopmentEvidence(

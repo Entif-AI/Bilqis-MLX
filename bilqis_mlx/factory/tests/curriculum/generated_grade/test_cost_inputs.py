@@ -66,6 +66,11 @@ class GeneratedGradeAcceptedCostEvidenceTests(AutonomyFixture, unittest.TestCase
             comparable = _measured_acquisition_cost(
                 epoch, SimpleNamespace(ledger=ledger), plan, foot,
                 ("UNMASTERED.CANDIDATE",), ("positive_identity",))
+            index = module._family_capabilities(epoch)
+        indexed, _ = _measured_cost_profile(
+            epoch, SimpleNamespace(ledger=ledger), plan, foot,
+            ("UNMASTERED.CANDIDATE",), ("positive_identity",), family_capabilities=index)
+        self.assertEqual(indexed, comparable)
         self.assertIs(comparable.status, CostEvidenceKind.MEASURED)
         self.assertEqual(comparable.units, 3)
 

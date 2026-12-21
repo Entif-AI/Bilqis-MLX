@@ -227,3 +227,79 @@ def test_exact_replay_does_not_duplicate_a_reserved_primary_lesson_row():
     assert rows.exact_replay_unavailable_reason == (
         "BAMF_EXACT_MISS_REPLAY_ALREADY_IN_LESSON")
     assert rows.exact_replay_selected_sha256 == "e" * 64
+
+
+def test_active_support_rotates_source_rows_within_one_enrollment():
+    from dataclasses import replace
+    from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import enrollment_seed
+
+    context = _BoundSourceContext()
+    count = DEFAULT_BINARY_BALANCE.minimum_total
+    plan = RehearsalPlan(
+        "Z.C2", "GENERATED-ZETA", (), ("Z.C1",), (),
+        "a" * 64, "c" * 64, "d" * 64, "b" * 64,
+        enrolled_support=(("Z.C1", count),))
+    samples = [materialize_rehearsal_rows(context, plan, i)
+               for i in range(1, count + 1)]
+    assert len({s.retention_support[0]["id"] for s in samples}) == count
+    seed = enrollment_seed(plan.active_grade_activation_sha256, "Z.C1")
+    assert {s.bindings[0]["seed"] for s in samples} == {seed}
+    changed = replace(plan, active_grade_activation_sha256="f"*64)
+    assert materialize_rehearsal_rows(context, changed, 1).bindings[0]["seed"] != seed
+
+
+def test_repeat_slots_revisit_current_misses_after_full_support_coverage():
+    context = _BoundSourceContext()
+    count = DEFAULT_BINARY_BALANCE.minimum_total
+    plan = RehearsalPlan(
+        "Z.C2", "GENERATED-ZETA", (), ("Z.C1",), (),
+        "a" * 64, "c" * 64, "d" * 64, "b" * 64,
+        enrolled_support=(("Z.C1", count),),
+        support_misses=(("Z.C1", (1, 3)),))
+    indices = [
+        int(materialize_rehearsal_rows(context, plan, n)
+            .retention_support[0]["id"].split(":")[-1])
+        for n in range(1, count + 3)]
+    assert sorted(indices[:count]) == list(range(count))
+    assert sorted(indices[count:]) == [1, 3]
+
+
+def test_target_practice_respects_the_primary_lesson():
+    context = _BoundSourceContext()
+    plan = RehearsalPlan(
+        "Z.C2", "GENERATED-ZETA", (), (), (),
+        "a" * 64, "c" * 64, "d" * 64, "b" * 64,
+        enrolled_support=(("Z.C2", DEFAULT_BINARY_BALANCE.minimum_total),))
+    first = materialize_rehearsal_rows(context, plan, 1)
+    assert len(first.retention_support) == 1
+    assert first.retention_support[0]["capability"] == plan.target_capability_id
+    duplicate = materialize_rehearsal_rows(
+        context, plan, 1, reserved_rows=first.retention_support)
+    assert not duplicate.retention_support
+    assert not duplicate.authorities
+
+
+def test_single_pass_skips_unused_support_predictions():
+    target = NS(target_grade_id="Z", protected_capability_ids=("Z.C1",),
+                affected_edges=())
+    active = NS(member_capability_ids=("Z.C1", "Z.C2"), activation_sha256="f" * 64,
+                definition=NS(definition_sha256="6" * 64))
+    context = NS(release=NS(execution_plan=NS(capability_map={"Z.C2": NS(grade_id="Z")})),
+                 execution_for=lambda _: NS(exam_item_count=12))
+    module = "bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal"
+    with patch(module + ".require_current_retention_plan",
+               return_value=(NS(digest="a" * 64), target)), patch(
+            module + ".current_structural_weaknesses", return_value=()), patch(
+            module + ".current_exact_misses", return_value=()), patch(
+            "bilqis_mlx.runtime.active_generated_grade.read_active_generated_grade",
+            return_value=active), patch(
+            "bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence.enrollment_misses",
+            return_value=(("Z.C1", (3,)),)) as score:
+        args = ("/run", object(), object(), context, NS(offer=NS(capability_id="Z.C2")))
+        plan = compile_rehearsal_plan(*args, steps_per_visit=12)
+        score.assert_not_called()
+        assert plan.enrolled_support == (("Z.C1", 12),)
+        assert plan.support_misses == ()
+        repeated = compile_rehearsal_plan(*args, steps_per_visit=13)
+        score.assert_called_once()
+        assert repeated.support_misses == (("Z.C1", (3,)),)

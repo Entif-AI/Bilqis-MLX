@@ -1,5 +1,5 @@
 """Current accepted-learner C05 observations, not certification authority."""
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from enum import Enum
 from fractions import Fraction
 
@@ -37,6 +37,7 @@ class CapabilityCompetence:
     target: CompetenceScore | None = None
     reference_conflict: bool = False
     currentness_issue: CompetenceEvidenceState | None = None
+    failed_obligations: tuple[str, ...] = ()
 
     @property
     def deficit(self):
@@ -48,6 +49,10 @@ class CapabilityCompetence:
 
     @property
     def priority(self):
+        # A failed obligation belongs to this checkpoint only. Give it a turn
+        # before publication makes that evidence stale.
+        if self.failed_obligations:
+            return -1, Fraction(0)
         # Fixed references are comparable across capabilities. Fresh target
         # samples identify possible weaknesses but cannot outrank established
         # reference deficits, especially when a perfect reference contradicts them.
@@ -64,7 +69,7 @@ class CapabilityCompetence:
     def state(self):
         if self.reference_conflict:
             return CompetenceEvidenceState.INCOMPATIBLE
-        if self.deficit is not None:
+        if self.deficit is not None or self.failed_obligations:
             return CompetenceEvidenceState.MEASURED_DEFICIENT
         if self.reference is not None or self.target is not None:
             return CompetenceEvidenceState.MEASURED_COMPETENT
@@ -74,6 +79,8 @@ class CapabilityCompetence:
         deficit = self.deficit
         if deficit is not None:
             reason = deficit.kind + "_DEFICIT"
+        elif self.failed_obligations:
+            reason = "FAILED_OBLIGATION"
         elif self.reference is not None:
             # A perfect comparable competence observation is not itself proof of
             # certification, coverage, or graduation debt. Those obligations and
@@ -87,7 +94,10 @@ class CapabilityCompetence:
             reason = self.currentness_issue.value
         else:
             reason = "UNMEASURED"
-        return {**asdict(self), "state": self.state.value, "reason": reason}
+        record = asdict(self)
+        if not self.failed_obligations:
+            del record["failed_obligations"]
+        return {**record, "state": self.state.value, "reason": reason}
 
 
 UNKNOWN_COMPETENCE = CapabilityCompetence()
@@ -260,3 +270,24 @@ def priority_competence_snapshot(run_dir, parent, cache, release, program, membe
     from .priority_rejection_replay import rejection_priority_snapshot
     snapshot = rejection_priority_snapshot(run_dir, parent, cache)
     return current_competence(parent, cache, release, program, members, snapshot[2]), snapshot
+
+
+def with_failed_obligations(competence, epoch, checkpoint_sha256, optimizer_step):
+    """Keep failed current obligations teachable without inventing a score."""
+    from bilqis_mlx.factory.autonomy import obligations_for_capability
+
+    latest = {r.obligation_id: r for r in epoch.evidence_ledger.receipts}
+    failed = {key for key, receipt in latest.items()
+              if not receipt.passed and receipt.checkpoint_sha256 == checkpoint_sha256
+              and receipt.optimizer_step == optimizer_step}
+    if not failed:
+        return competence
+    updated = dict(competence)
+    for capability, observation in competence.items():
+        obligations = obligations_for_capability(
+            epoch.current_release, capability, plan=epoch.autonomy_plan)
+        missing = tuple(item.obligation_id for item in obligations
+                        if item.obligation_id in failed)
+        if missing:
+            updated[capability] = replace(observation, failed_obligations=missing)
+    return updated

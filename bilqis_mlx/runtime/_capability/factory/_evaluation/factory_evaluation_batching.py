@@ -76,6 +76,14 @@ class PreparedFactoryEvaluation:
             self.authority.__post_init__()
 
 
+def _route_logits_valid(logits, masks):
+    """Only the kernel's excluded candidate slots may contain negative infinity."""
+    checks = tuple(
+        mx.all(mx.where(mask, mx.isfinite(values), values == -mx.inf))
+        for values, mask in zip(logits, masks, strict=True))
+    return mx.all(mx.stack(checks))
+
+
 def _issued_outputs_valid(outputs, *, numerically_finite: bool) -> bool:
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
         strict_mode_enabled,
@@ -250,9 +258,7 @@ def _execute_chunk(
             trajectory, route_logits = route_microbatch_trajectory(
                 parameters, hidden, kernel)
             trajectory_tensor = mx.stack(trajectory)
-            flat_logits = mx.concatenate(tuple(
-                value.reshape(-1) for value in route_logits))
-            route_finite_tensor = mx.all(mx.isfinite(flat_logits))
+            route_finite_tensor = _route_logits_valid(route_logits, kernel.candidate_masks)
             mx.eval(trajectory_tensor, *route_logits, route_finite_tensor)
             route_finite = bool(route_finite_tensor)
             trajectory_indices = np.asarray(

@@ -98,6 +98,13 @@ class PriorityPlanningCache:
         })
         return metrics
 
+    def evidence_changed(self) -> None:
+        """A new ledger at the same checkpoint invalidates phase reuse."""
+        self._learning_first_epoch_key = None
+        self._learning_first_authority_key = None
+        self._learning_first_lawful_frontier = None
+        self._learning_first_phase_reuse = None
+
     def accepted_publication(self) -> None:
         """Drop generation-owned objects while preserving host-only phase reuse."""
         from bilqis_mlx.runtime._learning_first.priority_frontier import (
