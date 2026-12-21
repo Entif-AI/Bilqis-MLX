@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from bilqis_mlx.errors import ErrorBus, SCHOOL
@@ -69,8 +71,52 @@ def _writer_temp(path: Path) -> bool:
     )
 
 
+# One single-writer session owns one validated tip. No historical records,
+# learners or tensors survive the session. Outside it, always audit the chain.
+_TIP = ContextVar("cadence_tip", default=None)
+
+
+@contextmanager
+def cadence_session():
+    token = _TIP.set(())
+    try:
+        yield
+    finally:
+        _TIP.reset(token)
+
+
+def _stamp(states):
+    if not states.exists():
+        return None
+    info = states.stat()
+    return (states.absolute(), info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _ordinary_session():
+    from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import strict_mode_enabled
+    return _TIP.get() is not None and not strict_mode_enabled()
+
+
+def _read_tip(states, digest):
+    state = cadence_state_from_record(_json(
+        states / f"{digest}.json", "BAMF_ACTIVE_GRADE_CADENCE_RECORD_INVALID"))
+    if state.cadence_sha256 != digest:
+        _invalid("BAMF_ACTIVE_GRADE_CADENCE_RECORD_INVALID")
+    return state
+
+
 def persist_cadence_state(run_dir: Path, state: ActiveGradeCadenceState) -> None:
     states = _states_root(run_dir)
+    ordinary = _ordinary_session()
+    if ordinary:
+        previous = read_current_cadence(run_dir)
+        if previous is not None and previous.cadence_sha256 == state.cadence_sha256:
+            return
+        state.verify()
+        if (state.predecessor_sha256 != (previous.cadence_sha256 if previous else None)
+                or state.revision != (previous.revision + 1 if previous else 0)):
+            _invalid("BAMF_ACTIVE_GRADE_CADENCE_CHAIN_DRIFT")
+        _TIP.set(())  # A failed publication must force reconstruction.
     states.mkdir(parents=True, exist_ok=True)
     path = states / f"{state.cadence_sha256}.json"
     record = state.to_record()
@@ -80,6 +126,8 @@ def persist_cadence_state(run_dir: Path, state: ActiveGradeCadenceState) -> None
     else:
         _durable_json(path, record)
     _write_pointer(run_dir, state.cadence_sha256)
+    if ordinary:
+        _TIP.set((_stamp(states), state.cadence_sha256))
 
 
 def _state_chain_tip(run_dir: Path) -> ActiveGradeCadenceState | None:
@@ -142,8 +190,17 @@ def boundary_predecessor(run_dir, state):
 def read_current_cadence(run_dir: Path) -> ActiveGradeCadenceState | None:
     """Read the unique chain tip and heal a missing/stale current pointer."""
     root = _root(run_dir)
-    tip = _state_chain_tip(run_dir)
     pointer = root / "current.json"
+    ordinary = _ordinary_session()
+    if ordinary:
+        states = _states_root(run_dir)
+        cached = _TIP.get()
+        if cached and cached[0] == _stamp(states) and pointer.exists():
+            record = _json(pointer, "BAMF_ACTIVE_GRADE_CADENCE_POINTER_INVALID")
+            if record == {"schema": CADENCE_POINTER_SCHEMA, "cadence_sha256": cached[1]}:
+                return _read_tip(states, cached[1])
+        _TIP.set(())
+    tip = _state_chain_tip(run_dir)
     if tip is None:
         if pointer.exists() or pointer.is_symlink():
             _invalid("BAMF_ACTIVE_GRADE_CADENCE_POINTER_INVALID")
@@ -159,7 +216,9 @@ def read_current_cadence(run_dir: Path) -> ActiveGradeCadenceState | None:
             _invalid("BAMF_ACTIVE_GRADE_CADENCE_POINTER_DRIFT")
     if pointed != tip.cadence_sha256:
         _write_pointer(run_dir, tip.cadence_sha256)
+    if ordinary:
+        _TIP.set((_stamp(states), tip.cadence_sha256))
     return tip
 
 
-__all__ = ("persist_cadence_state", "read_current_cadence")
+__all__ = ("cadence_session", "persist_cadence_state", "read_current_cadence")
