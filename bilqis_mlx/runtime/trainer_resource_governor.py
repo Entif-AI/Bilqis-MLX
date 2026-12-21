@@ -11,7 +11,8 @@ import sys
 import time
 
 from .memory_safety import (
-    TRAINER_MEMORY_CEILING_ENV, TrainerMemoryPolicy, process_memory_snapshot,
+    DEFAULT_SAMPLE_INTERVAL_MS, TRAINER_MEMORY_CEILING_ENV, TrainerMemoryPolicy,
+    process_memory_snapshot,
 )
 
 
@@ -20,6 +21,7 @@ GOVERNOR_MODEL = "CR-8s"
 GOVERNOR_ENV = "BILQIS_TRAINER_RESOURCE_GOVERNOR"
 SCHEMA = "bilqis.trainer-resource-governor.deh-guhbohnayhituh-cr8s/v1"
 MAX_UNAVAILABLE_FOOTPRINT_SAMPLES = 3
+HUMAN_TRAIN_SAMPLE_MS = 500
 
 
 @dataclass(frozen=True)
@@ -166,7 +168,9 @@ def supervise_running_process(
                     "RESOURCE_ENVELOPE_EXCEEDED", code,
                     "owned process tree physical footprint ceiling", maximum, count, warned,
                     policy.to_dict())
-        sleep(policy.sample_interval_seconds)
+        # A missing measurement must not extend the fail-closed retry window.
+        interval = policy.sample_interval_seconds
+        sleep(min(interval, DEFAULT_SAMPLE_INTERVAL_MS / 1000) if unavailable else interval)
 
 
 def _write_receipt(path: Path, result: GovernorResult, command) -> None:
@@ -201,12 +205,14 @@ def run_governed_command(
 
 
 def run_governed_train(raw_argv, *, run_dir: Path, ceiling_gib: float) -> int:
-    policy = TrainerMemoryPolicy.from_environment(ceiling_gib)
+    policy = TrainerMemoryPolicy.from_environment(
+        ceiling_gib, default_sample_ms=HUMAN_TRAIN_SAMPLE_MS)
     run_dir = Path(run_dir).expanduser()
     receipt = run_dir.parent / f".{run_dir.name}.trainer-resource-governor.json"
     command = [sys.executable, "-B", "-m", "bilqis_mlx.cli", *raw_argv]
     environment = dict(os.environ)
     environment[TRAINER_MEMORY_CEILING_ENV] = str(ceiling_gib)
+    environment.setdefault("BILQIS_TRAINER_MEMORY_SAMPLE_MS", str(HUMAN_TRAIN_SAMPLE_MS))
     result = run_governed_command(
         command, policy=policy, env=environment, receipt_path=receipt)
     if result.status in {"RESOURCE_ENVELOPE_EXCEEDED", "RESOURCE_GOVERNOR_UNAVAILABLE"}:
