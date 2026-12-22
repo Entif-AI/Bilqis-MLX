@@ -6,7 +6,7 @@ import time
 import mlx.core as mx
 
 from bilqis_mlx.b11_observation import attach_performance_observation
-from bilqis_mlx.errors import ErrorBus, SCHOOL
+from bilqis_mlx.errors import BilqisError, ErrorBus, SCHOOL, SEMANTIC_FRAME
 from bilqis_mlx.runtime.atlas_model import (
     bamf_microbatch_value_and_grad, bamf_value_and_grad, microbatch_compatible,
 )
@@ -60,7 +60,15 @@ def _learning_first_task_goals(source_context, row, semantic_release):
         "capability": capability,
         "operator_registry": source_context.operator_registry_for(semantic_release),
     }
-    goal, binding = lower(_source_view(row), **kwargs)
+    try:
+        goal, binding = lower(_source_view(row), **kwargs)
+    except BilqisError as error:
+        if (error.spec is not SEMANTIC_FRAME.BINDING.INVALID
+                or error.context.get("reason") != "BAMF_OPERATOR_IMPLEMENTATION_DRIFT"):
+            raise
+        # A transient source read may be inconsistent. Retry against the SAME
+        # declaration, never regenerate authority from potentially changed code.
+        goal, binding = lower(_source_view(row), **kwargs)
     return goal, resolve(row, goal, binding, **kwargs)
 
 

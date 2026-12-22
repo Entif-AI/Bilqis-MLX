@@ -1,7 +1,7 @@
 """Compatibility exports and session loop for the BAMF operator coordinator."""
 from __future__ import annotations
 
-from bilqis_mlx.errors import BilqisError, SCHOOL
+from bilqis_mlx.errors import BilqisError, SCHOOL, SEMANTIC_FRAME
 from bilqis_mlx.runtime.logical_batch import BamfLogicalBatchContract
 
 from .session_visit import ResourceRejectedVisit
@@ -45,6 +45,7 @@ def _terminal_visit_status(outcome):
         "HELD": "PRIORITY_HOLD",
         "RESOURCE_HOLD": "RESOURCE_HOLD",
         "ACTION_REQUIRED": "ACTION_REQUIRED",
+        "OPERATOR_RESTART_REQUIRED": "OPERATOR_RESTART_REQUIRED",
         "CERTIFICATION_FAILED": "CERTIFICATION_FAILED",
         "CERTIFICATION_SUPERSEDED": "CERTIFICATION_SUPERSEDED",
         "CERTIFICATION_POLICY_REQUIRED": "CERTIFICATION_POLICY_REQUIRED",
@@ -79,6 +80,14 @@ def _observed_visit_attempt(
                 **({"resource_holds": frozenset(resource_holds)}
                    if resource_holds else {}))
         except BilqisError as error:
+            if (error.spec is SEMANTIC_FRAME.BINDING.INVALID
+                    and error.context.get("reason") == "BAMF_OPERATOR_IMPLEMENTATION_DRIFT"):
+                observer.update(error_code=error.code, error_detail=error.context["reason"])
+                observer.finish("INTERRUPTED")
+                observed_progress(
+                    "Operator source changed or could not be verified; preserving accepted "
+                    "checkpoint. Restart with --resume from a consistent checkout.")
+                return "OPERATOR_RESTART_REQUIRED", False, False
             if not _stale_execution_cache(error) or stale_retry_armed:
                 raise
             observer.update(
@@ -222,7 +231,8 @@ def operate(
             resource_snapshot=resource_snapshot, monotonic=monotonic,
             visit_fn=visit_fn, observer_type=observer_type,
             emit_progress=emit_progress)
-        if before_stop is not None and status != "DISK_RESERVE_REACHED":
+        if before_stop is not None and status not in {
+                "DISK_RESERVE_REACHED", "OPERATOR_RESTART_REQUIRED"}:
             before_stop()
         current, elapsed_seconds, stop_receipt_sha256 = _finalize_stop(
             run_dir, status=status, minutes=minutes, max_visits=max_visits,

@@ -148,3 +148,36 @@ def test_corrupt_compiled_catalog_does_not_pin_unreadable_object(contexts, tmp_p
             plane.get_object(digest)
     finally:
         plane.close()
+
+
+def test_operator_drift_retries_original_registry_once(contexts, monkeypatch):
+    from bilqis_mlx.errors import BilqisError
+    from bilqis_mlx.semantics.cognitive_operators import registry as operators
+    context = contexts[0]
+    row = context.draw_rows(seed=52813, capability="B.AND", each=4)[0]
+    registry = operators.default_registry(SEMANTIC)
+    digest = operators._implementation_digest
+    monkeypatch.setattr(SourceExecutionContext, "operator_registry_for",
+                        lambda self, release: registry)
+    with evidence_mode(strict=False):
+        expected = prepare_learning_first_task_route(context, row, SEMANTIC)
+        checks = []
+
+        def transient(operator_id):
+            checks.append(operator_id)
+            return "0" * 64 if len(checks) == 1 else digest(operator_id)
+
+        monkeypatch.setattr(operators, "_implementation_digest", transient)
+        assert prepare_learning_first_task_route(context, row, SEMANTIC) == expected
+        assert checks == ["SELECT_BOOLEAN"] * 2
+
+        def persistent(operator_id):
+            checks.append(operator_id)
+            return "0" * 64
+
+        checks.clear()
+        monkeypatch.setattr(operators, "_implementation_digest", persistent)
+        with pytest.raises(BilqisError) as exc:
+            prepare_learning_first_task_route(context, row, SEMANTIC)
+        assert exc.value.context["reason"] == "BAMF_OPERATOR_IMPLEMENTATION_DRIFT"
+        assert checks == ["SELECT_BOOLEAN"] * 2
