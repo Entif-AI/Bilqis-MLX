@@ -27,6 +27,47 @@ from .pre_neural_journey_support import LEGACY, historical_school_release
 SEMANTIC = "b" * 64
 
 
+def test_visit_operator_validation_reused_only_for_current_registry(contexts, monkeypatch):
+    from bilqis_mlx.errors import BilqisError
+    from bilqis_mlx.semantics.cognitive_operators import registry as operators
+
+    context = contexts[0]
+    rows = context.draw_rows(seed=52813, capability="B.AND", each=4)
+    registry = operators.default_registry(SEMANTIC)
+    digest = operators._implementation_digest
+    checks = []
+
+    def count(operator_id, source=None):
+        checks.append(operator_id)
+        return digest(operator_id, source)
+
+    monkeypatch.setattr(operators, "_implementation_digest", count)
+    monkeypatch.setattr(SourceExecutionContext, "operator_registry_for",
+                        lambda self, release: registry)
+    cache = LearningFirstPreparationCache()
+    with evidence_mode(strict=False):
+        for row in rows:
+            actual = prepare_learning_first_task_route(context, row, SEMANTIC, cache=cache)
+            expected = prepare_learning_first_task_route(context, row, SEMANTIC)
+            assert actual == expected
+        assert checks == ["SELECT_BOOLEAN"] * (len(rows) + 1)
+        checks.clear()
+        # A newly constructed visit must validate live implementation again.
+        prepare_learning_first_task_route(
+            context, rows[0], SEMANTIC, cache=LearningFirstPreparationCache())
+        assert checks == ["SELECT_BOOLEAN"]
+        drifted = operators.default_registry(SEMANTIC)
+        monkeypatch.setattr(operators, "_implementation_digest",
+                            lambda operator_id: "0" * 64)
+        with pytest.raises(BilqisError) as exc:
+            cache.visit_operator_registry(drifted).resolve("SELECT_BOOLEAN")
+        assert exc.value.context["reason"] == "BAMF_OPERATOR_IMPLEMENTATION_DRIFT"
+    with evidence_mode(strict=True):
+        with pytest.raises(BilqisError) as exc:
+            cache.visit_operator_registry(registry).resolve("SELECT_BOOLEAN")
+        assert exc.value.context["reason"] == "BAMF_OPERATOR_IMPLEMENTATION_DRIFT"
+
+
 @pytest.fixture(scope="module")
 def contexts():
     release, graph = historical_school_release()

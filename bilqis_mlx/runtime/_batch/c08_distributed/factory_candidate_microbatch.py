@@ -43,7 +43,7 @@ from bilqis_mlx.runtime.atlas_training_authority import extend_training_dependen
 from bilqis_mlx.runtime.atlas_resources import partition_logical_batch
 
 
-def _learning_first_task_goals(source_context, row, semantic_release):
+def _learning_first_task_goals(source_context, row, semantic_release, *, cache=None):
     row = task_source_row(row)
     capability = source_context.release.execution_plan.capability_map.get(
         row.get("capability"))
@@ -52,13 +52,16 @@ def _learning_first_task_goals(source_context, row, semantic_release):
             SCHOOL.BAMF_TRAINING_ADAPTER.INVALID,
             reason="FACTORY_TRAINING_CAPABILITY_MISMATCH")
     lower, resolve = learning_first_task_goal_lowerer(capability.provider_id)
+    registry = source_context.operator_registry_for(semantic_release)
+    if cache is not None:
+        registry = cache.visit_operator_registry(registry)
     kwargs = {
         "semantic_release": semantic_release,
         "source_root": source_context.source_root,
         "graph": source_context.graph,
         "release": source_context.release,
         "capability": capability,
-        "operator_registry": source_context.operator_registry_for(semantic_release),
+        "operator_registry": registry,
     }
     goal, binding = lower(_source_view(row), **kwargs)
     return goal, resolve(row, goal, binding, **kwargs)
@@ -70,7 +73,8 @@ def prepare_learning_first_task_route(source_context, row, semantic_release, *, 
         row, semantic_release, source_context.release.release_sha256))
     prepared = None if cache is None else cache.get_task_inputs(key)
     if prepared is None:
-        goal, resolved = _learning_first_task_goals(source_context, row, semantic_release)
+        goal, resolved = _learning_first_task_goals(
+            source_context, row, semantic_release, cache=cache)
         prepared = prepare_task_goal_route(goal, resolved)
         if cache is not None:
             cache.put_task_inputs(key, prepared)
