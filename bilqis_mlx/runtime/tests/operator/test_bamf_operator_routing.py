@@ -11,6 +11,59 @@ from bilqis_mlx.runtime.bamf_operator.session import _visit, operate_bamf
 from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
 
 
+def test_source_atom_registry_is_reused_only_within_learning_first_treatment():
+    from bilqis_mlx.runtime.bamf_operator import session
+    from bilqis_mlx.source_adapters import school
+    from bilqis_mlx.source_adapters.atoms.authority import ROOT, canonical_graph_for
+    from bilqis_mlx.source_adapters.atom_binding import verify_source_row
+    from bilqis_mlx.source_adapters.copular import CAPABILITY, GENERATOR, ORACLE
+
+    graph = canonical_graph_for(GENERATOR, ROOT)
+    row = school.live_source_registry().require(GENERATOR, ORACLE).draw(
+        source_root=ROOT, graph=graph, course=None, capability=CAPABILITY,
+        seed=17, each=1)[0]
+
+    def treatment(*args, **kwargs):
+        assert canonical_graph_for(GENERATOR, ROOT) == graph
+        witness, reason = verify_source_row(
+            row, graph, source_root=ROOT, source_seed=17, source_each=1,
+            course=None, source_profile_parameters=None)
+        assert reason is None and witness is not None
+        return witness
+
+    with patch.object(school, "live_source_registry", wraps=school.live_source_registry) as build:
+        with patch.object(session, "_execute_selected_visit_impl", side_effect=treatment):
+            with evidence_mode(strict=True):
+                expected = session._execute_selected_visit(*([None] * 14))
+            assert build.call_count == 4
+            build.reset_mock()
+            with evidence_mode(strict=False):
+                assert session._execute_selected_visit(*([None] * 14)) == expected
+                assert build.call_count == 1
+                assert session._execute_selected_visit(*([None] * 14)) == expected
+                assert build.call_count == 2
+        # Publication and other unscoped callers never inherit the lookup cache.
+        assert canonical_graph_for(GENERATOR, ROOT) == graph
+        assert build.call_count == 3
+
+
+def test_source_atom_registry_scope_is_discarded_on_exception():
+    from bilqis_mlx.source_adapters import school
+    from bilqis_mlx.source_adapters.atoms.authority import (
+        _source_atom_registry, source_atom_registry_scope,
+    )
+
+    first, second = object(), object()
+    with patch.object(school, "live_source_registry", side_effect=[first, second]) as build:
+        with unittest.TestCase().assertRaisesRegex(RuntimeError, "interrupted"):
+            with source_atom_registry_scope(enabled=True):
+                assert _source_atom_registry() is first
+                assert _source_atom_registry() is first
+                raise RuntimeError("interrupted")
+        assert _source_atom_registry() is second
+        assert build.call_count == 2
+
+
 def _evidence_receipt():
     return {
         "schema": "bilqis.bamf.c16.3-candidate-evidence-reference/v1",
