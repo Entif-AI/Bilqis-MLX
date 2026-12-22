@@ -12,7 +12,7 @@ from bilqis_mlx.semantics.context_eligibility import (
 )
 from bilqis_mlx.semantics.frame_adapters.public_formal_grants import _envelope
 from bilqis_mlx.semantics.frame_adapters.registry import (
-    _bind_verified_source_row, source_frame_strategy,
+    _bind_verified_source_row, learning_batch_graph_resolver, source_frame_strategy,
 )
 from bilqis_mlx.semantics.frame_codec import SchemaTagEntry, SchemaTagMap
 from bilqis_mlx.semantics.frame_compiler import (
@@ -104,14 +104,15 @@ def _numerical_frames(tree, visible_end):
     return (tree,)
 
 
-def _prepare_row(source_context, authenticated, row, adapter, witness, source_seed, source_each):
+def _prepare_row(source_context, authenticated, row, adapter, witness, source_seed, source_each,
+                 resolve_graph):
     """Compile one already-selected lesson row without source/evidence replay."""
     capability = row["capability"]
     source_witness, witness_reason = witness
     if source_witness is None:
         _invalid("LEARNING_FIRST_SOURCE_ROW_WITNESS_INVALID:" + str(witness_reason))
     strategy = source_frame_strategy(adapter.descriptor.adapter_id)
-    _root, source_graph = strategy.graph_resolver(row)
+    _root, source_graph = resolve_graph(strategy, row)
     task, frontier, policy = public_training_context(
         authenticated.features.semantic_release, capability, len(row["tokens"]))
     span = SourceSpan(0, len(row["tokens"]))
@@ -155,8 +156,10 @@ def prepare_learning_first_source_rows(
                     for row in rows)
     witnesses = _verified_source_row_witnesses(
         (row, adapter.descriptor.adapter_id) for row, adapter in entries)
+    resolve_graph = learning_batch_graph_resolver()
     return tuple(
-        _prepare_row(source_context, authenticated, row, adapter, witness, source_seed, source_each)
+        _prepare_row(source_context, authenticated, row, adapter, witness, source_seed, source_each,
+                     resolve_graph)
         for (row, adapter), witness in zip(entries, witnesses, strict=True))
 
 

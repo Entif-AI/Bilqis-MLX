@@ -54,12 +54,15 @@ class LearningFirstHostPipelinePreparationTests(
         return parent, context, atlas_path, feature_path, rows, delivery, generation
 
     def test_ahead_preparation_never_issues_future_step_authority(self):
+        from bilqis_mlx import grade_a_probe
+
         _parent, context, _atlas_path, _feature_path, rows, _delivery, _generation = (
             self._case())
         authority = importlib.import_module(
             "bilqis_mlx.runtime.candidate.step_authority")
         before = authority.learning_first_step_authority_metrics_snapshot()
-        with evidence_mode(strict=False):
+        with evidence_mode(strict=False), patch.object(
+                grade_a_probe, "read_sources", wraps=grade_a_probe.read_sources) as read_sources:
             ahead = prepare_learning_first_source_inputs_ahead(
                 context, context._accepted_feature_context, rows,
                 source_seed=12345, source_each=4)
@@ -68,6 +71,7 @@ class LearningFirstHostPipelinePreparationTests(
         self.assertEqual(ahead.rows_sha256, content_digest(rows))
         self.assertTrue(all(
             item.source_witness is not None for item in ahead.source_rows))
+        self.assertEqual(read_sources.call_count, 1)
         self.assertEqual(before, after)
 
     def test_prepared_ahead_inputs_match_synchronous_learning_first_batch(self):
