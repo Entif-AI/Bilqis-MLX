@@ -55,11 +55,11 @@ def test_source_atom_registry_scope_is_discarded_on_exception():
 
     first, second = object(), object()
     with patch.object(school, "live_source_registry", side_effect=[first, second]) as build:
-        with unittest.TestCase().assertRaisesRegex(RuntimeError, "interrupted"):
+        with unittest.TestCase().assertRaises(KeyboardInterrupt):
             with source_atom_registry_scope(enabled=True):
                 assert _source_atom_registry() is first
                 assert _source_atom_registry() is first
-                raise RuntimeError("interrupted")
+                raise KeyboardInterrupt
         assert _source_atom_registry() is second
         assert build.call_count == 2
 
