@@ -152,6 +152,8 @@ def _add_training_execution_args(parser) -> None:
               f"values above {MAX_TRAINER_MEMORY_CEILING_GIB:g} GiB."))
     parser.add_argument("--timing-trace", action="store_true",
                         help="Write low-overhead nanosecond timing markers under runs/.timing-traces")
+    parser.add_argument("--profile-sampling", action="store_true",
+                        help="Diagnose live trainer wall time: sample Python stacks every 50 ms for up to 120 seconds; write a report beside the run")
     parser.add_argument("--source-prefetch-workers", type=int, choices=(0, 1, 2), default=2,
                         help="Pure host-side lesson prep workers; 2 workers + main MLX lane = 3 lanes")
     parser.add_argument("--flash-mode", action="store_true",

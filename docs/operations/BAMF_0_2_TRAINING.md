@@ -61,6 +61,28 @@ production disk floor and must not be reduced merely to make a run continue.
 policy. The human may later choose a different finite visit bound while preserving
 the same disk reserve and accepted custody.
 
+### Optional performance sampling
+
+Add `--profile-sampling` to an ordinary human training command only when
+diagnosing throughput:
+
+```sh
+npm run train -- --human-run --resume --run-dir /absolute/path/to/bamf-run \
+  --minutes 5 --reserve-gib 100 --profile-sampling
+```
+
+The governed trainer samples its operator-thread Python stack at approximately
+50 ms intervals for the first 120 seconds, or until a clean stop if sooner. It
+writes one diagnostic JSON report in `.trainer-profiles/` beside the run directory
+(for this example, `/absolute/path/to/.trainer-profiles/`). The report contains
+stack frequencies, sample count, elapsed time, and estimated missed intervals;
+the latter and maximum sample gap expose sampling bias when Python cannot run the
+sampler promptly. Native GPU internals and other threads are not sampled. This
+is diagnostic wall-clock evidence, not a learning or custody receipt. No
+sampling thread, report directory, or profile writes occur unless the flag is
+explicitly supplied on a live `--human-run`. Omit the flag for normal training
+and throughput acceptance measurements.
+
 The operator must never infer learning authority from L0-L4, a grade letter, source
 list order, a staged release, or an attractive dashboard value. The admitted Factory,
 retention and source authorities remain controlling.
