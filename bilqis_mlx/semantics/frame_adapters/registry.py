@@ -1,6 +1,7 @@
 """Source-owned frame registry behavior."""
 from __future__ import annotations
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Callable, Mapping
 from types import MappingProxyType
@@ -170,6 +171,23 @@ def source_frame_strategy(adapter_id: str, *, span: SourceSpan | None = None) ->
 
 def source_graph_for_adapter(adapter_id: str, row: dict | None = None):
     return source_frame_strategy(adapter_id).graph_resolver(row)
+
+
+def learning_batch_graph_resolver():
+    """Share only the pinned, row-invariant micro graph within a learning batch.
+
+    The first use still checks the source pins. Other strategies may depend on
+    row content and always run their own resolver. This closure is not an
+    evidence authority and must not be retained across batches.
+    """
+    pinned_micro = cache(_micro_graph)
+
+    def resolve(strategy, row):
+        if strategy.graph_resolver is _micro_graph:
+            return pinned_micro()
+        return strategy.graph_resolver(row)
+
+    return resolve
 
 def released_frame_adapter(
     source_adapter: RegisteredSourceAdapter,
