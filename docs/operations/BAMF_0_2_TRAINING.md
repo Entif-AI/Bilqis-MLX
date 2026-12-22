@@ -124,6 +124,14 @@ green tests are not neural-learning results. If a session stops on `HELD`, disk
 reserve, explicit visit/time limit, source/admission failure or another terminal,
 record that terminal rather than converting it into a success claim.
 
+Ordinary task lowering retries an operator implementation fingerprint mismatch
+once against the original declaration. If the mismatch persists, the trainer
+stops with `OPERATOR_RESTART_REQUIRED`, preserves accepted custody, and does
+not persist the prepared-task cache or count the interrupted visit as a learning
+rejection. Resume with the same command (`--resume`) from a consistent checkout;
+the new process will reconstruct its registry. Unrelated errors still follow
+their existing recovery policy.
+
 The full command semantics and observation schemas remain in
 `docs/operations/BAMF_0_2_RUNBOOK.md`; this C14 guide only states how the continuing
 developmental program composes those existing authorities.
