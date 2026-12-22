@@ -9,8 +9,7 @@ from ..semantics.frame_compiler import CompiledFrameBatch, FrameCompilerConfig
 from ..semantics.source_atom_binding import (
     SourceAtomHandoff, SourceRowWitness, _resolve_visible_atoms,
 )
-from .school import live_source_registry
-from .atoms.authority import project_verified_row, require_canonical_graph
+from .atoms.authority import _source_atom_registry, project_verified_row, require_canonical_graph
 from bilqis_mlx.b11_observation import note_provider_check, note_provider_draw
 
 
@@ -31,13 +30,13 @@ def _verified_source_row_witness(
     *,
     expected_adapter_id: str | None = None,
 ) -> tuple[SourceRowWitness | None, str | None]:
-    return _row_witness(row, expected_adapter_id, live_source_registry)
+    return _row_witness(row, expected_adapter_id, _source_atom_registry)
 
 
 def _verified_source_row_witnesses(entries):
     """Resolve the canonical registry once per upstream-verified draw."""
     from functools import cache
-    registry = cache(live_source_registry)
+    registry = cache(_source_atom_registry)
     return tuple(_row_witness(row, expected, registry) for row, expected in entries)
 
 
@@ -108,7 +107,7 @@ def verify_source_row(
             or not 1 <= source_each <= 128):
         return None, "SOURCE_ATOM_SOURCE_ROW_INVALID"
     try:
-        canonical = live_source_registry().resolve_owner(row["generator"])
+        canonical = _source_atom_registry().resolve_owner(row["generator"])
     except (KeyError, TypeError, ValueError, BilqisError):
         return None, "SOURCE_ATOM_SOURCE_ADAPTER_UNSUPPORTED"
     try:
