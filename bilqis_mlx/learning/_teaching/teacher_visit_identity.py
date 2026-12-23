@@ -128,15 +128,17 @@ def record_teacher_visit_receipt(identity: TeacherVisitIdentity) -> str:
     return digest_value
 
 
-def require_teacher_visit_receipt(identity: TeacherVisitIdentity) -> str:
-    """Require the source-side C03 receipt for an exact visit identity."""
+def require_teacher_visit_receipt(identity: TeacherVisitIdentity, *, allow_missing=False) -> str | None:
+    """Require the exact C03 receipt, or explicitly report unavailable history."""
     digest_value = teacher_visit_receipt_sha256(identity)
-    from bilqis_mlx.data_plane import data_plane
+    from bilqis_mlx.data_plane import DataPlaneError, data_plane
 
     expected = canonical(identity.to_record()).encode("utf-8")
     try:
         actual = data_plane().get_object(digest_value)
-    except ValueError:
+    except ValueError as error:
+        if allow_missing and str(error) == f"{DataPlaneError.OBJECT_MISSING.value}:{digest_value}":
+            return None
         invalid("TEACHER_VISIT_RECEIPT_MISSING")
     if actual != expected:
         invalid("TEACHER_VISIT_RECEIPT_DRIFT")

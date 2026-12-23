@@ -42,6 +42,7 @@ class HistoricalBamfBundle:
     records: dict
     optimizer_hyperparameters: object
     run_identity: object | None
+    accepted_candidate_identity_sha256: str | None = None
 
     @property
     def run_id(self) -> str:
@@ -70,6 +71,15 @@ class HistoricalBamfBundle:
     @property
     def teacher_state(self) -> dict:
         return dict(self.records["teacher_state"])
+
+    @property
+    def evaluation_contract(self) -> dict:
+        return dict(self.records["evaluation_contract"])
+
+    @property
+    def baseline_evidence(self):
+        value = self.records.get("baseline_evidence")
+        return None if value is None else dict(value)
 
     @property
     def championship_state(self):
