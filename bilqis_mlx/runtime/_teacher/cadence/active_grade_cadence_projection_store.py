@@ -15,7 +15,8 @@ def _digest(value) -> bool:
             and all(char in "0123456789abcdef" for char in value))
 
 
-def _projection_payload(attempts, pointer, student, seen_accepted):
+def _projection_payload(attempts, pointer, student, seen_accepted,
+                        missing_historical_attempts=0):
     return {
         "schema": _PROJECTION_SCHEMA,
         "run_id": student.run_id,
@@ -27,6 +28,8 @@ def _projection_payload(attempts, pointer, student, seen_accepted):
             for record, capability, outcome in attempts
         ],
         "seen_accepted_events": sorted(seen_accepted),
+        **({"missing_historical_attempts": missing_historical_attempts}
+           if missing_historical_attempts else {}),
     }
 
 
@@ -36,8 +39,11 @@ def _restore_projection(record):
         "accepted_acceptance_sha256", "attempts", "seen_accepted_events",
     }
     try:
-        if (not isinstance(record, dict) or set(record) != expected
+        if (not isinstance(record, dict)
+                or set(record) not in (expected, expected | {"missing_historical_attempts"})
                 or record.get("schema") != _PROJECTION_SCHEMA
+                or type(record.get("missing_historical_attempts", 0)) is not int
+                or record.get("missing_historical_attempts", 0) < 0
                 or not isinstance(record.get("run_id"), str) or not record["run_id"]
                 or type(record.get("accepted_generation")) is not int
                 or record["accepted_generation"] < 0
@@ -65,7 +71,7 @@ def _restore_projection(record):
         record["run_id"], record["accepted_generation"],
         record["accepted_manifest_sha256"], record["accepted_acceptance_sha256"],
     )
-    return tuple(attempts), seen, anchor
+    return tuple(attempts), seen, anchor, record.get("missing_historical_attempts", 0)
 
 
 def _restore_legacy_projection(record):
@@ -121,14 +127,15 @@ def _pending_attempts(attempts, cadence_state):
     )
 
 
-def _remember_projection(plane, root, tail, attempts, pointer, student, seen):
+def _remember_projection(plane, root, tail, attempts, pointer, student, seen,
+                         missing_historical_attempts=0):
     identity = tail["ledger_identity"]
     if identity is None:
         return
     plane.remember_event_projection(
         root, _PROJECTION_KEY, _PROJECTION_SCHEMA, identity,
         tail["indexed_bytes"], _projection_payload(
-            attempts, pointer, student, seen))
+            attempts, pointer, student, seen, missing_historical_attempts))
 
 
 __all__ = (

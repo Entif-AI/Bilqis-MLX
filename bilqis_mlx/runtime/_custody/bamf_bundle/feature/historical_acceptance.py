@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 from bilqis_mlx.runtime.bamf_bundle.atlas_admission import (
@@ -164,7 +165,7 @@ def load_historical_accepted_parent(
             or parent.generation + 1 != child.generation
             or parent.run_identity != child.run_identity):
         invalid("BAMF_GENERATION_ACCEPTANCE_DRIFT")
-    return parent, binding
+    return replace(parent, accepted_candidate_identity_sha256=binding.candidate_identity_sha256), binding
 
 
 def iter_accepted_bamf_history(
@@ -226,6 +227,7 @@ def iter_historical_bamf_history(
         root, manifest, bundle,
         expected_acceptance_sha256=acceptance,
         expected_candidate_identity_sha256=None)
+    bundle = replace(bundle, accepted_candidate_identity_sha256=binding.candidate_identity_sha256)
     while True:
         yield manifest, acceptance, bundle, binding
         if bundle.generation == 0:

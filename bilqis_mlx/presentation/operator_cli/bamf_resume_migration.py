@@ -26,19 +26,23 @@ def _ensure_resume_cadence_projection(args, run_dir: Path) -> None:
         authenticated_cadence_attempts, rebuild_authenticated_cadence_attempts,
     )
 
-    try:
-        authenticated_cadence_attempts(run_dir)
-        return
-    except BilqisError as error:
-        if not _cadence_projection_rebuild_required(error):
-            raise
-        if args.human_run is not True or args.dry_run:
-            raise
-
+    from .bamf_lifecycle_inputs import strict_mode_requested
+    from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
     from bilqis_mlx.runtime.bamf_operator.locking import bamf_operator_lock
-    with bamf_operator_lock(run_dir):
-        rebuild_authenticated_cadence_attempts(run_dir)
-    authenticated_cadence_attempts(run_dir)
+
+    # Resume preparation runs before the session establishes its mode.
+    with evidence_mode(strict=strict_mode_requested(args)):
+        try:
+            authenticated_cadence_attempts(run_dir)
+            return
+        except BilqisError as error:
+            if not _cadence_projection_rebuild_required(error):
+                raise
+            if args.human_run is not True or args.dry_run:
+                raise
+        with bamf_operator_lock(run_dir):
+            rebuild_authenticated_cadence_attempts(run_dir)
+        authenticated_cadence_attempts(run_dir)
 
 
 def _load_resume_generation_authority(args, run_dir: Path, pointer: Path):

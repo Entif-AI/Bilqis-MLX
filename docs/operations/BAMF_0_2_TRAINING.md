@@ -61,6 +61,18 @@ production disk floor and must not be reduced merely to make a run continue.
 policy. The human may later choose a different finite visit bound while preserving
 the same disk reserve and accepted custody.
 
+### Cold resume with incomplete historical evidence
+
+An ordinary human resume may report `CADENCE HISTORY DEGRADED` when a cold
+cadence reconstruction encounters historical legacy rejections or perfect-target
+skips whose original content-addressed authority or teacher receipt is missing.
+Only records with matching identity and content digests are eligible for omission. The unavailable
+attempts do not count toward cadence exposure; their journal entries and accepted
+checkpoints remain unchanged. The derived projection records the omitted count.
+Current-generation and portable authority failures, corrupted records, and
+`--strict-mode` reconstruction still require complete valid evidence. No receipt
+is manufactured to recover missing history.
+
 The operator must never infer learning authority from L0-L4, a grade letter, source
 list order, a staged release, or an attractive dashboard value. The admitted Factory,
 retention and source authorities remain controlling.

@@ -1,7 +1,10 @@
 """Durable authenticated terminal-attempt projection for #1333 cadence recovery."""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+
+from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import strict_mode_enabled
 
 from .active_grade_cadence_projection_store import (
     _LEGACY_PROJECTION_SCHEMA, _PROJECTION_KEY, _PROJECTION_SCHEMA,
@@ -104,6 +107,7 @@ def _authenticated_cadence_attempts(root: Path, cadence_state):
     plane = data_plane()
     state = plane.event_projection_state(root, _PROJECTION_KEY, _PROJECTION_SCHEMA)
     attempts, seen, anchor = (), set(), None
+    missing_historical_attempts = 0
     offset = 0
     identity = None
     pointer, student = _current_accepted(root)
@@ -123,7 +127,9 @@ def _authenticated_cadence_attempts(root: Path, cadence_state):
         restored = _restore_projection(state["payload"])
         if restored is None:
             _invalid(_REBUILD_REQUIRED)
-        attempts, seen, anchor = restored
+        attempts, seen, anchor, missing_historical_attempts = restored
+        if missing_historical_attempts and strict_mode_enabled():
+            _invalid(_REBUILD_REQUIRED)
         attempts = _pending_attempts(attempts, cadence_state)
         offset = state["indexed_bytes"]
         identity = state["ledger_identity"]
@@ -134,7 +140,8 @@ def _authenticated_cadence_attempts(root: Path, cadence_state):
     _require_incremental_anchor(pointer, student, anchor)
     projected, seen = _incremental_attempts(
         root, tail["events"], pointer, student, list(attempts), seen, anchor)
-    _remember_projection(plane, root, tail, projected, pointer, student, seen)
+    _remember_projection(plane, root, tail, projected, pointer, student, seen,
+                         missing_historical_attempts)
     return projected
 
 
@@ -144,9 +151,12 @@ def rebuild_authenticated_cadence_attempts(run_dir: Path):
     if not (root / "bamf-state.json").exists():
         return ()
     from bilqis_mlx.data_plane import data_plane
-    from .priority_rejection_replay import authenticated_rejection_event
+    from .priority_rejection_replay import (
+        HistoricalLegacyRejectionUnavailable, authenticated_rejection_event,
+    )
     from bilqis_mlx.runtime.bamf_bundle.publication.preflight import (
-        EVENT, PERFECT_TARGET_SKIPPED, authenticate_perfect_target_skip,
+        EVENT, PERFECT_TARGET_SKIPPED, HistoricalPerfectSkipUnavailable,
+        authenticate_perfect_target_skip,
     )
 
     plane = data_plane()
@@ -155,6 +165,9 @@ def rebuild_authenticated_cadence_attempts(run_dir: Path):
     accepted = _accepted_cadence_events(chain)
     seen = set()
     attempts = []
+    missing_historical_attempts = 0
+    tip_generation = max(chain, default=-1)
+    allow_degraded_history = not strict_mode_enabled()
     for event in tail["events"]:
         if not isinstance(event, dict):
             continue
@@ -176,16 +189,24 @@ def rebuild_authenticated_cadence_attempts(run_dir: Path):
         parent = chain.get(event.get("generation"))
         if parent is None:
             _invalid("BAMF_ACTIVE_GRADE_CADENCE_REJECTION_GENERATION_INVALID")
-        if event.get("event") == EVENT:
-            authenticate_perfect_target_skip(event, parent[0], parent[1])
-            outcome = PERFECT_TARGET_SKIPPED
-        else:
-            if not authenticated_rejection_event(event, parent[0], parent[1]):
-                _invalid("BAMF_ACTIVE_GRADE_CADENCE_REJECTION_EVENT_INVALID")
-            outcome = "REJECTED"
         capability = evidence.get("capability")
         if capability not in cadence.get("authorized_capability_ids", ()):
             _invalid("BAMF_ACTIVE_GRADE_CADENCE_REJECTION_EVENT_INVALID")
+        allow_missing = allow_degraded_history and event["generation"] < tip_generation
+        try:
+            if event.get("event") == EVENT:
+                authenticate_perfect_target_skip(
+                    event, parent[0], parent[1], allow_missing_historical_witness=allow_missing)
+                outcome = PERFECT_TARGET_SKIPPED
+            else:
+                if not authenticated_rejection_event(
+                        event, parent[0], parent[1], allow_missing_legacy_history=allow_missing):
+                    _invalid("BAMF_ACTIVE_GRADE_CADENCE_REJECTION_EVENT_INVALID")
+                outcome = "REJECTED"
+        except (HistoricalLegacyRejectionUnavailable, HistoricalPerfectSkipUnavailable):
+            # Never count unproved historical attempts as terminal exposure.
+            missing_historical_attempts += 1
+            continue
         attempts.append((cadence, capability, outcome))
     for key, (generation, event) in sorted(
             accepted.items(), key=lambda item: item[1][0]):
@@ -199,7 +220,14 @@ def rebuild_authenticated_cadence_attempts(run_dir: Path):
             or current[0].run_id != student.run_id):
         _invalid(_REBUILD_REQUIRED)
     projected = tuple(attempts)
-    _remember_projection(plane, root, tail, projected, pointer, student, seen)
+    _remember_projection(plane, root, tail, projected, pointer, student, seen,
+                         missing_historical_attempts)
+    if missing_historical_attempts:
+        logging.getLogger(__name__).warning(
+            "CADENCE HISTORY DEGRADED: omitted %d historical terminal attempt(s) "
+            "with unavailable CAS witnesses; accepted custody and current "
+            "rejection verification preserved. Strict replay requires original evidence.",
+            missing_historical_attempts)
     return projected
 
 
