@@ -61,6 +61,25 @@ production disk floor and must not be reduced merely to make a run continue.
 policy. The human may later choose a different finite visit bound while preserving
 the same disk reserve and accepted custody.
 
+### Experimental frame-factor memoization (#1715)
+
+Set `BILQIS_FRAME_FACTOR_MEMO=1` on the ordinary launch command to opt into
+invocation-local reuse of source-qualified child, schema-query and summary
+projections inside the compiled frame encoder:
+
+```sh
+BILQIS_FRAME_FACTOR_MEMO=1 python3 -m bilqis_mlx.cli train --human-run --resume \
+  --run-dir /absolute/path/to/bamf-run --minutes 5 --reserve-gib 100
+```
+
+Off by default. Source validation and gradient tracking remain in place. The
+cache is capped at 256 entries, scoped to the current encoder invocation and
+discarded on return or error. A full cache computes uncached rather than failing.
+No checkpoint format, disk cache, or cross-visit cache is introduced. Unset the
+variable to return to the baseline; this experiment does not change retention
+or scheduler policy. Compare the same batch/steps and checkpoint on both arms;
+whole-trainer gains are not established by a kernel benchmark.
+
 ### Optional performance sampling
 
 Add `--profile-sampling` to an ordinary human training command only when
