@@ -55,56 +55,6 @@ class AtlasResourcesTests(AtlasResourcesFixture):
         self.assertEqual(plan, plan_microbatches(
             rows, self.topology, self.budget))
 
-    def test_enriched_plan_is_explicit_and_preserves_all_rows(self):
-        for count in (33, 38, 39, 40):
-            with self.subTest(count=count):
-                rows = _rows(count)
-                standard = plan_microbatches(rows, self.topology, self.budget)
-                whole = plan_microbatches(
-                    rows, self.topology, self.budget, max_microbatch_size=40)
-                self.assertEqual(standard.microbatch_size, 32)
-                self.assertEqual(whole.microbatch_size, 40)
-                self.assertEqual(whole.groups, (tuple(range(count)),))
-                self.assertEqual(whole.logical_row_ids, standard.logical_row_ids)
-                self.assertEqual(whole.source_digest, standard.source_digest)
-                for limited in (
-                    replace(self.budget, allocation_bytes=standard.estimated_peak_bytes),
-                    replace(self.budget, position_budget=32 * 64),
-                ):
-                    self.assertEqual(plan_microbatches(
-                        rows, self.topology, limited, max_microbatch_size=40),
-                        plan_microbatches(rows, self.topology, limited))
-
-    def test_factory_enriched_plan_requires_governor_headroom_and_ordinary_mode(self):
-        from bilqis_mlx.runtime import factory_candidate_components as factory
-        from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
-        from bilqis_mlx.runtime.memory_safety import TrainerMemoryPolicy
-        from bilqis_mlx.runtime.trainer_resource_governor import GOVERNOR_ENV, GOVERNOR_MODEL
-
-        parent = SimpleNamespace(topology=self.topology)
-        rows = _rows(39)
-        whole = plan_microbatches(
-            rows, self.topology, self.budget, max_microbatch_size=40)
-        for strict, governed, warning, expected in (
-            (False, True, whole.estimated_peak_bytes, 40),
-            (False, True, whole.estimated_peak_bytes - 1, 32),
-            (True, True, whole.estimated_peak_bytes, 32),
-            (False, False, whole.estimated_peak_bytes, 32),
-        ):
-            with self.subTest(strict=strict, governed=governed, warning=warning), \
-                    evidence_mode(strict=strict), \
-                    patch.object(factory, "_resource_rows", return_value=rows), \
-                    patch.dict("os.environ", {GOVERNOR_ENV: GOVERNOR_MODEL if governed else ""}), \
-                    patch.object(TrainerMemoryPolicy, "from_environment", return_value=SimpleNamespace(warning_bytes=warning)):
-                plan, budget = factory._resource_plan(None, parent, self.budget)
-                self.assertEqual(plan.microbatch_size, expected)
-                self.assertEqual(plan.logical_row_ids, whole.logical_row_ids)
-                self.assertIs(budget, self.budget)
-        with evidence_mode(strict=False), \
-                patch.object(factory, "_resource_rows", return_value=_rows(41)), \
-                patch.dict("os.environ", {GOVERNOR_ENV: GOVERNOR_MODEL}):
-            self.assertEqual(factory._resource_plan(None, parent, self.budget)[0].microbatch_size, 32)
-
     def test_c02_delivered_row_identity_is_bound_to_compiler_frame_statistics(self):
         fixture = TrainingFixture()
         fixture.setUp()

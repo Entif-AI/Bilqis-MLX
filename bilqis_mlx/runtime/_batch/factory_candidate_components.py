@@ -13,8 +13,7 @@ from bilqis_mlx.runtime.atlas_model import (
     bamf_value_and_grad,
 )
 from bilqis_mlx.runtime.atlas_resources import (
-    ENRICHED_MICROBATCH_SIZE, STANDARD_MICROBATCH_SIZES,
-    FrameStats, MemoryBudget, ResourceRow, plan_microbatches,
+    FrameStats, MemoryBudget, MICROBATCH_SIZES, ResourceRow, plan_microbatches,
 )
 from bilqis_mlx.runtime.backbone_identity import execution_generation_digest
 from bilqis_mlx.runtime.bamf_bundle import (
@@ -172,28 +171,11 @@ def _resource_plan(prepared, parent, memory_budget):
     elif not isinstance(memory_budget, MemoryBudget):
         _invalid("FACTORY_TRAINING_MEMORY_BUDGET_INVALID")
     rows = _resource_rows(prepared)
-    # Only the ordinary governed path may try the enriched single launch.
-    # Keep the original budget/digest so OOM reconstruction and motif staging
-    # are unchanged. The extension must also fit the governor warning envelope.
-    if STANDARD_MICROBATCH_SIZES[0] < len(rows) <= ENRICHED_MICROBATCH_SIZE:
-        from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
-            strict_evidence_enabled,
-        )
-        from bilqis_mlx.runtime.memory_safety import TrainerMemoryPolicy
-        from bilqis_mlx.runtime.trainer_resource_governor import governor_active
-        if not strict_evidence_enabled() and governor_active():
-            plan = plan_microbatches(
-                rows, parent.topology, memory_budget,
-                max_microbatch_size=ENRICHED_MICROBATCH_SIZE,
-            )
-            if (plan.microbatch_size != ENRICHED_MICROBATCH_SIZE
-                    or plan.estimated_peak_bytes <= TrainerMemoryPolicy.from_environment().warning_bytes):
-                return plan, memory_budget
     # Choose the smallest supported cap that covers the full delivery so a
     # retry at the next smaller cap always reduces the actual group size.
     size_cap = next(
-        (size for size in reversed(STANDARD_MICROBATCH_SIZES) if size >= len(rows)),
-        STANDARD_MICROBATCH_SIZES[0],
+        (size for size in reversed(MICROBATCH_SIZES) if size >= len(rows)),
+        MICROBATCH_SIZES[0],
     )
     return plan_microbatches(
         rows, parent.topology, memory_budget, max_microbatch_size=size_cap,
