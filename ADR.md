@@ -4425,3 +4425,42 @@ candidate execution and its normal retention evaluator continue when only option
 adviser bytes are absent; and missing causal learner/AdamW or mandatory source/retention
 evidence still fails closed. Present-but-corrupted payloads must remain distinguishable
 from absent optional payloads and must not be silently downgraded.
+
+## ADR-162 | 2026-12-23 | Validate fixes before instantiating them whenever possible
+
+**Decision (user-directed):** Validate the proposed fix or optimization before
+instantiating it in production whenever feasible. Do not confuse a plausible
+intervention, a costly sampled stack, or passing tests with evidence that the
+intervention addresses the actual problem.
+
+1. Ground the hypothesis in product requirements, the current code and measured
+   behavior. For functional defects, reproduce or isolate the failure; for
+   performance, distinguish total observed cost from work that can actually be
+   removed. Rank candidates by recoverable impact, confidence, risk and diagnostic
+   cost. Record identified defects durably before moving on.
+2. Prefer the cheapest sufficient discriminating experiment before production
+   changes. For performance comparisons, hold checkpoint, capability, prepared
+   inputs, seeds, mode and relevant settings constant; account for warm-up,
+   ordering, unchanged-work controls, numerical equivalence and RAM/disk
+   consequences. Check gradient materialization, redundant forward passes,
+   batching, graph construction/recompilation, retained tensors, unnecessary
+   recursion and superlinear work, and unnecessary non-strict-mode computation
+   or rigor beyond the minimum Prepaying Semantics teaching thesis. Do not run
+   unauthorized student training or mutate a live run for diagnosis.
+3. When validation necessarily requires code, use the smallest isolated, bounded,
+   reversible probe or opt-in flag before production promotion. Specify what
+   evidence would justify promotion or rejection; inconclusive results do not
+   establish improvement. Document flags and remove abandoned experiments.
+4. Promote only interventions supported by appropriate evidence. After integration,
+   verify relevant behavior, resource bounds and the actual outcome; an isolated
+   speedup is not proof of whole-trainer throughput. Preserve learning semantics,
+   strict-mode guarantees, graceful degradation and the existing acceptance and
+   rollback authorities. Keep diagnostic spend proportional to the decision.
+
+**Evidence:** [#1708](https://github.com/Entif-AI/Bilqis-MLX/issues/1708) exposed
+the sequencing failure: microbatch changes were integrated and reverted before a
+matched-input comparison established any gain. [#1711](https://github.com/Entif-AI/Bilqis-MLX/issues/1711)
+demonstrated the preferred sequence with an isolated source-graph lookup probe
+before production implementation; end-to-end throughput remains to be measured.
+See [PM-2026-12-23-755](https://docs.google.com/spreadsheets/d/158DyAy0N4u_-B1N_No8pmorvr0CnXDz5YNxke34xbGo/edit#gid=1602481897&range=A1170:R1170)
+for the incident record.
