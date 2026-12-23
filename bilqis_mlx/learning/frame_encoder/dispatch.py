@@ -1,5 +1,7 @@
 """  dispatch for the existing frame encoder contract."""
 from __future__ import annotations
+from contextlib import ExitStack
+from bilqis_mlx.semantics.context_eligibility import source_lookup_enabled, source_lookup_scope
 
 from bilqis_mlx.learning.frame_embeddings import frame_factor_terms
 from bilqis_mlx.learning.frame_embeddings.memo import enabled, frame_factor_memo
@@ -43,8 +45,13 @@ def encode_frames(compiled: FrameEncoderInput | AtomicEncoderInput | CompiledEnc
     if not isinstance(parameters, Mapping):
         _invalid()
     if type(compiled) is CompiledEncoderInput:
-        if enabled():
-            with frame_factor_memo(parameters, compiled.features):
+        indexed, memoized = source_lookup_enabled(), enabled()
+        if indexed or memoized:
+            with ExitStack() as stack:
+                if indexed:
+                    stack.enter_context(source_lookup_scope())
+                if memoized:
+                    stack.enter_context(frame_factor_memo(parameters, compiled.features))
                 return _encode_compiled(
                     compiled, atom_vectors, parameters, atlas_selections=atlas_selections,
                     source_execution_authorities=source_execution_authorities)

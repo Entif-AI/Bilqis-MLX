@@ -80,6 +80,21 @@ variable to return to the baseline; this experiment does not change retention
 or scheduler policy. Compare the same batch/steps and checkpoint on both arms;
 whole-trainer gains are not established by a kernel benchmark.
 
+### Experimental frame-source indexing (#1721)
+
+Set `BILQIS_FRAME_SOURCE_INDEX=1` on the normal launch command to reuse existing
+Atlas categorical row maps and index approved frame handles and occurrence IDs
+within each compiled encoder invocation. Independent of
+`BILQIS_FRAME_FACTOR_MEMO`; both are off by default and may be combined.
+
+The index holds references to existing envelopes, not copies or tensors.
+At most 4,096 envelopes are indexed in an invocation (two maps, each with at
+most 4,096 entries). Further projections use the original linear lookup.
+Ambiguous occurrences remain invalid; all source checks still run.
+Indices are discarded on return or error; nothing is persisted to disk or across
+calls, visits, or checkpoints. Unset the variable to restore unindexed lookup.
+This experiment does not change the scheduler, retention, or memory governor.
+
 ### Optional performance sampling
 
 Add `--profile-sampling` to an ordinary human training command only when

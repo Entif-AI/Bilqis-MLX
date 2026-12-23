@@ -6,7 +6,7 @@ import mlx.core as mx
 from bilqis_mlx.runtime.model_topology_v2 import FEATURE_NONE_ROW, GenerationExtents
 from bilqis_mlx.semantics.atlas_features import AtlasFeatures, _factor_overflow
 from bilqis_mlx.semantics.atlas.snapshot import AtlasArtifactSelection
-from bilqis_mlx.semantics.context_eligibility import ApprovedContextProjection
+from bilqis_mlx.semantics.context_eligibility import ApprovedContextProjection, source_lookup_active
 from bilqis_mlx.semantics.frame_schema import FrameInstance
 from .common import FactorGate, _invalid
 from .memo import active_memo
@@ -59,12 +59,10 @@ class FrameFactorTerms:
 
 def _child_categorical_factors(parameters, request, features):
     """Typed child-frame factors; there is no invented semantic or graph row."""
-    types = dict(features.type_map)
-    roles = dict(features.role_map)
-    schemas = dict(features.schema_map)
-    source = next((
-        envelope for envelope in request.projection.envelopes
-        if envelope.frame_handle == request.frame_handle), None)
+    types, roles, schemas = (features.factor_indices if source_lookup_active()
+                             else (dict(features.type_map), dict(features.role_map),
+                                   dict(features.schema_map)))
+    source = request.projection.find_envelope(request.frame_handle)
     if (request.role_id not in roles or request.schema_id not in schemas
             or source is None
             or features.semantic_release != source.semantic_release):

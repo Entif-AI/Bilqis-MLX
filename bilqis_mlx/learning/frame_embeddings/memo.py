@@ -4,6 +4,7 @@ from contextvars import ContextVar
 import os
 
 from bilqis_mlx.semantics.atlas_features import _factor_overflow
+from bilqis_mlx.semantics.context_eligibility import source_lookup_active
 
 FLAG = "BILQIS_FRAME_FACTOR_MEMO"
 _MAX_ENTRIES = 256
@@ -40,8 +41,11 @@ class _FrameFactorMemo:
     def __init__(self, parameters, features):
         self.parameters = parameters
         self.features = features
-        self.roles = dict(features.role_map)
-        self.schemas = dict(features.schema_map)
+        if source_lookup_active():
+            _, self.roles, self.schemas = features.factor_indices
+        else:
+            self.roles = dict(features.role_map)
+            self.schemas = dict(features.schema_map)
         self.values = {}
         self.pending = None
 

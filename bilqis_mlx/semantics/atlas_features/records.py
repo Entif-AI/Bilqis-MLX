@@ -2,6 +2,7 @@
 from __future__ import annotations
 from dataclasses import asdict, dataclass
 from functools import cached_property
+from types import MappingProxyType
 import hashlib
 import json
 
@@ -138,6 +139,13 @@ class AtlasFeatures:
     @cached_property
     def _schema_by_id(self):
         return dict(self.schema_map)
+
+    @property
+    def factor_indices(self):
+        """Read-only views of existing owner indices; never copy the maps."""
+        return (MappingProxyType(self._type_by_id),
+                MappingProxyType(self._role_by_id),
+                MappingProxyType(self._schema_by_id))
 
     def features_for(
         self, concept: str | ConceptRef, role: str, schema: str, scope: str,

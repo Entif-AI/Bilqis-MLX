@@ -10,7 +10,7 @@ from .common import CHILD_FRAME_REQUEST_SCHEMA, FEATURE_REQUEST_SCHEMA, _invalid
 def _source_coordinates(projection, frame_handle, member_handle):
     if type(projection) is not ApprovedContextProjection:
         _invalid()
-    envelope = next((item for item in projection.envelopes if item.frame_handle == frame_handle), None)
+    envelope = projection.find_envelope(frame_handle)
     if envelope is None or type(envelope.frame) is not FrameInstance:
         _invalid()
     member = next((item for item in envelope.members if item.source_handle == member_handle), None)
@@ -24,9 +24,7 @@ def _source_coordinates(projection, frame_handle, member_handle):
 def _child_source_coordinates(projection, frame_handle, member_handle):
     if type(projection) is not ApprovedContextProjection:
         _invalid()
-    envelope = next((
-        item for item in projection.envelopes
-        if item.frame_handle == frame_handle), None)
+    envelope = projection.find_envelope(frame_handle)
     if envelope is None or type(envelope.frame) is not FrameInstance:
         _invalid()
     member = next((
@@ -38,12 +36,9 @@ def _child_source_coordinates(projection, frame_handle, member_handle):
         if binding.key != member.key or binding.child_frame is None:
             continue
         child = binding.child_frame
-        child_envelopes = tuple(
-            item for item in projection.envelopes
-            if item.frame.occurrence_id == child.occurrence_id)
-        if len(child_envelopes) != 1:
+        child_envelope = projection.find_unique_occurrence(child.occurrence_id)
+        if child_envelope is None:
             _invalid()
-        child_envelope = child_envelopes[0]
         actual = child_envelope.frame
         if (actual.content_digest != child.content_digest
                 or actual.parent_occurrence_id

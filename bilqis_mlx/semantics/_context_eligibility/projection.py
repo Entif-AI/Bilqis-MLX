@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import bilqis_mlx.semantics.context_eligibility as _api
+from .lookup import projection_indices
 
 
 @dataclass(frozen=True)
@@ -47,10 +48,25 @@ class ApprovedContextProjection:
             for member in frame.member_handles
         )
 
+    def find_envelope(self, handle: str):
+        indices = projection_indices(self)
+        if indices is not None and type(handle) is str:
+            return indices[0].get(handle)
+        return next((item for item in self.envelopes
+                     if item.frame_handle == handle), None)
+
+    def find_unique_occurrence(self, occurrence_id: str):
+        indices = projection_indices(self)
+        if indices is not None and type(occurrence_id) is str:
+            return indices[1].get(occurrence_id)
+        matches = tuple(item for item in self.envelopes
+                        if item.frame.occurrence_id == occurrence_id)
+        return matches[0] if len(matches) == 1 else None
+
     def frame(self, handle: str) -> FrameInstance | AtomicFrame:
-        for envelope in self.envelopes:
-            if envelope.frame_handle == handle:
-                return envelope.frame
+        envelope = self.find_envelope(handle)
+        if envelope is not None:
+            return envelope.frame
         _api._invalid("BAMF_CONTEXT_PROJECTION_HANDLE_NOT_APPROVED")
 
     def member(self, handle: str) -> RoleOccurrence | AtomicFrame:

@@ -61,6 +61,9 @@ from ._context_eligibility.results import (
 from ._context_eligibility.gate import (
     check_context_eligibility,
 )
+from ._context_eligibility.lookup import (
+    source_lookup_active, source_lookup_enabled, source_lookup_scope,
+)
 from ._context_eligibility.projection import (
     ApprovedContextProjection,
     project_context,
