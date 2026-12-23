@@ -117,6 +117,54 @@ def _skip_replay_fixture(monkeypatch, tmp_path):
     return issued, parent, cache, plane, journal, active_grade_cadence_replay
 
 
+def _authenticated_historical_skip(journal, event, parent, manifest):
+    from bilqis_mlx.runtime.bamf_bundle.feature.historical_custody import HistoricalBamfBundle
+    historical = HistoricalBamfBundle(
+        manifest={"run_id": parent.run_id, "generation": parent.generation,
+                  "optimizer": {"step": parent.retained_state.optimizer_step}},
+        topology=None, extents=None, provenance=None, optimizer_hyperparameters=None,
+        records={"outbox": [], "teacher_state": parent.teacher_state,
+                 "correction_frontier": parent.correction_frontier,
+                 "evaluation_contract": parent.evaluation_contract,
+                 "baseline_evidence": parent.baseline_evidence},
+        run_identity=parent.run_identity, accepted_candidate_identity_sha256='9'*64)
+    assert journal.authenticate_perfect_target_skip(
+        event, historical, manifest)['parent_correct'] == pre.C05_PROBE_EACH
+    for foreign in (None, '0'*64):
+        with pytest.raises(BilqisError):
+            journal.authenticate_perfect_target_skip(
+                event, replace(historical, accepted_candidate_identity_sha256=foreign),
+                manifest)
+    return historical
+
+
+def _assert_missing_teacher_witness_policy(monkeypatch, tmp_path, plane, journal, replay, event, parent, historical, manifest):
+    with pytest.raises(BilqisError):
+        journal.authenticate_perfect_target_skip(
+            event, parent, manifest)
+    with pytest.raises(BilqisError):
+        journal.authenticate_perfect_target_skip(
+            event, historical, manifest)
+    with pytest.raises(journal.HistoricalPerfectSkipUnavailable):
+        journal.authenticate_perfect_target_skip(
+            event, historical, manifest,
+            allow_missing_historical_witness=True)
+    with pytest.raises(BilqisError):
+        journal.authenticate_perfect_target_skip(
+            event, parent, manifest,
+            allow_missing_historical_witness=True)
+    tip = N(run_id=parent.run_id, generation=2, outbox=())
+    monkeypatch.setattr(replay, '_accepted_chain', lambda _: {
+        1: (historical, manifest), 2: (tip, '2'*64)})
+    monkeypatch.setattr(replay, '_current_accepted', lambda _: (
+        {'manifest_sha256': '2'*64, 'acceptance_sha256': '3'*64}, tip))
+    with evidence_mode(strict=False):
+        assert replay.rebuild_authenticated_cadence_attempts(tmp_path) == ()
+    state = plane.event_projection_state(tmp_path, replay._PROJECTION_KEY,
+                                         replay._PROJECTION_SCHEMA)
+    assert state['payload']['missing_historical_attempts'] == 1
+
+
 def test_skip_receipt_replays_neutrally_from_real_journal_and_cas(monkeypatch, tmp_path):
     from bilqis_mlx.data_plane import DataPlane, REBUILDABLE_OBJECT_REFERENCE_PREFIX
     from bilqis_mlx._data_plane.maintenance import gc_report
@@ -135,6 +183,8 @@ def test_skip_receipt_replays_neutrally_from_real_journal_and_cas(monkeypatch, t
         assert len(events) == 1
         assert events[0]['event'] == journal.EVENT
         assert journal.authenticate_perfect_target_skip(events[0], parent, cache.accepted_manifest_sha256)['parent_correct'] == pre.C05_PROBE_EACH
+        historical = _authenticated_historical_skip(
+            journal, events[0], parent, cache.accepted_manifest_sha256)
         teacher_receipt = teacher_visit_receipt_sha256(issued.visit)
         cache_reference = REBUILDABLE_OBJECT_REFERENCE_PREFIX + 'perfect-target-gc-fixture'
         dead = plane.put_object_reference(cache_reference, b'ordinary transient object')
@@ -177,9 +227,9 @@ def test_skip_receipt_replays_neutrally_from_real_journal_and_cas(monkeypatch, t
         with plane.transaction():
             plane._db.execute("DELETE FROM objects WHERE sha256=?", (teacher_receipt,))
             plane._db.execute("DELETE FROM archived_objects WHERE sha256=?", (teacher_receipt,))
-        with pytest.raises(BilqisError):
-            journal.authenticate_perfect_target_skip(
-                events[0], parent, cache.accepted_manifest_sha256)
+        _assert_missing_teacher_witness_policy(
+            monkeypatch, tmp_path, plane, journal, active_grade_cadence_replay,
+            events[0], parent, historical, cache.accepted_manifest_sha256)
     finally:
         plane.close()
 
