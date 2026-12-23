@@ -1,6 +1,6 @@
 """Execution half of one accepted C03 priority visit."""
 from dataclasses import dataclass, field
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.errors import ErrorBus, SCHOOL
 
@@ -38,17 +38,17 @@ def _candidate_currentness(selection, source_context, prepared_source_rows):
     from bilqis_mlx.runtime.bamf_bundle.currentness_transaction import (
         refresh_accepted_currentness,
     )
-    stage_started = time.perf_counter()
+    stage_started = diagnostic_clock()
     currentness_step = refresh_accepted_currentness(
         planning_generation._accepted_currentness, planning_generation._parent)
     timings = {
         "accepted_currentness_refresh_wall_seconds": (
-            time.perf_counter() - stage_started),
+            diagnostic_clock() - stage_started),
     }
-    stage_started = time.perf_counter()
+    stage_started = diagnostic_clock()
     parent, cache = selection.offer.require_current_parent(source_context)
     timings["accepted_parent_currentness_wall_seconds"] = (
-        time.perf_counter() - stage_started)
+        diagnostic_clock() - stage_started)
     lawful_frontier = selection._lawful_frontier
     if (lawful_frontier is None
             or getattr(lawful_frontier, '_planning_generation', None)
@@ -57,14 +57,14 @@ def _candidate_currentness(selection, source_context, prepared_source_rows):
     from bilqis_mlx.runtime.lawful_teaching_frontier import (
         require_bound_lawful_teaching_frontier,
     )
-    stage_started = time.perf_counter()
+    stage_started = diagnostic_clock()
     require_bound_lawful_teaching_frontier(
         lawful_frontier, source_context, parent, currentness_step=currentness_step)
     timings["lawful_frontier_currentness_wall_seconds"] = (
-        time.perf_counter() - stage_started)
+        diagnostic_clock() - stage_started)
     if selection.offer.capability_id not in set(lawful_frontier.ready_capability_ids):
         _invalid('BAMF_PRIORITY_SELECTION_OUTSIDE_LAWFUL_FRONTIER')
-    stage_started = time.perf_counter()
+    stage_started = diagnostic_clock()
     from .accepted_priority_candidate_execution import _require_current_visit
     _require_current_visit(
         parent, cache, selection.visit,
@@ -72,15 +72,15 @@ def _candidate_currentness(selection, source_context, prepared_source_rows):
         currentness_step=currentness_step,
         currentness_transaction=planning_generation._accepted_currentness)
     timings["teacher_visit_currentness_wall_seconds"] = (
-        time.perf_counter() - stage_started)
-    stage_started = time.perf_counter()
+        diagnostic_clock() - stage_started)
+    stage_started = diagnostic_clock()
     prepared_source = (
         selection.offer.require_current(source_context, parent)
         if prepared_source_rows is None else
         selection.offer.require_current(
             source_context, parent, prepared_rows=prepared_source_rows))
     timings["source_currentness_wall_seconds"] = (
-        time.perf_counter() - stage_started)
+        diagnostic_clock() - stage_started)
     source_observation = getattr(prepared_source, "_performance_observation", {})
     if isinstance(source_observation, dict):
         timings.update({
@@ -100,11 +100,11 @@ def _require_live_currentness_fence(
     from bilqis_mlx.runtime.bamf_bundle.currentness_transaction import (
         require_live_accepted_currentness_step,
     )
-    stage_started = time.perf_counter()
+    stage_started = diagnostic_clock()
     require_live_accepted_currentness_step(
         currentness_step, planning_generation._accepted_currentness, parent)
     currentness_timings["accepted_currentness_live_fence_wall_seconds"] = (
-        time.perf_counter() - stage_started)
+        diagnostic_clock() - stage_started)
     return sum(currentness_timings[name] for name in (
         "accepted_currentness_refresh_wall_seconds",
         "accepted_parent_currentness_wall_seconds",
@@ -164,10 +164,10 @@ def _refresh_candidate_step(binding):
     from bilqis_mlx.runtime.bamf_bundle.currentness_transaction import (
         refresh_accepted_currentness,
     )
-    started = time.perf_counter()
+    started = diagnostic_clock()
     refresh_accepted_currentness(
         binding.planning_generation._accepted_currentness, binding.parent)
-    elapsed = time.perf_counter() - started
+    elapsed = diagnostic_clock() - started
     return elapsed, {
         'accepted_currentness_refresh_wall_seconds': elapsed,
     }

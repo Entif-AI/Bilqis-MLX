@@ -1,7 +1,7 @@
 """Microbatch B11 execution and performance observation."""
 from __future__ import annotations
 
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.b11_observation import (
     attach_performance_observation, source_replay_observation,
@@ -62,7 +62,7 @@ def _microbatch_performance_observation(
         "b11_preflight_wall_seconds", "b11_autodiff_wall_seconds",
         "b11_gradient_finite_validation_wall_seconds", "b11_postflight_validation_wall_seconds")
     measured_root = sum(float(observation.get(name, 0.0) or 0.0) for name in root_names)
-    observation["b11_total_wall_seconds"] = float(time.perf_counter() - total_started)
+    observation["b11_total_wall_seconds"] = float(diagnostic_clock() - total_started)
     observation["b11_outer_other_wall_seconds"] = float(max(
         0.0, observation["b11_total_wall_seconds"] - measured_root))
     return observation
@@ -136,10 +136,11 @@ def _learning_first_microbatch_value_and_grad_impl(
             source_loss_multipliers=source_loss_multipliers))
     _require_materialized_finite_witness(
         finite_witness, "B11_GRADIENT_NONFINITE")
-    return finalize_microbatch_gradient(
+    result = finalize_microbatch_gradient(
         backend, batch, row_batches, None, executions, mean_loss, gradients,
         answer_plans=answer_plans, route_trajectory=route_trajectory,
         learning_first=True, numerical_finite_attested=True)
+    return attach_performance_observation(result, _timings)
 
 
 def _bamf_microbatch_value_and_grad_impl(
@@ -155,28 +156,28 @@ def _bamf_microbatch_value_and_grad_impl(
         return _learning_first_microbatch_value_and_grad_impl(
             backend, params, row_batches, answer_plans, targets, masks, cache,
             salience_supervision, source_loss_multipliers)
-    total_started = time.perf_counter()
+    total_started = diagnostic_clock()
     batch, salience_labels, generation, snapshot = _microbatch_request_context(
         backend, row_batches, answer_plans, targets, masks, salience_supervision)
     source_loss_multipliers = _normalize_source_loss_multipliers(
         row_batches, source_loss_multipliers)
     with source_replay_observation() as replay:
-        preflight_started = time.perf_counter()
-        stage_started = time.perf_counter()
+        preflight_started = diagnostic_clock()
+        stage_started = diagnostic_clock()
         _require_finite_tensor_tree(params, "B11_PARAMETER_NONFINITE")
-        finite_validation_wall_seconds = time.perf_counter() - stage_started
-        stage_started = time.perf_counter()
+        finite_validation_wall_seconds = diagnostic_clock() - stage_started
+        stage_started = diagnostic_clock()
         rebind_execution = _gradient_execution_rebinder(
             params, cache, spec=backend.topology, extents=batch.compiled.extents,
             generation=generation)
-        execution_rebinding_wall_seconds = time.perf_counter() - stage_started
+        execution_rebinding_wall_seconds = diagnostic_clock() - stage_started
         (route_vectorized, preflight_executions, refinement_selections, route_kernel,
          preflight_timings) = (
             _gradient_path(
                 backend, params, batch, row_batches, answer_plans, targets, masks,
                 generation, cache, rebind_execution, salience_supervision, snapshot,
                 salience_labels))
-        preflight_wall_seconds = time.perf_counter() - preflight_started
+        preflight_wall_seconds = diagnostic_clock() - preflight_started
         measured_preflight = (
             finite_validation_wall_seconds
             + execution_rebinding_wall_seconds
@@ -189,7 +190,7 @@ def _bamf_microbatch_value_and_grad_impl(
             generation, snapshot, rebind_execution, route_vectorized,
             preflight_executions, refinement_selections, route_kernel,
             salience_supervision, holder, source_loss_multipliers)
-        autodiff_started = time.perf_counter()
+        autodiff_started = diagnostic_clock()
         from bilqis_mlx.runtime.b11_source_execution_authority import (
             b11_source_authority_launch_epoch,
         )
@@ -200,17 +201,17 @@ def _bamf_microbatch_value_and_grad_impl(
                 answer_plans, targets, masks, salience_supervision, rebind_execution,
                 refinement_selections,
                 source_loss_multipliers=source_loss_multipliers)
-        autodiff_wall_seconds = time.perf_counter() - autodiff_started
-    stage_started = time.perf_counter()
+        autodiff_wall_seconds = diagnostic_clock() - autodiff_started
+    stage_started = diagnostic_clock()
     _require_materialized_finite_witness(
         finite_witness, "B11_GRADIENT_NONFINITE")
-    gradient_finite_validation_wall_seconds = time.perf_counter() - stage_started
-    stage_started = time.perf_counter()
+    gradient_finite_validation_wall_seconds = diagnostic_clock() - stage_started
+    stage_started = diagnostic_clock()
     result = finalize_microbatch_gradient(
         backend, batch, row_batches, preflight_executions,
         executions, mean_loss, gradients, answer_plans=answer_plans,
         route_trajectory=route_trajectory, numerical_finite_attested=True)
-    postflight_validation_wall_seconds = time.perf_counter() - stage_started
+    postflight_validation_wall_seconds = diagnostic_clock() - stage_started
     observation = _microbatch_performance_observation(
         result, replay, preflight_wall_seconds=preflight_wall_seconds,
         finite_validation_wall_seconds=finite_validation_wall_seconds,

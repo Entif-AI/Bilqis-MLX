@@ -1,7 +1,7 @@
 """C08 execution of source-bound Factory rows as scalar or true MLX microbatches."""
 from __future__ import annotations
 
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 import mlx.core as mx
 
@@ -149,13 +149,13 @@ def execute_factory_logical_batch(
     learning_first_cache = getattr(prepared, "learning_first_cache", None)
     task_hits_before = int(getattr(learning_first_cache, "task_hits", 0)) if strict else 0
     task_misses_before = int(getattr(learning_first_cache, "task_misses", 0)) if strict else 0
-    row_inputs_started = time.perf_counter() if strict else None
+    row_inputs_started = diagnostic_clock() if strict else None
     rows = tuple(_row_execution_inputs(
         source_context, compiled, feature_snapshot, generation,
         learning_first_cache=learning_first_cache)
         for compiled in prepared.compiled_rows)
     row_execution_inputs_wall_seconds = (
-        time.perf_counter() - row_inputs_started if strict else 0.0)
+        diagnostic_clock() - row_inputs_started if strict else 0.0)
     bound = tuple(item[0] for item in rows)
     authorities = tuple(item[1] for item in rows)
     targets = tuple(item[2] for item in rows)

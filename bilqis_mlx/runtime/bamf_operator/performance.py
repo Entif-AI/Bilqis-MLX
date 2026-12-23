@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-import time
+import resource
+import shutil
+import sys
+from bilqis_mlx.profiling import diagnostic_clock, profiling_enabled
 
 
 STEP_COST_FIELDS = (
@@ -210,6 +213,34 @@ def selected_source_visit_fields(observation) -> dict:
     }
 
 
+_DIAGNOSTIC_FIELDS = frozenset(PERFORMANCE_FIELDS + RETENTION_PROFILE_FIELDS) - {
+    "candidate_step_wall_seconds",
+}
+
+
+def without_disabled_diagnostics(fields):
+    if profiling_enabled():
+        return fields
+    return {key: value for key, value in fields.items() if key not in _DIAGNOSTIC_FIELDS}
+
+
+def diagnostic_resources(run_dir):
+    resource_fields = {}
+    if profiling_enabled():
+        try:
+            usage = resource.getrusage(resource.RUSAGE_SELF)
+            resource_fields['cpu_seconds'] = usage.ru_utime + usage.ru_stime
+            resource_fields['peak_rss_bytes'] = int(
+                usage.ru_maxrss * (1 if sys.platform == 'darwin' else 1024))
+        except (OSError, ValueError):
+            pass
+        try:
+            resource_fields['disk_free_bytes'] = shutil.disk_usage(run_dir).free
+        except OSError:
+            pass
+    return resource_fields
+
+
 def observe_completed_step(observer, step, candidate) -> None:
     """Publish only already-realized host facts; never affect execution."""
     if observer is None:
@@ -217,7 +248,7 @@ def observe_completed_step(observer, step, candidate) -> None:
     try:
         cost = getattr(step, "realized_cost", {})
         fields = {
-            name: cost[name] for name in STEP_COST_FIELDS
+            name: cost[name] for name in (STEP_COST_FIELDS if profiling_enabled() else ("candidate_step_wall_seconds",))
             if isinstance(cost, dict) and name in cost
         }
         payload = dict(
@@ -237,7 +268,10 @@ def observe_completed_step(observer, step, candidate) -> None:
 @contextmanager
 def measure_observed_phase(observer, field: str):
     """Time an existing host boundary without adding device synchronization."""
-    started = time.perf_counter()
+    if observer is None or not profiling_enabled():
+        yield
+        return
+    started = diagnostic_clock()
     try:
         yield
     finally:
@@ -245,9 +279,9 @@ def measure_observed_phase(observer, field: str):
             try:
                 stage = getattr(observer, "stage", None)
                 if callable(stage):
-                    stage(**{field: time.perf_counter() - started})
+                    stage(**{field: diagnostic_clock() - started})
                 else:
-                    observer.update(**{field: time.perf_counter() - started})
+                    observer.update(**{field: diagnostic_clock() - started})
             except Exception:
                 pass
 

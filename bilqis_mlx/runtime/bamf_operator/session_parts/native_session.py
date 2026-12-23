@@ -1,7 +1,7 @@
 """Native BAMF session bindings kept outside the top-level coordinator."""
 from __future__ import annotations
 
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 from functools import partial
 from bilqis_mlx.learning._atlas_candidate.identity_binding import (
     candidate_identity_metrics_delta, candidate_identity_metrics_snapshot,
@@ -163,7 +163,7 @@ def _prepare_championship_advisers(
     if not (strict or (roles and isinstance(policy, dict) and policy.get("distill", 0.0) != 0)):
         return None
     from bilqis_mlx.runtime.championship_advisers import prepare_championship_adviser_pool
-    started = time.perf_counter()
+    started = diagnostic_clock()
     pool = prepare_championship_adviser_pool(
         run_dir, parent, context, atlas_path, adviser_cache, reserve_gib=reserve_gib)
     unavailable = () if pool is None else getattr(pool, "unavailable", ())
@@ -182,7 +182,7 @@ def _prepare_championship_advisers(
         stage = getattr(observer, "stage", None)
         if callable(stage):
             stage(championship_prepare_wall_seconds=max(
-                0.0, time.perf_counter() - started))
+                0.0, diagnostic_clock() - started))
     return pool
 
 

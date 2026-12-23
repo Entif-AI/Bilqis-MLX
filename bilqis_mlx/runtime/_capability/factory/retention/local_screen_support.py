@@ -1,5 +1,5 @@
 """Shared helpers for the target-first FOUNDATION retention screen."""
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.runtime._factory_retention_support import (
     C05_PROBE_EACH,
@@ -32,7 +32,7 @@ def observe(observer, **fields):
 def elapsed(observer, field, started):
     if observer is None or started is None:
         return
-    observe(observer, **{field: max(0.0, time.perf_counter() - started)})
+    observe(observer, **{field: max(0.0, diagnostic_clock() - started)})
 
 
 def solver_profile(observer, prefix, *solvers):

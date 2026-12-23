@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import hashlib
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.errors import ErrorBus, SCHOOL
 from bilqis_mlx.learning.salience_teacher import AttentionFrontier
@@ -298,14 +298,14 @@ def issue_foundation_priority_authority(
             counter, planning_generation,
             cadence, selection_cadence)
     strict = _announce_offer_fanout(progress, ready_capabilities)
-    offer_fanout_started = time.perf_counter() if strict else None
+    offer_fanout_started = diagnostic_clock() if strict else None
     capabilities, offers = _priority_offers(
         source_context, parent, atlas_artifact_path, next_seed,
         planning_generation, lawful_frontier, ready_capabilities,
         planning_source_each,
         planning_cache=planning_cache)
     planning_offer_fanout_wall_seconds = (
-        max(0.0, time.perf_counter() - offer_fanout_started) if strict else None)
+        max(0.0, diagnostic_clock() - offer_fanout_started) if strict else None)
     if progress is not None:
         progress("teacher: ranking priority options")
     rejection_count, rejection_positions = (

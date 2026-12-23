@@ -211,11 +211,9 @@ def accumulate_logical_batch_gradients(
             or (execute_group is not None and not callable(execute_group))):
         _invalid("C08_LOGICAL_BATCH_GRADIENT_ARGUMENT_INVALID")
     plan.__post_init__()
-    from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
-        strict_evidence_enabled,
-    )
-    strict = strict_evidence_enabled()
-    started = time.perf_counter() if strict else None
+    from bilqis_mlx.profiling import profiling_enabled
+    measure = profiling_enabled()
+    started = time.perf_counter() if measure else None
     total_rows = len(plan.logical_row_ids)
     aggregate = None
     weighted_loss = mx.array(0.0, dtype=mx.float32)
@@ -226,18 +224,18 @@ def accumulate_logical_batch_gradients(
     group_execution_wall_seconds = 0.0
     aggregation_wall_seconds = 0.0
     reused_materialized_full_batch = False
-    b11_observation = _empty_b11_observation() if strict else None
+    b11_observation = _empty_b11_observation() if measure else None
     for group in plan.groups:
-        group_started = time.perf_counter() if strict else None
+        group_started = time.perf_counter() if measure else None
         microbatch = execute_group(group) if execute_group is not None and len(group) > 1 else None
-        if strict:
+        if measure:
             group_execution_wall_seconds += time.perf_counter() - group_started
         if microbatch is not None:
-            aggregation_started = time.perf_counter() if strict else None
+            aggregation_started = time.perf_counter() if measure else None
             aggregate, weighted_loss = _vectorized_group(
                 group, microbatch, plan, total_rows, aggregate, weighted_loss,
                 losses, b11_observation)
-            if strict:
+            if measure:
                 aggregation_wall_seconds += time.perf_counter() - aggregation_started
             reused_materialized_full_batch = (
                 len(plan.groups) == 1 and len(group) == total_rows)

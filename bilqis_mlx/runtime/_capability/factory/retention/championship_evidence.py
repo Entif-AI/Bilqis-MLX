@@ -1,5 +1,5 @@
 """Independent capability-local assessment evidence for championship authority."""
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.factory.assessment import AssessmentScopeContract
 from bilqis_mlx.generated_assessment import make_cohort
@@ -83,13 +83,13 @@ def championship_solver(source_context, candidate, artifact_path, instruments):
 def capability_championship_evidence(
         source_context, candidate_bundle, artifact_path, cache, capability_id,
         training, evidence_stage, *, observer=None):
-    started = time.perf_counter()
+    started = diagnostic_clock()
     instruments, contract = capability_championship_instruments(
         source_context, candidate_bundle, artifact_path, cache, capability_id)
     _observe(
         observer,
         championship_prepare_wall_seconds=max(
-            0.0, time.perf_counter() - started))
+            0.0, diagnostic_clock() - started))
     cases = tuple(item.case for item in instruments)
     execution = source_context.execution_for(capability_id)
     policy_sha256 = contract_digest({
@@ -111,19 +111,19 @@ def capability_championship_evidence(
         contract.source_sha256, policy_sha256,
         tuple(training[0]), tuple(training[1]), case_census_digest(cases),
         evidence_stage=evidence_stage)
-    started = time.perf_counter()
+    started = diagnostic_clock()
     solver, generation = championship_solver(
         source_context, candidate_bundle, artifact_path, instruments)
     _observe(
         observer,
         championship_solver_wall_seconds=max(
-            0.0, time.perf_counter() - started))
-    started = time.perf_counter()
+            0.0, diagnostic_clock() - started))
+    started = diagnostic_clock()
     assessment = evaluate_capabilities(solver, cohort, generation)
     _observe(
         observer,
         championship_candidate_wall_seconds=max(
-            0.0, time.perf_counter() - started))
+            0.0, diagnostic_clock() - started))
     if observer is not None:
         try:
             telemetry_for = getattr(solver, "telemetry_for", None)

@@ -1,7 +1,7 @@
 """True MLX microbatch execution while preserving row-scoped B11 evidence."""
 from __future__ import annotations
 
-import time
+from bilqis_mlx.profiling import diagnostic_clock, profiling_enabled, record_phase, record_count
 
 import mlx.core as mx
 
@@ -55,6 +55,8 @@ _DISPATCH_CHILD_FIELDS = (
 
 
 def _attach_dispatch_timings(timings, holder):
+    if not timings:
+        return
     children = holder.get("dispatch_timings", {})
     for key in _DISPATCH_CHILD_FIELDS:
         timings[key] = float(children.get(key, 0.0) or 0.0)
@@ -105,7 +107,7 @@ def _materialize_gradient(
         "b11_route_evidence_wall_seconds": 0.0,
         "b11_materialization_barrier_count": 1,
         "b11_host_readback_count": 0,
-    }
+    } if profiling_enabled() else {}
     autodiff_params = mlx_autodiff_parameter_tree(params)
     transformed_objective = objective
     if compact_learning_first:
@@ -118,20 +120,19 @@ def _materialize_gradient(
             full.update(current)
             return objective(full)
     if not route_vectorized:
-        started = time.perf_counter()
+        started = diagnostic_clock()
         mean_loss, gradients = mx.value_and_grad(transformed_objective)(autodiff_params)
-        timings["b11_autodiff_dispatch_wall_seconds"] = time.perf_counter() - started
+        record_phase(timings, "b11_autodiff_dispatch_wall_seconds", started)
         _attach_dispatch_timings(timings, holder)
         finite_witness = _finite_gradient_witness(mean_loss, gradients)
-        started = time.perf_counter()
+        started = diagnostic_clock()
         mx.eval(mean_loss, gradients, finite_witness)
-        timings["b11_autodiff_materialization_wall_seconds"] = (
-            time.perf_counter() - started)
+        record_phase(timings, "b11_autodiff_materialization_wall_seconds", started)
         return (
             mean_loss, gradients, holder.get("executions"), None,
             finite_witness, timings,
         )
-    started = time.perf_counter()
+    started = diagnostic_clock()
     if compact_learning_first:
         (mean_loss, route_trajectory), gradients = mx.value_and_grad(
             transformed_objective)(autodiff_params)
@@ -140,20 +141,19 @@ def _materialize_gradient(
         (mean_loss, route_hidden, route_trajectory, route_logits,
          refinement_route_logits), gradients = mx.value_and_grad(
             transformed_objective)(autodiff_params)
-    timings["b11_autodiff_dispatch_wall_seconds"] = time.perf_counter() - started
+    record_phase(timings, "b11_autodiff_dispatch_wall_seconds", started)
     _attach_dispatch_timings(timings, holder)
     finite_witness = _finite_gradient_witness(mean_loss, gradients)
     trajectory_indices = mx.stack(route_trajectory)
-    started = time.perf_counter()
+    started = diagnostic_clock()
     if compact_learning_first:
         mx.eval(mean_loss, gradients, trajectory_indices, finite_witness)
     else:
         mx.eval(
             mean_loss, gradients, route_hidden, trajectory_indices, route_logits,
             refinement_route_logits, finite_witness)
-    timings["b11_autodiff_materialization_wall_seconds"] = (
-        time.perf_counter() - started)
-    started = time.perf_counter()
+    record_phase(timings, "b11_autodiff_materialization_wall_seconds", started)
+    started = diagnostic_clock()
     route_context = holder.get("route_context")
     if (type(route_context) is not tuple
             or len(route_context) != _ROUTE_CONTEXT_FIELDS):
@@ -173,8 +173,8 @@ def _materialize_gradient(
             salience_supervision, refinement_selections, trajectory_indices, route_logits,
             refinement_route_logits,
             source_loss_multipliers=source_loss_multipliers)
-    timings["b11_host_readback_count"] = 1
-    timings["b11_route_evidence_wall_seconds"] = time.perf_counter() - started
+    record_count(timings, "b11_host_readback_count", 1)
+    record_phase(timings, "b11_route_evidence_wall_seconds", started)
     return (
         mean_loss, gradients, executions, route_trajectory,
         finite_witness, timings,
@@ -210,27 +210,23 @@ def _microbatch_objective(
         preflight_executions, refinement_selections, route_kernel,
         salience_supervision, holder, source_loss_multipliers,
         compiled_route=None, compact_learning_first=False):
-    dispatch_timings = {key: 0.0 for key in _DISPATCH_CHILD_FIELDS}
+    dispatch_timings = {key: 0.0 for key in _DISPATCH_CHILD_FIELDS} if profiling_enabled() else {}
     holder["dispatch_timings"] = dispatch_timings
 
     def objective(current):
         with defer_host_tensor_validation():
-            started = time.perf_counter()
+            started = diagnostic_clock()
             execution_binding = rebind_execution(current)
-            dispatch_timings["b11_autodiff_dispatch_rebind_wall_seconds"] += (
-                time.perf_counter() - started)
-            started = time.perf_counter()
+            record_phase(dispatch_timings, "b11_autodiff_dispatch_rebind_wall_seconds", started)
+            started = diagnostic_clock()
             producer, accepted_cache, _capture_derived_cache = _source_producer(
                 current, batch, generation, cache, execution_binding,
                 trace=True, snapshot=snapshot)
-            dispatch_timings["b11_autodiff_dispatch_source_producer_wall_seconds"] += (
-                time.perf_counter() - started)
-            started = time.perf_counter()
+            record_phase(dispatch_timings, "b11_autodiff_dispatch_source_producer_wall_seconds", started)
+            started = diagnostic_clock()
             hidden = _finalize_source_hidden(
                 producer, accepted_cache, batch, capture_derived_cache=False)
-            dispatch_timings[
-                "b11_autodiff_dispatch_source_hidden_graph_wall_seconds"
-            ] += time.perf_counter() - started
+            record_phase(dispatch_timings, "b11_autodiff_dispatch_source_hidden_graph_wall_seconds", started)
             if hidden.shape[0] != len(row_batches):
                 _invalid("B11_MICROBATCH_HIDDEN_BATCH_MISMATCH")
             if not route_vectorized:
@@ -241,14 +237,13 @@ def _microbatch_objective(
                     source_loss_multipliers)
             holder["route_context"] = (producer, accepted_cache, execution_binding)
             salience_hidden = hidden
-            started = time.perf_counter()
+            started = diagnostic_clock()
             refined, refinement_routing = batched_refine_hidden_with_routing(
                 current, row_batches, producer, hidden, refinement_selections)
             refinement_routing_loss = batched_refinement_routing_loss(
                 refinement_routing, len(row_batches))
-            dispatch_timings["b11_autodiff_dispatch_refinement_graph_wall_seconds"] += (
-                time.perf_counter() - started)
-            started = time.perf_counter()
+            record_phase(dispatch_timings, "b11_autodiff_dispatch_refinement_graph_wall_seconds", started)
+            started = diagnostic_clock()
             if compiled_route is None:
                 route_result = route_microbatch_loss_and_trajectory(
                     current, refined, route_kernel, salience_hidden=salience_hidden,
@@ -274,8 +269,7 @@ def _microbatch_objective(
                     route_logits = ()
                 else:
                     mean_loss, trajectory, route_logits = route_result
-            dispatch_timings["b11_autodiff_dispatch_route_graph_wall_seconds"] += (
-                time.perf_counter() - started)
+            record_phase(dispatch_timings, "b11_autodiff_dispatch_route_graph_wall_seconds", started)
             if compact_learning_first:
                 return mean_loss, trajectory
             return (
