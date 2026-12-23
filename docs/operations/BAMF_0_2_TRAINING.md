@@ -91,6 +91,18 @@ sampling thread, report directory, or profile writes occur unless the flag is
 explicitly supplied on a live `--human-run`. Omit the flag for normal training
 and throughput acceptance measurements.
 
+### Enriched logical batches
+
+Ordinary governed training may deliver 33–40 rows together in one physical
+microbatch (target rows plus support and rehearsal). This bounded extension
+requires the existing activation and position budgets and an analytical peak
+at or below the trainer memory governor's warning threshold. Otherwise the
+original 32-row cap applies. Strict mode, ungoverned runs and deliveries above
+40 rows retain the previous planner policy. A recoverable allocation failure
+at the extended cap restores the accepted state and retries at 32, preserving
+all logical rows and their identity. The existing physical-memory and disk
+guards remain active; the estimate is not a guarantee of actual peak RAM.
+
 The operator must never infer learning authority from L0-L4, a grade letter, source
 list order, a staged release, or an attractive dashboard value. The admitted Factory,
 retention and source authorities remain controlling.
