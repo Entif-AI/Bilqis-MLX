@@ -64,8 +64,16 @@ class AtlasResourcesTests(AtlasResourcesFixture):
             (123, 45, 678, "0.31.1"))
 
     def test_one_oom_retry_preserves_rows_seed_and_parent_then_exhausts_safely(self):
-        rows = _rows(32)
-        plan = plan_microbatches(rows, self.topology, self.budget)
+        self._assert_oom_retry(32, 32, 16)
+
+    def test_enriched_oom_retry_replans_all_rows_at_32(self):
+        self._assert_oom_retry(39, 40, 32)
+
+    def _assert_oom_retry(self, count, cap, retry_cap):
+        rows = _rows(count)
+        plan = plan_microbatches(
+            rows, self.topology, self.budget, max_microbatch_size=cap)
+        self.assertEqual(plan.microbatch_size, cap)
         state = RetryState.start(
             plan, retained_candidate_digest="a" * 64,
             optimizer_snapshot_digest="b" * 64)
@@ -94,7 +102,7 @@ class AtlasResourcesTests(AtlasResourcesFixture):
             state, oom(plan, 0), rows, self.topology, self.budget,
             restore=restore)
         self.assertEqual(retry.status, RetryStatus.RETRY_PENDING)
-        self.assertEqual(retry.current_plan.microbatch_size, 16)
+        self.assertEqual(retry.current_plan.microbatch_size, retry_cap)
         self.assertEqual(retry.current_plan.source_digest, plan.source_digest)
         self.assertEqual(retry.current_plan.logical_row_ids,
                          plan.logical_row_ids)

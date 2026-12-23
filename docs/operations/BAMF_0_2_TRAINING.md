@@ -61,6 +61,18 @@ production disk floor and must not be reduced merely to make a run continue.
 policy. The human may later choose a different finite visit bound while preserving
 the same disk reserve and accepted custody.
 
+### Enriched logical batches
+
+Ordinary governed training may deliver 33–40 rows together in one physical
+microbatch (target rows plus support and rehearsal). This bounded extension
+requires the existing activation and position budgets and an analytical peak
+at or below the trainer memory governor's warning threshold. Otherwise the
+original 32-row cap applies. Strict mode, ungoverned runs and deliveries above
+40 rows retain the previous planner policy. A recoverable allocation failure
+at the extended cap restores the accepted state and retries at 32, preserving
+all logical rows and their identity. The existing physical-memory and disk
+guards remain active; the estimate is not a guarantee of actual peak RAM.
+
 The operator must never infer learning authority from L0-L4, a grade letter, source
 list order, a staged release, or an attractive dashboard value. The admitted Factory,
 retention and source authorities remain controlling.

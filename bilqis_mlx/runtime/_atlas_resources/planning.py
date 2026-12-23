@@ -5,7 +5,7 @@ from dataclasses import asdict
 
 from ..model_topology_v2 import ModelTopologySpecV2
 from .contracts import (
-    FP32_BYTES, MICROBATCH_SIZES, BatchPlan, MemoryBudget, ResourceRow,
+    FP32_BYTES, MICROBATCH_SIZES, STANDARD_MICROBATCH_SIZES, BatchPlan, MemoryBudget, ResourceRow,
     _digest, _invalid,
 )
 
@@ -82,8 +82,10 @@ def plan_microbatches(
         for row in delivered_rows)
     resident = memory_budget.resident_bytes
     chosen = None
+    size_cap = (STANDARD_MICROBATCH_SIZES[0] if max_microbatch_size is None
+                else max_microbatch_size)
     for size in MICROBATCH_SIZES:
-        if max_microbatch_size is not None and size > max_microbatch_size:
+        if size > size_cap:
             continue
         groups = _contiguous_groups(len(delivered_rows), size)
         peaks = tuple(
