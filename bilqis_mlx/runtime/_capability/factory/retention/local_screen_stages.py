@@ -174,6 +174,59 @@ def target_stage(
     )
 
 
+def _protected_parent_assessment(
+        source_context, parent, artifact_path, plan, protected_instruments,
+        cache, protected_cohort, observer):
+    started = time.perf_counter() if observer is not None else None
+    protected_parent_solver = None
+    protected_parent_generation = cache.generation_binding
+    parent_identity = factory_parent_assessment_identity(
+        source_context, parent, cache, protected_cohort,
+        None, protected_parent_generation)
+    from .parent_question_cache import (enabled as question_cache_enabled,
+                                        use_parent_question_assessment)
+    indexed = question_cache_enabled()
+    cached_parent = None if indexed else lookup_parent_assessment(
+        parent_identity, protected_cohort, protected_parent_generation, scope=cache)
+    if cached_parent is None and not indexed:
+        protected_parent_solver, protected_parent_generation = factory_complete_solver(
+            source_context, parent, artifact_path, protected_instruments,
+            execution_cache=cache)
+    elapsed(observer, "retention_protected_parent_solver_wall_seconds", started)
+    started = time.perf_counter() if observer is not None else None
+    observe(
+        observer, retention_completed=2, retention_total=4,
+        retention_subject="fixed_school", retention_role="parent")
+    if cached_parent is None and indexed:
+        def build_solver(items):
+            nonlocal protected_parent_solver
+            protected_parent_solver, generation = factory_complete_solver(
+                source_context, parent, artifact_path, items, execution_cache=cache)
+            return protected_parent_solver, generation
+        protected_parent, parent_cache = use_parent_question_assessment(
+            parent_identity, protected_cohort, protected_parent_generation,
+            scope=cache, plan=plan, instruments=protected_instruments,
+            build_solver=build_solver)
+    elif cached_parent is None:
+        protected_parent, parent_cache = use_parent_assessment(
+            parent_identity, protected_parent_solver, protected_cohort,
+            protected_parent_generation, scope=cache)
+    else:
+        protected_parent, parent_cache = cached_parent
+    observe(
+        observer, retention_completed=3, retention_total=4,
+        retention_subject="fixed_school", retention_role="parent",
+        retention_stage_timing={
+            "subject": "fixed_school", "role": "parent",
+            "wall_seconds": (
+                0.0 if started is None else max(0.0, time.perf_counter() - started)),
+        })
+    elapsed(observer, "retention_protected_parent_wall_seconds", started)
+    observe(observer, retention_parent_cache_reused=parent_cache.reused)
+
+    return protected_parent, parent_cache, protected_parent_solver
+
+
 def protected_stage(
         source_context, parent, candidate_bundle, artifact_path,
         release, plan, target_plan, training, protected_rows, cache,
@@ -204,40 +257,9 @@ def protected_stage(
         rubric_sha256=plan.rubric_sha256,
         scope_sha256=target_plan.evaluation_scope_sha256,
         source_sha256=plan.source_sha256)
-    started = time.perf_counter() if observer is not None else None
-    protected_parent_solver = None
-    protected_parent_generation = cache.generation_binding
-    parent_identity = factory_parent_assessment_identity(
-        source_context, parent, cache, protected_cohort,
-        None, protected_parent_generation)
-    cached_parent = lookup_parent_assessment(
-        parent_identity, protected_cohort, protected_parent_generation, scope=cache)
-    if cached_parent is None:
-        protected_parent_solver, protected_parent_generation = factory_complete_solver(
-            source_context, parent, artifact_path, protected_instruments,
-            execution_cache=cache)
-    elapsed(observer, "retention_protected_parent_solver_wall_seconds", started)
-    started = time.perf_counter() if observer is not None else None
-    observe(
-        observer, retention_completed=2, retention_total=4,
-        retention_subject="fixed_school", retention_role="parent")
-    if cached_parent is None:
-        protected_parent, parent_cache = use_parent_assessment(
-            parent_identity, protected_parent_solver, protected_cohort,
-            protected_parent_generation, scope=cache)
-    else:
-        protected_parent, parent_cache = cached_parent
-    observe(
-        observer, retention_completed=3, retention_total=4,
-        retention_subject="fixed_school", retention_role="parent",
-        retention_stage_timing={
-            "subject": "fixed_school", "role": "parent",
-            "wall_seconds": (
-                0.0 if started is None else max(0.0, time.perf_counter() - started)),
-        })
-    elapsed(observer, "retention_protected_parent_wall_seconds", started)
-    observe(observer, retention_parent_cache_reused=parent_cache.reused)
-
+    protected_parent, parent_cache, protected_parent_solver = _protected_parent_assessment(
+        source_context, parent, artifact_path, plan, protected_instruments,
+        cache, protected_cohort, observer)
     started = time.perf_counter() if observer is not None else None
     protected_candidate_solver, protected_candidate_generation = factory_complete_solver(
         source_context, candidate_bundle, artifact_path, protected_instruments,
