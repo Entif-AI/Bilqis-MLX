@@ -5,6 +5,7 @@ from bilqis_mlx.runtime.model_topology_v2 import ModelTopologySpecV2
 from bilqis_mlx.runtime.model_topology_v2 import expected_bamf_shapes
 import mlx.core as mx
 from bilqis_mlx.runtime.autodiff_trace import host_tensor_validation_enabled
+from bilqis_mlx.learning.frame_embeddings.memo import active_memo
 from .contracts import (
     INNER, WIDTH, _invalid,
 )
@@ -16,8 +17,11 @@ def _norm(value, gamma):
 
 
 def _encode_one(members, factors, parameters):
+    memo = active_memo(parameters)
+    projections = None if memo is None else memo.projections(factors)
     u = members @ parameters["frame.member_value"].T
-    q = factors.schema128 @ parameters["frame.query_schema"].T
+    q = (factors.schema128 @ parameters["frame.query_schema"].T
+         if projections is None else projections[0])
     k = members @ parameters["frame.member_key"].T
     attention = mx.softmax((q @ k.T) / INNER**.5, axis=-1)
     query = u @ parameters["frame.interact_query"].T
@@ -27,9 +31,11 @@ def _encode_one(members, factors, parameters):
     v = _norm(u + interaction @ parameters["frame.interact_output"].T,
               parameters["frame.interact_norm"])
     pooled = attention @ u + mx.sigmoid(parameters["frame.pool_gate"]) * (attention @ v)
-    summary = (factors.schema128 + factors.mean_role128) / 2
+    summary = (((factors.schema128 + factors.mean_role128) / 2)
+               @ parameters["frame.project_summary"].T
+               if projections is None else projections[1])
     return _norm(pooled @ parameters["frame.project_output"].T +
-                 summary @ parameters["frame.project_summary"].T, parameters["frame.norm"])
+                 summary, parameters["frame.norm"])
 
 
 def _validate_vectors(atom_vectors, counts):
