@@ -1,5 +1,5 @@
 """Ordinary C05 screen over one target's generation-bound protection plan."""
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.runtime._factory_retention_support import _cohort
 from bilqis_mlx.runtime.capability_retention import EvidenceKind
@@ -69,7 +69,7 @@ def foundation_local_retention_screen(
         rubric_sha256=plan.rubric_sha256,
         scope_sha256=target_plan.evaluation_scope_sha256,
         source_sha256=plan.source_sha256)
-    started = time.perf_counter() if observer is not None else None
+    started = diagnostic_clock() if observer is not None else None
     decision = finalize_target_first_local_candidate(
         target, policy, cohort, target_pair, protected_pair,
         retention_protection_plan_sha256=plan.digest,

@@ -1,7 +1,7 @@
 """Source, mentor, capture, and shadow helpers for candidate-horizon execution."""
 from __future__ import annotations
 
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 def _mentor_observation(
         adviser_pool, source_rows, lesson, selection, capture, optimizer_step,
@@ -25,7 +25,7 @@ def _mentor_observation(
     from bilqis_mlx.runtime.championship_advisers import (
         championship_mentor_supervision,
     )
-    started = time.perf_counter()
+    started = diagnostic_clock()
     mentor_kwargs = {}
     if prepared_instruments is not None:
         mentor_kwargs["prepared_instruments"] = prepared_instruments
@@ -40,7 +40,7 @@ def _mentor_observation(
                 if isinstance(record, dict) else 0.0)
             observer.update(
                 adviser_wall_seconds=float(current or 0.0)
-                + max(0.0, time.perf_counter() - started))
+                + max(0.0, diagnostic_clock() - started))
         except Exception:
             pass
     if supervision is None:
@@ -144,14 +144,14 @@ def _observe_shadow_rung(
         context, candidate, atlas_path, selection, run_dir, parent, cache, capture):
     if ordinal not in shadow_rungs:
         return shadow_parent_correct
-    probe_started = time.perf_counter()
+    probe_started = diagnostic_clock()
     probe = shadow_probe_fn(
         context, candidate, atlas_path, selection.offer.capability_id,
         run_dir=run_dir, parent_correct=shadow_parent_correct,
         accepted_parent=parent, execution_cache=cache)
     capture.record_multifidelity_rung(
         step=ordinal, target_probe=probe,
-        probe_wall_seconds=max(0.0, time.perf_counter() - probe_started))
+        probe_wall_seconds=max(0.0, diagnostic_clock() - probe_started))
     return (
         probe.get("parent_correct")
         if shadow_parent_correct is None else shadow_parent_correct)
@@ -189,13 +189,13 @@ def _step_source_inputs(source_lane, rows, ordinal, prepared_host_step, *, measu
             0.0, 0.0, 0.0, pipeline_kwargs,
         )
 
-    source_started = time.perf_counter() if measure else None
+    source_started = diagnostic_clock() if measure else None
     wait_before = (
         float(source_lane.metrics.wait_seconds)
         if measure and source_lane is not None else 0.0)
     lesson, source_rows, enrichment_rows, rehearsal_rows = _lesson_for_step(
         source_lane, rows, ordinal)
-    source_seconds = (time.perf_counter() - source_started) if measure else 0.0
+    source_seconds = (diagnostic_clock() - source_started) if measure else 0.0
     wait_seconds = (
         max(0.0, float(source_lane.metrics.wait_seconds) - wait_before)
         if measure and source_lane is not None else 0.0)

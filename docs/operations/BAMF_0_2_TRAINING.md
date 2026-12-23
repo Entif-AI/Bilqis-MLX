@@ -102,7 +102,10 @@ npm run train -- --human-run --resume --run-dir /absolute/path/to/bamf-run \
   --minutes 5 --reserve-gib 100 --profile-sampling
 ```
 
-The governed trainer samples its operator-thread Python stack at approximately
+Without this flag, detailed diagnostic phase clocks, B11 observations, and
+operator CPU/RSS/disk probes are disabled. Basic progress, resource admission,
+and mandatory memory-governor checks remain active. With the flag, diagnostic
+phase timing remains enabled throughout the command. The governed trainer samples its operator-thread Python stack at approximately
 50 ms intervals for the first 120 seconds, or until a clean stop if sooner. It
 writes one diagnostic JSON report in `.trainer-profiles/` beside the run directory
 (for this example, `/absolute/path/to/.trainer-profiles/`). The report contains

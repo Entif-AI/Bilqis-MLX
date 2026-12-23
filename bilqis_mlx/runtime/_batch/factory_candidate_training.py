@@ -1,7 +1,7 @@
 """Production C02 composition for one source-qualified BAMF candidate step."""
 from __future__ import annotations
 
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.errors import BilqisError
 from bilqis_mlx.runtime.atlas_resources import MemoryBudget
@@ -72,10 +72,10 @@ def _prepare_candidate_step_inputs(
         strict_mode_enabled,
     )
     strict = strict_mode_enabled()
-    start = time.perf_counter() if strict else 0.0
+    start = diagnostic_clock() if strict else 0.0
     if candidate_step_started_at is None:
-        candidate_step_started_at = time.perf_counter() if strict else 0.0
-    binding_started = time.perf_counter() if strict else None
+        candidate_step_started_at = diagnostic_clock() if strict else 0.0
+    binding_started = diagnostic_clock() if strict else None
     cache, generation = _candidate_cache_and_generation(
         run_dir, source_context, parent, candidate, currentness_transaction,
         accepted_cache=accepted_cache)
@@ -88,10 +88,10 @@ def _prepare_candidate_step_inputs(
             pipeline_host_preparation_wall_seconds, pipeline_host_overlap_wall_seconds,
             pipeline_host_wait_wall_seconds,
             pipeline_accelerator_wait_for_host_wall_seconds,
-            time.perf_counter() - binding_started)
+            diagnostic_clock() - binding_started)
         if strict else {"candidate_step_started_at": candidate_step_started_at})
     semantic_context_materialized_in_step = semantic_context is None
-    pre_neural_started = time.perf_counter() if strict else None
+    pre_neural_started = diagnostic_clock() if strict else None
     prepared = prepare_factory_training_batch(
         source_context, parent, atlas_artifact_path, feature_artifact_path,
         delivered_rows, generation, capability=capability, delivery=delivery,
@@ -115,7 +115,7 @@ def _prepare_candidate_step_inputs(
             name: float(value) for name, value in prepared_observation.items()
             if name.startswith(("factory_", "pipeline_"))
         })
-    salience_started = time.perf_counter() if strict else None
+    salience_started = diagnostic_clock() if strict else None
     supervision = None
     if salience_provider is not None:
         from bilqis_mlx.runtime.salience_training import prepare_salience_training
@@ -125,11 +125,11 @@ def _prepare_candidate_step_inputs(
             prepared, source_context, salience_provider(prepared))
     if strict:
         stage_metrics["salience_preparation_wall_seconds"] = (
-            time.perf_counter() - salience_started if salience_provider is not None
+            diagnostic_clock() - salience_started if salience_provider is not None
             else 0.0)
         stage_metrics["pre_neural_source_compile_wall_seconds"] = (
             float(upstream_pre_neural_source_compile_wall_seconds)
-            + time.perf_counter() - pre_neural_started)
+            + diagnostic_clock() - pre_neural_started)
     return (
         start, cache, generation, stage_metrics, prepared, supervision,
         semantic_context_materialized_in_step,
@@ -191,7 +191,7 @@ def _require_mentor_supervision_timed(
         source_seed, stage_metrics):
     if mentor_supervision is None:
         return
-    started = time.perf_counter()
+    started = diagnostic_clock()
     _require_mentor_supervision_current(
         mentor_supervision, observation, parent, cache, teacher_strategy, source_seed)
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
@@ -199,7 +199,7 @@ def _require_mentor_supervision_timed(
     )
     if strict_mode_enabled():
         stage_metrics["mentor_supervision_currentness_wall_seconds"] = (
-            time.perf_counter() - started)
+            diagnostic_clock() - started)
 
 
 def execute_factory_candidate_step(

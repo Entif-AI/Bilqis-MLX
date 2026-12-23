@@ -3,7 +3,7 @@ from dataclasses import replace
 from bilqis_mlx.errors import ErrorBus, SCHOOL
 import json
 from pathlib import Path
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 from bilqis_mlx.learning._atlas_candidate.identity_binding import (
     candidate_identity_for_canonical_consumer,
 )
@@ -255,7 +255,7 @@ def _select_strict_priority_visit(
             continue
         planning_offer = by_id[option.stable_id]
         offer = planning_offer
-        materialization_started = time.perf_counter()
+        materialization_started = diagnostic_clock()
         try:
             offer.require_current(source_context, parent)
         except ValueError:
@@ -283,7 +283,7 @@ def _select_strict_priority_visit(
                 holds.append((option.stable_id, 'SOURCE_OFFER_HELD'))
                 continue
         materialization_wall = max(
-            0.0, time.perf_counter() - materialization_started)
+            0.0, diagnostic_clock() - materialization_started)
         return _selected_priority_result(
             run_dir, source_context, parent, cache, projection, epoch, teacher,
             dict(qualified.ranked.tiers)[option.stable_id], option, offer, school,

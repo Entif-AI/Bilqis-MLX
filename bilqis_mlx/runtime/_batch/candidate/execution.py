@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.runtime.bamf_bundle import is_authenticated_generation_feature_context
 from bilqis_mlx.runtime.bamf_bundle.admission import (
@@ -127,7 +128,7 @@ def _execute_training_and_admission(
             mentor_supervision=mentor_supervision,
             learning_first_cache=getattr(prepared, "learning_first_cache", None))
         authorities, target_rows = (authority,), (targets,)
-        optimizer_started = time.perf_counter() if strict else None
+        optimizer_started = diagnostic_clock() if strict else None
         transaction = (
             admit_uninterrupted_candidate_step(
                 Path(run_dir), parent, loss_bearing_target=True,
@@ -157,7 +158,7 @@ def _execute_training_and_admission(
                     run_dir, source_context, parent, prepared, feature_context,
                     generation, parameters, neural_cache, resource_plan, salience_supervision,
                     mentor_supervision, distributed_profile, distributed_executor))
-        optimizer_started = time.perf_counter() if strict else None
+        optimizer_started = diagnostic_clock() if strict else None
         transaction = (
             admit_uninterrupted_candidate_step(
                 Path(run_dir), parent, loss_bearing_target=True,
@@ -177,4 +178,4 @@ def _execute_training_and_admission(
                        gradient.materialization_barriers, gradient.scalar_fallback_rows,
                        logical_batch_wall_seconds)
     return (gradient, authorities, target_rows, transaction, loss_total, c08_metrics,
-            time.perf_counter() - optimizer_started if strict else 0.0)
+            diagnostic_clock() - optimizer_started if strict else 0.0)
