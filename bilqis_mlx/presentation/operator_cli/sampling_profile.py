@@ -21,15 +21,54 @@ MAX_STACK_DEPTH = 64
 def _stack(thread_id):
     frame = sys._current_frames().get(thread_id)
     stack = []
+    physical_rows = logical_rows = planned_groups = None
+    compile_state = None
     while frame is not None and len(stack) < MAX_STACK_DEPTH:
         code = frame.f_code
         stack.append((code.co_filename, code.co_qualname, frame.f_lineno))
+        # Inspect only primitive geometry in known operator frames. Never
+        # materialize tensor values or retain the frame/locals in a report.
+        if (code.co_name == "_materialize_gradient"
+                and code.co_filename.endswith("/atlas_model_microbatch.py")):
+            rows = frame.f_locals.get("row_batches")
+            if type(rows) is tuple:
+                physical_rows = len(rows)
+        elif (code.co_name in ("_learning_first_value_and_grad_impl", "_bamf_value_and_grad_impl")
+                and code.co_filename.endswith("/training/gradient.py")):
+            physical_rows = 1
+        elif (code.co_name == "_learning_first_microbatch_value_and_grad_impl"
+                and code.co_filename.endswith("/microbatch/execution.py")):
+            state = frame.f_locals.get("_compile_state")
+            if state in ("disabled", "cold", "hit", "miss"):
+                compile_state = state
+        elif (code.co_name == "accumulate_logical_batch_gradients"
+                and code.co_filename.endswith("/c08_gradient_accumulation.py")):
+            total = frame.f_locals.get("total_rows")
+            groups = getattr(frame.f_locals.get("plan"), "groups", None)
+            if type(total) is int and type(groups) is tuple:
+                logical_rows, planned_groups = total, len(groups)
         frame = frame.f_back
-    return tuple(reversed(stack))
+    geometry = (
+        (logical_rows, planned_groups, physical_rows, compile_state)
+        if physical_rows is not None and logical_rows is not None else None
+    )
+    return tuple(reversed(stack)), geometry
+
+
+def _route_compile_cache_stats():
+    # The module may not have loaded by the time sampling stops. Do not import
+    # MLX or cause a compile merely to collect diagnostic statistics.
+    for name, module in tuple(sys.modules.items()):
+        if name.endswith(".microbatch.compiled_route"):
+            stats = getattr(module, "compiled_route_cache_stats", None)
+            if callable(stats):
+                return stats()
+    return None
 
 
 def _collect(path, thread_id, stop, *, interval, duration):
     counts = Counter()
+    batch_counts = Counter()
     started = previous = monotonic()
     deadline = started + duration
     max_gap = 0.0
@@ -40,9 +79,11 @@ def _collect(path, thread_id, stop, *, interval, duration):
                 break
             max_gap = max(max_gap, now - previous)
             previous = now
-            stack = _stack(thread_id)
+            stack, geometry = _stack(thread_id)
             if stack:
                 counts[stack] += 1
+            if geometry is not None:
+                batch_counts[geometry] += 1
             if now >= deadline:
                 break
         elapsed = monotonic() - started
@@ -61,6 +102,11 @@ def _collect(path, thread_id, stop, *, interval, duration):
             "frame_fields": ["file", "function", "line"],
             "stacks": [{"samples": count, "frames": stack}
                        for stack, count in counts.most_common()],
+            "gradient_batch_samples": [
+                {"logical_rows": key[0], "planned_groups": key[1],
+                 "physical_rows": key[2], "compile_state": key[3], "samples": count}
+                for key, count in batch_counts.most_common()],
+            "compiled_route_cache": _route_compile_cache_stats(),
         }
         with path.open("x", encoding="utf-8") as stream:
             json.dump(report, stream, separators=(",", ":"))
