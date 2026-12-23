@@ -80,6 +80,18 @@ variable to return to the baseline; this experiment does not change retention
 or scheduler policy. Compare the same batch/steps and checkpoint on both arms;
 whole-trainer gains are not established by a kernel benchmark.
 
+### Experimental accepted-parent question cache (#1722)
+
+Set `BILQIS_PARENT_QUESTION_CACHE=1` on the ordinary launch command.
+Off by default; inactive under strict mode. Reuses immutable individual
+fixed-school parent solve results when the accepted checkpoint, plan, question,
+source and evaluator identities are unchanged. Candidate and fresh target
+evaluations still run; current scoring and cohort checks are rebuilt.
+The cache is process-local, capped at 256 entries and 512 KiB of conservatively
+charged Python object storage, with no tensors or disk writes. A full cache
+computes uncached. Owner or authority changes clear it; grade-boundary
+certification resets it. Unset the flag to return to the original cohort cache.
+
 ### Optional performance sampling
 
 Add `--profile-sampling` to an ordinary human training command only when
