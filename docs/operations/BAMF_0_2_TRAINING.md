@@ -107,6 +107,13 @@ The operator must never infer learning authority from L0-L4, a grade letter, sou
 list order, a staged release, or an attractive dashboard value. The admitted Factory,
 retention and source authorities remain controlling.
 
+For prevalidated ordinary C05 assessment cohorts, the pinned historical micro
+graph is verified once during cohort compilation and once during batch binding.
+Each row receives an independent graph copy. Scope is discarded on success
+or failure, and the next cohort rechecks the source pins. Strict mode,
+unprevalidated entry points and other source graph owners keep their original
+verification behavior.
+
 ## 4. Daily outcome snapshot
 
 After an owner-started session, capture one read-only snapshot from the exact run:
