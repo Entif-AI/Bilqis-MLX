@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 from threading import Event
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +13,55 @@ from bilqis_mlx.presentation.operator_cli import command, sampling_profile
 
 
 class SamplingProfileTests(unittest.TestCase):
+    def test_gradient_geometry_reads_only_active_frame_metadata(self):
+        def frame(filename, name, locals_, parent=None):
+            return SimpleNamespace(
+                f_code=SimpleNamespace(co_filename=filename, co_name=name, co_qualname=name),
+                f_locals=locals_, f_lineno=1, f_back=parent)
+
+        batch = frame("/runtime/c08_gradient_accumulation.py",
+                      "accumulate_logical_batch_gradients",
+                      {"total_rows": 32, "plan": SimpleNamespace(groups=((), (), (), ()))})
+        route = frame("/runtime/microbatch/execution.py",
+                      "_learning_first_microbatch_value_and_grad_impl",
+                      {"_compile_state": "cold"}, batch)
+        gradient = frame("/runtime/atlas_model_microbatch.py", "_materialize_gradient",
+                         {"row_batches": (None,) * 8}, route)
+        scalar = frame("/runtime/training/gradient.py",
+                       "_learning_first_value_and_grad_impl", {}, batch)
+        with patch.object(sampling_profile.sys, "_current_frames",
+                          return_value={1: gradient, 2: scalar, 3: route}):
+            stack, geometry = sampling_profile._stack(1)
+            self.assertEqual(geometry, (32, 4, 8, "cold"))
+            self.assertEqual(stack[-1][1], "_materialize_gradient")
+            self.assertEqual(sampling_profile._stack(2)[1], (32, 4, 1, None))
+            self.assertIsNone(sampling_profile._stack(3)[1])
+
+    def test_compile_stats_read_already_loaded_module_without_importing(self):
+        stats = {"entries": 3, "hits": 4, "misses": 5}
+        module = SimpleNamespace(compiled_route_cache_stats=lambda: stats)
+        with patch.object(sampling_profile, "sys", SimpleNamespace(
+                modules={"example.microbatch.compiled_route": module})):
+            self.assertEqual(sampling_profile._route_compile_cache_stats(), stats)
+        with patch.object(sampling_profile, "sys", SimpleNamespace(modules={})):
+            self.assertIsNone(sampling_profile._route_compile_cache_stats())
+
+    def test_profile_reports_sample_weighted_geometry(self):
+        geometry = (32, 4, 8, "hit")
+        stack = (("/runtime/atlas_model_microbatch.py", "_materialize_gradient", 149),)
+        stats = {"entries": 2, "hits": 11, "misses": 5}
+        with tempfile.TemporaryDirectory() as temp, redirect_stderr(io.StringIO()), \
+                patch.object(sampling_profile, "_stack", return_value=(stack, geometry)), \
+                patch.object(sampling_profile, "_route_compile_cache_stats", return_value=stats):
+            path = Path(temp) / "profile.json"
+            sampling_profile._collect(path, 1, Event(), interval=0.005, duration=0.035)
+            report = json.loads(path.read_text())
+        self.assertGreater(report["samples"], 0)
+        self.assertEqual(report["gradient_batch_samples"], [
+            {"logical_rows": 32, "planned_groups": 4, "physical_rows": 8,
+             "compile_state": "hit", "samples": report["samples"]}])
+        self.assertEqual(report["compiled_route_cache"], stats)
+
     def test_no_profile_without_live_opt_in(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(
                 command, "_main", return_value=0), patch.object(
@@ -57,6 +107,8 @@ class SamplingProfileTests(unittest.TestCase):
             self.assertEqual(len(reports), 1)
             report = json.loads(reports[0].read_text())
             self.assertGreaterEqual(report["samples"], 1)
+            self.assertEqual(report["gradient_batch_samples"], [])
+            self.assertIn("compiled_route_cache", report)
             self.assertTrue(any(frame[1].endswith("simulate_training")
                 for stack in report["stacks"] for frame in stack["frames"]))
 

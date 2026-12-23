@@ -78,7 +78,15 @@ writes one diagnostic JSON report in `.trainer-profiles/` beside the run directo
 stack frequencies, sample count, elapsed time, and estimated missed intervals;
 the latter and maximum sample gap expose sampling bias when Python cannot run the
 sampler promptly. Native GPU internals and other threads are not sampled. This
-is diagnostic wall-clock evidence, not a learning or custody receipt. No
+report also includes a sample-weighted gradient geometry histogram
+(`gradient_batch_samples`): logical row count, planned group count, active
+physical gradient row count, and compiled-route state when visible. These are
+sample counts, not executed-step counts. `compiled_route_cache` reports the
+existing process-local compiled-route counters at profile completion, or null
+if the kernel module has not loaded. The sampler reads only active-frame
+metadata and counters; it adds no gradient materialization or ordinary-path
+instrumentation. This is diagnostic wall-clock evidence, not a learning or
+custody receipt. No
 sampling thread, report directory, or profile writes occur unless the flag is
 explicitly supplied on a live `--human-run`. Omit the flag for normal training
 and throughput acceptance measurements.
