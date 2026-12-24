@@ -1,6 +1,7 @@
 """Memoization is bounded and lives only inside a single encoder invocation."""
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock
 
 import mlx.core as mx
 
@@ -25,7 +26,7 @@ class FrameFactorMemoTests(unittest.TestCase):
                 self.assertEqual(len(memo.values), 256)
                 self.assertEqual(memo.get(1, lambda: -1), 1)
                 self.assertEqual(memo.get(299, lambda: -1), -1)
-                raise RuntimeError("trial")
+                memo.get(-1, Mock(side_effect=RuntimeError("trial")))
         self.assertIsNone(active_memo(p, f))
         self.assertFalse(memo.values)
         with frame_factor_memo(p, f) as fresh:
