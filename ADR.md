@@ -4464,3 +4464,39 @@ demonstrated the preferred sequence with an isolated source-graph lookup probe
 before production implementation; end-to-end throughput remains to be measured.
 See [PM-2026-12-23-755](https://docs.google.com/spreadsheets/d/158DyAy0N4u_-B1N_No8pmorvr0CnXDz5YNxke34xbGo/edit#gid=1602481897&range=A1170:R1170)
 for the incident record.
+
+## ADR-163 | 2026-12-24 | Primary teaching specimens are scoped to a candidate visit
+
+**Decision (user-directed):** Ordinary learning-first BAMF draws the primary
+instructional specimens once for the teacher-selected visit and reuses that
+source-authorized offer for all its optimizer steps. The primary refresh interval
+is the actual visit horizon, not an independent numerical configuration knob.
+Each subsequent visit uses its own selected offer. Step identity, source binding,
+target eligibility, teacher-selected capability, and per-step optimizer semantics
+remain intact. Enrichment remains bound to the delivered primary seed; fresh
+support, rehearsal, exact replay, independent assessment, retention protection,
+graduation cohorts and strict-mode behavior retain their existing lifecycles.
+
+The earlier per-step refresh mechanism was introduced for predecessor parity
+([#1608](https://github.com/Entif-AI/Bilqis-MLX/issues/1608),
+[#1672](https://github.com/Entif-AI/Bilqis-MLX/pull/1672)); its isolated efficacy
+comparison did not establish that freshness recovered learning. Repetition is
+legitimate foundation acquisition under ADR-133. The optimization criterion is
+higher retained competence per wall-clock time without degrading learning or
+resource safety, not pedagogical superiority or novelty for its own sake.
+
+**Validated before implementation:** [#1724](https://github.com/Entif-AI/Bilqis-MLX/issues/1724)
+compared two unpublished, disposable B.OR visits from the same accepted generation
+154, 12 steps, 41 delivered rows per step (32+9 physical groups). Visit-scoped
+reuse reduced candidate duration from 43.02 to 35.87 seconds (19.9% greater attempted
+step throughput), recovered 10 compiled-route hits versus zero, and lowered peak
+physical memory from 5.268 to 4.967 GiB. Both candidates scored 2/6 before and after
+and were rejected for no measurable target gain. This establishes a preliminary
+performance benefit, not a longitudinal learning-equivalence claim. The live
+accepted state and data plane were unchanged.
+
+**Operator comparison:** `BILQIS_FRESH_PRIMARY_PER_STEP=1` explicitly selects the
+former ordinary per-step primary redraw policy for a controlled non-regression
+comparison; unset or `0` selects visit-scoped reuse. No per-step freshness flag
+changes independent assessment or strict-mode authority. Retain the tested
+default unless longitudinal retained-learning evidence warrants revisiting it.

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import os
 import time
 
 from bilqis_mlx.errors import ErrorBus, SCHOOL
@@ -24,6 +25,7 @@ from .source_prefetch_contracts import (
 SERIAL_SOURCE_WORKERS = 0
 NATIVE_SOURCE_WORKER_COUNTS = (SERIAL_SOURCE_WORKERS, *SOURCE_WORKER_COUNTS)
 PRIMARY_TARGET_STEP_SEED_SCHEMA = "bilqis.bamf.primary-target-step-seed/v1"
+FRESH_PRIMARY_PER_STEP_ENV = "BILQIS_FRESH_PRIMARY_PER_STEP"
 
 
 def _invalid(reason: str):
@@ -116,6 +118,9 @@ class CandidateSourceLane:
         self.metrics = metrics
         self.rehearsal_plan = rehearsal_plan
         self.policy_support_enabled = policy_support_enabled
+        # ADR-163: the selected, source-authorized primary offer is a visit-level
+        # lesson. Keep the former cadence available only for an explicit A/B trial.
+        self.fresh_primary_per_step = os.environ.get(FRESH_PRIMARY_PER_STEP_ENV) == "1"
         self.pending = {}
         self.rehearsal_custody = {}
         self.rehearsal_unavailable_custody = {}
@@ -157,7 +162,8 @@ class CandidateSourceLane:
 
     def _target_batch(self, ordinal):
         offer = self.selection.offer
-        if not self.policy_support_enabled or ordinal == 1:
+        if (not self.policy_support_enabled or not self.fresh_primary_per_step
+                or ordinal == 1):
             return None
         seed = self._step_target_seed(ordinal)
         from bilqis_mlx.runtime.source_batch_authority import draw_distinct_priority_rows

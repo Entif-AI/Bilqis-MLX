@@ -342,6 +342,13 @@ Important controls:
 - --minutes 90 bounds the session by wall clock.
 - --reserve-gib 100 preserves the production disk floor. Do not reduce it simply to make a run continue.
 - --max-visits 1 gives a bounded first session. Later sessions may use another finite choice or rely on time plus disk reserve.
+- Primary teaching specimens are selected once per visit and reused for its
+  `--steps-per-visit` steps. Rehearsal, support and assessment keep their own
+  existing lifecycles. For a controlled comparison with the former per-step
+  primary refresh policy, prefix the launch with `BILQIS_FRESH_PRIMARY_PER_STEP=1`.
+  Unset the variable (or set it to `0`) to restore the default. This comparison
+  switch applies to ordinary learning-first training; strict-mode behavior is
+  unchanged. See ADR-163.
 
 A staged accepted BAMF run can enter the native operator. An atlas-release run first reconciles its accepted admission state before entering the learner. Ambiguous held authority stops before learning.
 
