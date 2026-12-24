@@ -17,31 +17,34 @@ from .priority_rejection_projection_state import SCHEMA, encode, restore
 class RejectionRows(Sequence):
     """O(1) immutable-length view over append-only projected rows."""
 
-    __slots__ = ("_length", "_rows", "_start")
+    __slots__ = ("_length", "_rows", "_start", "_evidence", "cursor_token")
 
-    def __init__(self, rows, length, start=0):
+    def __init__(self, rows, length, start=0, *, evidence=None, cursor_token=None):
         self._rows = rows
         self._length = length
         self._start = start
+        self._evidence = evidence
+        self.cursor_token = cursor_token
 
     def __len__(self):
         return self._length
 
     def __iter__(self) -> Iterator:
-        for index in range(self._start, self._start + self._length):
-            yield self._rows[index]
+        for index in range(self._length):
+            yield self[index]
 
     def __getitem__(self, index):
         if isinstance(index, slice):
             start, stop, step = index.indices(self._length)
             return tuple(
-                self._rows[self._start + position]
-                for position in range(start, stop, step))
+                self[position] for position in range(start, stop, step))
         if index < 0:
             index += self._length
         if not 0 <= index < self._length:
             raise IndexError(index)
-        return self._rows[self._start + index]
+        position = self._start + index
+        row = self._rows[position]
+        return row if self._evidence is None else (*row, self._evidence[position])
 
     def __eq__(self, other):
         if not isinstance(other, Sequence):
@@ -73,6 +76,7 @@ class RejectionProjection:
     hydrated: bool = False
     lock: Lock = field(default_factory=Lock, repr=False)
     _live_plane: object | None = field(default=None, repr=False)
+    _outcome_epoch: object = field(default_factory=object, repr=False)
     # Derived only from authenticated current-generation evidence. Do not persist
     # a second copy of the journal; cold restore indexes the existing rows once.
     _exact_miss_cursor: int = field(default=0, repr=False)
@@ -221,10 +225,9 @@ class RejectionProjection:
 
     def outcomes_view(self):
         with self.lock:
-            return tuple(
-                (*row, self.evidence_rows[index])
-                for index, row in enumerate(self.rows)
-            )
+            return RejectionRows(
+                self.rows, len(self.rows), evidence=self.evidence_rows,
+                cursor_token=self._outcome_epoch)
 
     def next_ordinals(self, capability):
         with self.lock:
@@ -316,8 +319,10 @@ class RejectionProjection:
 
     def _reset(self, *, keep_hydrated=False):
         self.offset = 0
-        self.rows.clear()
-        self.evidence_rows.clear()
+        # Prior views retain their exact prefix; a rebuild invalidates its cursor.
+        self.rows = []
+        self.evidence_rows = []
+        self._outcome_epoch = object()
         self.weakness_rows.clear()
         self.seen_receipts.clear()
         self.capability_counts.clear()

@@ -56,8 +56,9 @@ def restore(projection, record: dict) -> bool:
             return False
     except (AttributeError, KeyError, TypeError, ValueError):
         return False
-    projection.rows[:] = rows
-    projection.evidence_rows[:] = evidence_rows
+    projection.rows = rows
+    projection.evidence_rows = evidence_rows
+    projection._outcome_epoch = object()
     projection.weakness_rows[:] = weakness_rows
     projection.seen_receipts.clear()
     projection.seen_receipts.update(seen)
