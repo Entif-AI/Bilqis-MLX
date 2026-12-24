@@ -234,9 +234,10 @@ def _pool_availability_unchanged(previous):
     """Reuse verified advisers while their optional missing payloads stay absent."""
     if not previous.unavailable:
         return True
-    from bilqis_mlx.data_plane import data_plane
+    from bilqis_mlx.data_plane import DataPlaneError, data_plane
     from bilqis_mlx.runtime.bamf_bundle.codec import _tensor_object_path_absent
-    if any(record.get("reason") != "DATA_PLANE_OBJECT_MISSING"
+    missing_reasons = {"DATA_PLANE_OBJECT_MISSING", DataPlaneError.OBJECT_MISSING.value}
+    if any(record.get("reason") not in missing_reasons
            for record in previous.unavailable):
         return False
     digests = {record.get("tensor_object_sha256") for record in previous.unavailable}

@@ -99,6 +99,13 @@ class NativeChampionshipAdviserPoolTests(NativeChampionshipCase):
         self.assertTrue(all(item["capability"] == CAPABILITY for item in pool.unavailable))
 
     def test_degraded_pool_is_reused_and_recovers_when_payload_returns(self):
+        from bilqis_mlx.data_plane import DataPlaneError
+        self._assert_degraded_pool_reuse(DataPlaneError.OBJECT_MISSING.value)
+
+    def test_legacy_missing_reason_also_reuses_pool(self):
+        self._assert_degraded_pool_reuse("DATA_PLANE_OBJECT_MISSING")
+
+    def _assert_degraded_pool_reuse(self, reason):
         from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
         from bilqis_mlx.runtime.championship_advisers import championship_adviser_session
         self.context = runtime_context(group="Z")
@@ -112,7 +119,7 @@ class NativeChampionshipAdviserPoolTests(NativeChampionshipCase):
             generation_locator=checkpoint["filename"],
             optimizer_step=checkpoint["optimizer_step"],
             tensor_object_sha256="d" * 64, accepted_manifest_sha256="c" * 64,
-            factory_semantic_graph_sha256="4" * 64)
+            factory_semantic_graph_sha256="4" * 64, reason=reason)
         with tempfile.TemporaryDirectory() as temp, evidence_mode(strict=False), \
                 championship_adviser_session(), patch(
                     "bilqis_mlx.runtime.championship_advisers._accepted_ancestor",
