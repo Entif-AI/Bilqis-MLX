@@ -112,6 +112,9 @@ case "${1:-}" in
       --base-ref "$SKOS_BASE_REF" \
       --github-output "$GITHUB_OUTPUT"
     ;;
+  trainer-complexity)
+    test_python -m scripts.quality.complexity.run
+    ;;
   native-witness)
     test_python -m unittest scripts.tests.bamf.test_checked_witness
     ;;

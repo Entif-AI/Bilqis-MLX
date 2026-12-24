@@ -4500,3 +4500,36 @@ former ordinary per-step primary redraw policy for a controlled non-regression
 comparison; unset or `0` selects visit-scoped reuse. No per-step freshness flag
 changes independent assessment or strict-mode authority. Retain the tested
 default unless longitudinal retained-learning evidence warrants revisiting it.
+
+## ADR-164 | 2026-12-24 | Trainer hot-path complexity is an executable admission contract
+
+**Decision ([#1734](https://github.com/Entif-AI/Bilqis-MLX/issues/1734)).**
+Ordinary training must not repeatedly scan, validate, hash or reserialize an
+unchanged historical prefix. Warm work is bounded by current inputs and new
+suffixes; cumulative append work is linear in the journal, including amortized
+checkpoints. Inherently dense numerical operations and explicit cold recovery or
+strict audits have distinct, justified budgets. Do not weaken currentness or
+semantic fidelity to satisfy a cost bound.
+
+The required `trainer-complexity` predicate exercises nonempty production-shaped
+disposable fixtures at three increasing sizes. It counts actual release
+validations and index builds (#1729), row/evidence reads and cache capacity
+(#1731), persisted rows and bytes (#1732), and compact cadence payload size and
+unchanged-tail authentication/rewrite work (#1730). It also checks currentness,
+legacy/strict behavior, delayed duplicates and cold recovery. Wall-clock timings
+are investigative evidence, not pass/fail thresholds. The gate adds no runtime
+telemetry or neural updates. Run it with:
+
+```sh
+bash scripts/quality/ci_checks.sh trainer-complexity
+```
+
+The pre-push predicate and hosted native readiness job execute the same gate;
+missing, skipped and expected-failure cases cannot certify it. A new or revised
+hot-path traversal or cache needs a deterministic contract for the affected
+input size, including space where applicable. Extend the existing owning test
+specification and the required case inventory. Changes to contract selection,
+bounds or exemptions require explicit reviewed justification; never relax a
+bound merely to make a regression pass. Static smells guide review but do not
+prove asymptotic complexity. The initial contracts cover the four measured
+regressions, not every possible future algorithm or GPU kernel.

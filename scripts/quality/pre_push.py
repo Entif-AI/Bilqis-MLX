@@ -22,9 +22,10 @@ CORE_AFTER_BRANCH = ("architecture", "frontend", "code-smell", "portable-custody
 ABI_GROUPS = ("abi-scope", "abi-contract", "abi-tests")
 SEMANTIC_GROUPS = ("semantic-plan", "semantic-diff", "semantic-shard")
 NATIVE_GROUPS = ("native-witness", "readiness")
+EARLY_NATIVE_GROUPS = ("trainer-complexity",)
 CI_GROUPS = frozenset(
     CORE_BEFORE_BRANCH + BRANCH_GROUPS + CORE_AFTER_BRANCH + ABI_GROUPS
-    + SEMANTIC_GROUPS + NATIVE_GROUPS + ("commit-subjects",)
+    + SEMANTIC_GROUPS + EARLY_NATIVE_GROUPS + NATIVE_GROUPS + ("commit-subjects",)
 )
 WALL_CLOCK_SECONDS = 7200
 
@@ -163,7 +164,10 @@ class LocalChecks:
 
     def verify(self) -> None:
         self.run("commit-subjects")
-        self.dependencies("lib/ithkuil/requirements-semantic.txt", "numpy==2.4.4")
+        self.dependencies("lib/ithkuil/requirements-semantic.txt", "numpy==2.4.4",
+                          "mlx==0.31.1", "cryptography", "pytest==9.0.3")
+        for group in EARLY_NATIVE_GROUPS:
+            self.run(group)
         for group in CORE_BEFORE_BRANCH:
             self.run(group)
         self.run(branch_group(self.env["HEAD_REF"], self.env["BASE_REF"]))
@@ -187,7 +191,6 @@ class LocalChecks:
                 self.run("semantic-shard", SKOS_SHARD_INDEX=str(shard))
         elif action != "SKIP":
             raise PrePushError(f"Unexpected semantic profile plan: {action}")
-        self.dependencies("mlx==0.31.1", "cryptography")
         for group in NATIVE_GROUPS:
             self.run(group)
 

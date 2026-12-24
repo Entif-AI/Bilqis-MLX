@@ -192,7 +192,9 @@ jobs:
         run: >-
           python3 -m pip install -e "$BILQIS_READINESS_SOURCE"
           -r "$BILQIS_READINESS_SOURCE/lib/ithkuil/requirements-semantic.txt"
-          mlx==0.31.1 numpy==2.4.4
+          mlx==0.31.1 numpy==2.4.4 pytest==9.0.3
+      - name: Enforce deterministic trainer complexity contracts
+        run: bash scripts/quality/ci_checks.sh trainer-complexity
       - name: Verify canonical native instrumentation imports
         run: bash scripts/quality/ci_checks.sh native-witness
       - name: Verify launch-critical BAMF journey with no skipped tests

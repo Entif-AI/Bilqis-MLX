@@ -50,16 +50,29 @@ class AutonomyPlannerTests(AutonomyFixture):
     def test_mastery_projection_verifies_release_once(self):
         from unittest.mock import patch
 
+        from bilqis_mlx.factory._autonomy import obligations
         from bilqis_mlx.factory.autonomy import compile_autonomy_plan
 
-        plan = compile_autonomy_plan(self.release)
-        ledger = initial_evidence_ledger(self.release, plan=plan)
-        release_type = type(self.release)
-        with patch.object(release_type, "verify", autospec=True,
-                          side_effect=release_type.verify) as verify:
-            self.assertEqual(evidence_complete_capabilities(
-                self.release, ledger, plan=plan), ())
-        self.assertEqual(verify.call_count, 1)
+        for count in (6, 12, 24):
+            with self.subTest(capabilities=count):
+                release = self.fixture_release(count)
+                self.assertEqual(len(release.capabilities), count)
+                plan = compile_autonomy_plan(release)
+                ledger = initial_evidence_ledger(release, plan=plan)
+                work = next_work(release, ledger, plan=plan)
+                ledger = record_evidence(release, ledger, self.receipt(work.obligation), plan=plan)
+                with patch.object(type(release), "verify", autospec=True,
+                                  side_effect=type(release).verify) as verify, patch.object(
+                        obligations, "_coverage_by_capability",
+                        wraps=obligations._coverage_by_capability) as coverage, patch.object(
+                        obligations, "_course_capabilities",
+                        wraps=obligations._course_capabilities) as declared:
+                    self.assertEqual(evidence_complete_capabilities(
+                        release, ledger, plan=plan), ("A.BASE",))
+                self.assertEqual((verify.call_count, coverage.call_count, declared.call_count), (1, 1, 1))
+                self.assertEqual(evidence_complete_capabilities(
+                    release, ledger, plan=plan, current_checkpoint_sha256="f" * 64,
+                    current_optimizer_step=999), ())
 
     def test_next_work_is_deterministic_for_unchanged_ledger(self):
         ledger = initial_evidence_ledger(self.release)

@@ -2,6 +2,8 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
 from bilqis_mlx.runtime.outcomes import replay
 from bilqis_mlx.runtime.outcomes.replay_cache import _snapshot
@@ -68,32 +70,44 @@ def test_incremental_replay_reuses_only_unchanged_authenticated_prefix(tmp_path)
     _snapshot.cache_clear()
 
 
-def test_cursor_reads_only_new_rows_and_never_retains_a_receipt_copy(tmp_path):
+@pytest.mark.parametrize("count", (64, 128, 256))
+def test_cursor_reads_only_new_rows_and_never_retains_a_receipt_copy(tmp_path, count):
     from bilqis_mlx.runtime.outcomes.replay_cache import replay_ordinary
 
     class CountedRows(list):
         reads = 0
 
         def __getitem__(self, index):
-            self.reads += 1
-            return super().__getitem__(index)
+            value = super().__getitem__(index)
+            self.reads += len(value) if isinstance(index, slice) else 1
+            return value
+
+        def __iter__(self):
+            for row in super().__iter__():
+                self.reads += 1
+                yield row
 
     _snapshot.cache_clear()
-    projection = RejectionProjection(rows=CountedRows())
+    projection = RejectionProjection(rows=CountedRows(), evidence_rows=CountedRows())
     cache = SimpleNamespace(generation=7, accepted_manifest_sha256="a" * 64)
 
     def fold(teacher, rows):
         return {"count": teacher["count"] + len(rows)}
 
-    for i in range(1, 257):
+    for i in range(1, count + 1):
         projection.rows.append(("A.EDGE", str(i), "REJECT", str(i)))
         projection.evidence_rows.append({PORTABLE_TEACHER_AUTHORITY: True})
         view = projection.outcomes_view()
         assert replay_ordinary(tmp_path, cache, {"count": 0}, view, fold) == {"count": i}
         assert replay_ordinary(tmp_path, cache, {"count": 0}, view, fold) == {"count": i}
 
-    # One row fetched per append, including 256 unchanged refreshes.
-    assert projection.rows.reads == 256
+    # One row and its evidence fetched per append, including unchanged refreshes.
+    assert len(projection.rows) == count
+    assert projection.rows.reads == projection.evidence_rows.reads == count
     # Unowned sequences never inherit authority from an authenticated cursor.
     assert replay_ordinary(tmp_path, cache, {"count": 0}, tuple(view)[:3], fold) == {"count": 3}
+    for generation in range(8, 16):
+        cache.generation = generation
+        assert replay_ordinary(tmp_path, cache, {"count": 0}, view, fold) == {"count": count}
+    assert _snapshot.cache_info().currsize <= 4
     _snapshot.cache_clear()
