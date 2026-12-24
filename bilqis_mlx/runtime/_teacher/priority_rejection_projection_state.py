@@ -11,7 +11,7 @@ def encode(projection) -> dict:
         "rows": [list(row) for row in projection.rows],
         "evidence_rows": list(projection.evidence_rows),
         "weakness_rows": list(projection.weakness_rows),
-        "seen_receipts": sorted(projection.seen_receipts),
+        "seen_receipts": [row[3] for row in projection.rows],
         "capability_counts": dict(projection.capability_counts),
         "reason_counts": {
             capability: dict(reasons)
@@ -19,7 +19,9 @@ def encode(projection) -> dict:
         },
         "consecutive_interference": dict(projection.consecutive_interference),
         "last_positions": dict(projection.last_positions),
-        "legacy_capabilities": sorted(projection.legacy_capabilities),
+        "legacy_capabilities": list(dict.fromkeys(
+            row[0] for row in projection.rows
+            if row[0] in projection.legacy_capabilities)),
         "global_order_started": projection.global_order_started,
         "global_order_start": projection.global_order_start,
     }
@@ -59,6 +61,7 @@ def restore(projection, record: dict) -> bool:
     projection.rows = rows
     projection.evidence_rows = evidence_rows
     projection._outcome_epoch = object()
+    projection._checkpoint_rows = len(rows)
     projection.weakness_rows[:] = weakness_rows
     projection.seen_receipts.clear()
     projection.seen_receipts.update(seen)
@@ -77,4 +80,27 @@ def restore(projection, record: dict) -> bool:
     return True
 
 
-__all__ = ("SCHEMA", "encode", "restore")
+def persist_if_due(projection, plane, run_dir, projection_key, previous_count, *, strict):
+    """Amortize ordinary portable checkpoints over the authenticated journal tail.
+
+    Between checkpoints the index/journal remains authoritative. Cold resume
+    replays the uncheckpointed suffix; no second durable journal is necessary.
+    Preserve eager persistence for new legacy evidence that depends on CAS.
+    """
+    count = len(projection.rows)
+    saved = projection._checkpoint_rows
+    if projection.ledger_identity is None:
+        return
+    due = strict or saved is None or count >= max(1, 2 * saved)
+    if not due:
+        due = any(
+            projection.evidence_rows[index].get("_portable_teacher_authority_verified") is not True
+            for index in range(previous_count, count))
+    if due:
+        plane.remember_event_projection(
+            run_dir, projection_key, SCHEMA, projection.ledger_identity,
+            projection.offset, encode(projection))
+        projection._checkpoint_rows = count
+
+
+__all__ = ("SCHEMA", "encode", "persist_if_due", "restore")

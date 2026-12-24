@@ -11,7 +11,7 @@ from .priority_rejection_journal import (
     _DIVERGED, _TAINTED, _TRUSTED, _UNTRACKED, baseline_journal_state,
     journal_state_status,
 )
-from .priority_rejection_projection_state import SCHEMA, encode, restore
+from .priority_rejection_projection_state import SCHEMA, persist_if_due, restore
 
 
 class RejectionRows(Sequence):
@@ -77,6 +77,7 @@ class RejectionProjection:
     lock: Lock = field(default_factory=Lock, repr=False)
     _live_plane: object | None = field(default=None, repr=False)
     _outcome_epoch: object = field(default_factory=object, repr=False)
+    _checkpoint_rows: int | None = field(default=None, repr=False)
     # Derived only from authenticated current-generation evidence. Do not persist
     # a second copy of the journal; cold restore indexes the existing rows once.
     _exact_miss_cursor: int = field(default=0, repr=False)
@@ -137,12 +138,12 @@ class RejectionProjection:
             self._reset(keep_hydrated=True)
             payload = plane.indexed_event_tail(run_dir, 0, **tail_options)
             identity = payload["ledger_identity"]
+        previous_count = len(self.rows)
         self._ingest(payload["events"], validate, invalid)
         self.offset = payload["indexed_bytes"]
         self.ledger_identity = identity
-        if identity is not None:
-            plane.remember_event_projection(
-                run_dir, projection_key, SCHEMA, identity, self.offset, encode(self))
+        persist_if_due(self, plane, run_dir, projection_key, previous_count,
+                       strict=rejection_generation is None)
         after = journal.stat()
         after_status = journal_state_status(journal, after)
         if after_status == _UNTRACKED:
@@ -323,6 +324,7 @@ class RejectionProjection:
         self.rows = []
         self.evidence_rows = []
         self._outcome_epoch = object()
+        self._checkpoint_rows = None
         self.weakness_rows.clear()
         self.seen_receipts.clear()
         self.capability_counts.clear()
