@@ -47,6 +47,20 @@ class AutonomyPlannerTests(AutonomyFixture):
             kinds, {EvidenceKind.DIRECT, EvidenceKind.PREREQUISITE,
                     EvidenceKind.COMPOSITION})
 
+    def test_mastery_projection_verifies_release_once(self):
+        from unittest.mock import patch
+
+        from bilqis_mlx.factory.autonomy import compile_autonomy_plan
+
+        plan = compile_autonomy_plan(self.release)
+        ledger = initial_evidence_ledger(self.release, plan=plan)
+        release_type = type(self.release)
+        with patch.object(release_type, "verify", autospec=True,
+                          side_effect=release_type.verify) as verify:
+            self.assertEqual(evidence_complete_capabilities(
+                self.release, ledger, plan=plan), ())
+        self.assertEqual(verify.call_count, 1)
+
     def test_next_work_is_deterministic_for_unchanged_ledger(self):
         ledger = initial_evidence_ledger(self.release)
         self.assertEqual(
