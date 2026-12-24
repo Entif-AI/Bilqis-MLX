@@ -1,10 +1,13 @@
 """Durable storage helpers for the active-grade cadence attempt projection."""
 from __future__ import annotations
 
+import hashlib
+
 
 _PROJECTION_KEY = "active-grade-cadence-terminal-attempts"
 _LEGACY_PROJECTION_SCHEMA = "bilqis.mlx.bamf-active-grade-cadence-attempt-projection/v2"
-_PROJECTION_SCHEMA = "bilqis.mlx.bamf-active-grade-cadence-attempt-projection/v3"
+_PREVIOUS_PROJECTION_SCHEMA = "bilqis.mlx.bamf-active-grade-cadence-attempt-projection/v3"
+_PROJECTION_SCHEMA = "bilqis.mlx.bamf-active-grade-cadence-attempt-projection/v4"
 _LEGACY_ATTEMPT_RECORD_SIZE = 2
 _ATTEMPT_RECORD_SIZE = 3
 _ATTEMPT_OUTCOME_INDEX = 2
@@ -15,7 +18,7 @@ def _digest(value) -> bool:
             and all(char in "0123456789abcdef" for char in value))
 
 
-def _projection_payload(attempts, pointer, student, seen_accepted,
+def _projection_payload(attempts, pointer, student,
                         missing_historical_attempts=0):
     return {
         "schema": _PROJECTION_SCHEMA,
@@ -27,7 +30,6 @@ def _projection_payload(attempts, pointer, student, seen_accepted,
             [record, capability, outcome]
             for record, capability, outcome in attempts
         ],
-        "seen_accepted_events": sorted(seen_accepted),
         **({"missing_historical_attempts": missing_historical_attempts}
            if missing_historical_attempts else {}),
     }
@@ -36,12 +38,16 @@ def _projection_payload(attempts, pointer, student, seen_accepted,
 def _restore_projection(record):
     expected = {
         "schema", "run_id", "accepted_generation", "accepted_manifest_sha256",
-        "accepted_acceptance_sha256", "attempts", "seen_accepted_events",
+        "accepted_acceptance_sha256", "attempts",
     }
     try:
-        if (not isinstance(record, dict)
-                or set(record) not in (expected, expected | {"missing_historical_attempts"})
-                or record.get("schema") != _PROJECTION_SCHEMA
+        if not isinstance(record, dict):
+            return None
+        previous = record.get("schema") == _PREVIOUS_PROJECTION_SCHEMA
+        if previous:
+            expected.add("seen_accepted_events")
+        if (set(record) not in (expected, expected | {"missing_historical_attempts"})
+                or record.get("schema") not in {_PROJECTION_SCHEMA, _PREVIOUS_PROJECTION_SCHEMA}
                 or type(record.get("missing_historical_attempts", 0)) is not int
                 or record.get("missing_historical_attempts", 0) < 0
                 or not isinstance(record.get("run_id"), str) or not record["run_id"]
@@ -50,7 +56,7 @@ def _restore_projection(record):
                 or not _digest(record.get("accepted_manifest_sha256"))
                 or not _digest(record.get("accepted_acceptance_sha256"))
                 or not isinstance(record.get("attempts"), list)
-                or not isinstance(record.get("seen_accepted_events"), list)):
+                or (previous and not isinstance(record.get("seen_accepted_events"), list))):
             return None
         attempts = []
         for item in record["attempts"]:
@@ -61,9 +67,9 @@ def _restore_projection(record):
                         "RETAINED", "REJECTED", "PERFECT_TARGET_SKIPPED"}):
                 return None
             attempts.append((item[0], item[1], item[_ATTEMPT_OUTCOME_INDEX]))
-        seen = set(record["seen_accepted_events"])
-        if len(seen) != len(record["seen_accepted_events"]) or any(
-                not isinstance(item, str) for item in seen):
+        historical = record.get("seen_accepted_events", ())
+        seen = set(historical)
+        if len(seen) != len(historical) or any(not isinstance(item, str) for item in seen):
             return None
     except (KeyError, TypeError, ValueError):
         return None
@@ -127,6 +133,29 @@ def _pending_attempts(attempts, cadence_state):
     )
 
 
+class _ProjectionReceipts:
+    """Exact canonical-event fingerprints, with only uncommitted additions in RAM."""
+
+    def __init__(self, plane, root, historical=(), *, reset=False):
+        self.plane = plane
+        self.root = root
+        self.reset = reset
+        self.pending = {self._key(event) for event in historical}
+
+    @staticmethod
+    def _key(event):
+        return hashlib.sha256(event.encode("utf-8")).digest()
+
+    def __contains__(self, event):
+        digest = self._key(event)
+        return digest in self.pending or (
+            not self.reset and self.plane.event_projection_has_receipt(
+                self.root, _PROJECTION_KEY, _PROJECTION_SCHEMA, digest))
+
+    def add(self, event):
+        self.pending.add(self._key(event))
+
+
 def _remember_projection(plane, root, tail, attempts, pointer, student, seen,
                          missing_historical_attempts=0):
     identity = tail["ledger_identity"]
@@ -135,11 +164,12 @@ def _remember_projection(plane, root, tail, attempts, pointer, student, seen,
     plane.remember_event_projection(
         root, _PROJECTION_KEY, _PROJECTION_SCHEMA, identity,
         tail["indexed_bytes"], _projection_payload(
-            attempts, pointer, student, seen, missing_historical_attempts))
+            attempts, pointer, student, missing_historical_attempts),
+        receipt_digests=seen.pending, reset_receipts=seen.reset)
 
 
 __all__ = (
-    "_LEGACY_PROJECTION_SCHEMA", "_PROJECTION_KEY", "_PROJECTION_SCHEMA",
-    "_pending_attempts", "_remember_projection", "_restore_legacy_projection",
-    "_restore_projection",
+    "_LEGACY_PROJECTION_SCHEMA", "_PREVIOUS_PROJECTION_SCHEMA", "_PROJECTION_KEY",
+    "_PROJECTION_SCHEMA", "_ProjectionReceipts", "_pending_attempts",
+    "_remember_projection", "_restore_legacy_projection", "_restore_projection",
 )

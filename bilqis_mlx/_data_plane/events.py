@@ -32,6 +32,7 @@ class DataPlaneEventMixin:
         self._db.execute("DELETE FROM event_index WHERE run_dir=?", (key,))
         self._db.execute("DELETE FROM event_stream WHERE run_dir=?", (key,))
         self._db.execute("DELETE FROM event_projections WHERE run_dir=?", (key,))
+        self._db.execute("DELETE FROM event_projection_receipts WHERE run_dir=?", (key,))
 
     def _index_event_observation(self, key, event_id, digest):
         row = self._db.execute(
@@ -168,19 +169,39 @@ class DataPlaneEventMixin:
             "payload": json.loads(row[3]),
         }
 
+    def event_projection_has_receipt(
+            self, run_dir: Path, projection_key: str, schema_version: str,
+            digest: bytes) -> bool:
+        key = str(Path(run_dir).resolve(strict=True))
+        with self._lock:
+            return self._db.execute(
+                "SELECT 1 FROM event_projection_receipts "
+                "WHERE run_dir=? AND projection_key=? AND schema_version=? AND digest=?",
+                (key, projection_key, schema_version, digest)).fetchone() is not None
+
     def remember_event_projection(
             self, run_dir: Path, projection_key: str, schema_version: str,
-            ledger_identity: tuple[int, int], indexed_bytes: int, payload: dict) -> None:
+            ledger_identity: tuple[int, int], indexed_bytes: int, payload: dict,
+            *, receipt_digests=(), reset_receipts=False) -> None:
         key = str(Path(run_dir).resolve(strict=True))
         raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-        with self._lock:
+        expected = (ledger_identity[0], ledger_identity[1], indexed_bytes)
+        with self.transaction():
             current = self._db.execute(
                 "SELECT st_dev,st_ino,indexed_bytes FROM event_ledgers WHERE run_dir=?",
                 (key,)).fetchone()
-        expected = (ledger_identity[0], ledger_identity[1], indexed_bytes)
-        if current is None or current != expected:
-            raise ValueError(DataPlaneError.EVENT_PROJECTION_FRONTIER_DRIFT.value)
-        with self.transaction():
+            if current is None or current != expected:
+                raise ValueError(DataPlaneError.EVENT_PROJECTION_FRONTIER_DRIFT.value)
+            binding = (key, projection_key, schema_version)
+            if reset_receipts:
+                self._db.execute(
+                    "DELETE FROM event_projection_receipts WHERE run_dir=? "
+                    "AND projection_key=? AND schema_version=?", binding)
+            self._db.executemany(
+                "INSERT INTO event_projection_receipts "
+                "(run_dir,projection_key,schema_version,digest) VALUES(?,?,?,?) "
+                "ON CONFLICT DO NOTHING",
+                ((*binding, digest) for digest in receipt_digests))
             self._db.execute(
                 "INSERT OR REPLACE INTO event_projections("
                 "run_dir,projection_key,schema_version,st_dev,st_ino,indexed_bytes,payload"

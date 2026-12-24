@@ -200,6 +200,13 @@ CREATE TABLE IF NOT EXISTS event_projections(
     payload BLOB NOT NULL,
     PRIMARY KEY(run_dir,projection_key,schema_version)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS event_projection_receipts(
+    run_dir TEXT NOT NULL,
+    projection_key TEXT NOT NULL,
+    schema_version TEXT NOT NULL,
+    digest BLOB NOT NULL CHECK(length(digest) = 32),
+    PRIMARY KEY(run_dir, projection_key, schema_version, digest)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS bamf_genesis_trust(
     run_id TEXT PRIMARY KEY,
     generation INTEGER NOT NULL CHECK(generation = 0),

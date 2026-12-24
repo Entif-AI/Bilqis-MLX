@@ -64,24 +64,32 @@ def _anchored_parent(run_dir: Path, anchor, student, pointer):
     return parent
 
 
-def _incremental_attempts(run_dir, events, pointer, student, attempts, seen, anchor):
-    current_accepted = _current_accepted_events(student)
+def _credit_accepted_event(event, student, current_accepted, attempts, seen, current_accounted):
+    key = _canonical(event)
+    if key in seen:
+        return current_accepted
+    if current_accepted is None:
+        current_accepted = _current_accepted_events(student)
+    item = current_accepted.get(key)
+    if item is None:
+        _invalid(_REBUILD_REQUIRED)
+    seen.add(key)
+    if not current_accounted:
+        attempts.append(item)
+    return current_accepted
+
+
+def _incremental_attempts(run_dir, events, pointer, student, attempts, seen, anchor,
+                          *, current_accounted=False):
+    current_accepted = None if current_accounted else _current_accepted_events(student)
     parent = None
-    observed_accepted = set()
     for event in events:
         if not isinstance(event, dict):
             continue
         if event.get("event") == "BAMF_C16_3_ACCEPTED" and isinstance(
                 event.get("cadence"), dict):
-            key = _canonical(event)
-            observed_accepted.add(key)
-            if key in seen:
-                seen.remove(key)
-                continue
-            item = current_accepted.get(key)
-            if item is None:
-                _invalid(_REBUILD_REQUIRED)
-            attempts.append(item)
+            current_accepted = _credit_accepted_event(
+                event, student, current_accepted, attempts, seen, current_accounted)
             continue
         evidence = event.get("evidence")
         cadence = evidence.get("cadence") if isinstance(evidence, dict) else None
@@ -114,10 +122,11 @@ def _incremental_attempts(run_dir, events, pointer, student, attempts, seen, anc
         if capability not in cadence.get("authorized_capability_ids", ()):
             _invalid("BAMF_ACTIVE_GRADE_CADENCE_REJECTION_EVENT_INVALID")
         attempts.append((cadence, capability, outcome))
-    for key, item in current_accepted.items():
-        if key not in seen and key not in observed_accepted:
-            seen.add(key)
-            attempts.append(item)
+    if not current_accounted:
+        for key, item in current_accepted.items():
+            if key not in seen:
+                seen.add(key)
+                attempts.append(item)
     return tuple(attempts), seen
 
 

@@ -75,7 +75,9 @@ class DataPlaneEventTests(DataPlaneCase):
 
         plane.remember_event_projection(
             self.root, "consumer", "v1", indexed["ledger_identity"],
-            indexed["indexed_bytes"], {"count": 1})
+            indexed["indexed_bytes"], {"count": 1}, receipt_digests=(b"x" * 32,))
+        self.assertTrue(plane.event_projection_has_receipt(
+            self.root, "consumer", "v1", b"x" * 32))
         state = plane.event_projection_state(self.root, "consumer", "v1")
 
         self.assertEqual(state["indexed_bytes"], indexed["indexed_bytes"])
@@ -85,3 +87,5 @@ class DataPlaneEventTests(DataPlaneCase):
         rebuilt = plane.indexed_event_tail(self.root)
         self.assertTrue(rebuilt["rebuilt"])
         self.assertIsNone(plane.event_projection_state(self.root, "consumer", "v1"))
+        self.assertFalse(plane.event_projection_has_receipt(
+            self.root, "consumer", "v1", b"x" * 32))
