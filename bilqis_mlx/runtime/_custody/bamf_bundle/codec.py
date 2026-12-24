@@ -159,6 +159,11 @@ def _read_sidecar(root: Path, binding: dict):
 def _is_exact_missing_tensor_object(plane, digest: str, error: ValueError) -> bool:
     if str(error) != f"{DataPlaneError.OBJECT_MISSING.value}:{digest}":
         return False
+    return _tensor_object_path_absent(plane, digest)
+
+
+def _tensor_object_path_absent(plane, digest: str) -> bool:
+    """Cheap negative custody check; a present or unsafe path needs full validation."""
     path = plane.file_object_destination(digest)
     object_root, shard = path.parent.parent, path.parent
     if (object_root.is_symlink() or not object_root.is_dir()

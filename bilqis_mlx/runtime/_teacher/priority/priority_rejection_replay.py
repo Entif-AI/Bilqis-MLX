@@ -232,32 +232,8 @@ def current_exact_misses(run_dir, parent, cache, capability):
     replay debt here.  A physically exercised miss is bounded to one candidate
     horizon in the same accepted generation.
     """
-    from bilqis_mlx.runtime.exact_miss_replay import (
-        validate_exact_miss_authority_record, validate_exact_miss_record,
-    )
-    projection = _current_projection(run_dir, parent, cache)
-    available, attempted = {}, set()
-    for evidence in tuple(projection.evidence_rows):
-        for digest in (*tuple(evidence.get("exact_replay_delivered", ())),
-                       *tuple(evidence.get("exact_replay_attempted", ()))):
-            if isinstance(digest, str):
-                attempted.add(digest)
-        records = evidence.get("exact_misses", ())
-        if not isinstance(records, (tuple, list)):
-            _invalid("BAMF_EXACT_MISS_REPLAY_EVIDENCE_INVALID")
-        validated = tuple(validate_exact_miss_record(raw) for raw in records)
-        if validated:
-            validate_exact_miss_authority_record(
-                evidence.get("exact_miss_authority"), validated)
-        for miss in validated:
-            if (miss["run_id"] != cache.run_id
-                    or miss["accepted_generation"] != cache.generation
-                    or miss["accepted_manifest_sha256"] != cache.accepted_manifest_sha256):
-                _invalid("BAMF_EXACT_MISS_REPLAY_CURRENTNESS_DRIFT")
-            if miss["capability_id"] == capability:
-                available[miss["exact_miss_sha256"]] = miss
-    return tuple(
-        available[key] for key in sorted(available) if key not in attempted)
+    return _current_projection(run_dir, parent, cache).validated_exact_misses(
+        capability, cache, _invalid)
 
 
 def authenticated_rejection_event(event, parent, manifest_sha256, *,

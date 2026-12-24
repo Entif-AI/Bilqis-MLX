@@ -274,3 +274,31 @@ def test_hydrated_projection_rejects_old_prefix_rewrite_followed_by_append(
         rejection_replay.current_rejections(tmp_path, parent, cache)
 
     assert failure.value.context["reason"] == "BAMF_PRIORITY_REJECTION_JOURNAL_INVALID"
+
+
+def test_ordinary_exact_miss_index_decodes_only_new_rows_and_resets():
+    from bilqis_mlx.runtime.priority_rejection_projection import RejectionProjection
+    projection = RejectionProjection()
+    miss = {"capability_id": "target", "exact_miss_sha256": "one"}
+    other = {"capability_id": "other", "exact_miss_sha256": "two"}
+    calls = []
+
+    def decode(row):
+        calls.append(row)
+        return row["attempted"], row["misses"]
+
+    projection.evidence_rows.append({"attempted": (), "misses": (miss, other)})
+    output = projection.exact_misses_view("target", decode)
+    assert output == (miss,)
+    output[0]["capability_id"] = "mutated"
+    assert projection.exact_misses_view("target", decode) == (miss,)
+    assert projection.exact_misses_view("other", decode) == (other,)
+    assert len(calls) == 1
+    projection.evidence_rows.append({"attempted": ("one",), "misses": (miss,)})
+    assert projection.exact_misses_view("target", decode) == ()
+    assert projection.exact_misses_view("other", decode) == (other,)
+    assert len(calls) == 2
+    projection._reset()
+    projection.evidence_rows.append({"attempted": (), "misses": (miss,)})
+    assert projection.exact_misses_view("target", decode) == (miss,)
+    assert len(calls) == 3

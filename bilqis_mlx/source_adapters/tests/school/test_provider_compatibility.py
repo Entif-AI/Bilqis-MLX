@@ -36,6 +36,7 @@ class ProviderCompatibilityTests(unittest.TestCase):
                 "boolean-identification-pre-r15-to-current",
                 "boolean-identification-mainline-to-current",
                 "boolean-identification-issue1566-pre-structure-to-current",
+                "boolean-identification-before-cycle-reuse-to-current",
                 "numeric-accepted-to-current",
                 "numeric-modular-to-current",
                 "numeric-pre-r20-to-current",

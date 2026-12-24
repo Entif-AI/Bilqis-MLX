@@ -73,6 +73,13 @@ class RejectionProjection:
     hydrated: bool = False
     lock: Lock = field(default_factory=Lock, repr=False)
     _live_plane: object | None = field(default=None, repr=False)
+    # Derived only from authenticated current-generation evidence. Do not persist
+    # a second copy of the journal; cold restore indexes the existing rows once.
+    _exact_miss_cursor: int = field(default=0, repr=False)
+    _exact_miss_attempted: set[str] = field(default_factory=set, repr=False)
+    _exact_miss_owners: dict = field(default_factory=dict, repr=False)
+    _exact_miss_available: dict = field(default_factory=dict, repr=False)
+    _exact_miss_views: dict = field(default_factory=dict, repr=False)
 
     def refresh(
         self,
@@ -238,6 +245,75 @@ class RejectionProjection:
         with self.lock:
             return tuple(self.weakness_rows)
 
+    def validated_exact_misses(self, capability, cache, invalid):
+        """Validate authority and use the incremental view outside strict mode."""
+        from bilqis_mlx.runtime.exact_miss_replay import (
+            validate_exact_miss_authority_record, validate_exact_miss_record,
+        )
+        from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
+            strict_evidence_enabled,
+        )
+
+        def decode(evidence):
+            attempted = tuple(digest for digest in (
+                *tuple(evidence.get("exact_replay_delivered", ())),
+                *tuple(evidence.get("exact_replay_attempted", ())))
+                if isinstance(digest, str))
+            records = evidence.get("exact_misses", ())
+            if not isinstance(records, (tuple, list)):
+                invalid("BAMF_EXACT_MISS_REPLAY_EVIDENCE_INVALID")
+            validated = tuple(validate_exact_miss_record(raw) for raw in records)
+            if validated:
+                validate_exact_miss_authority_record(
+                    evidence.get("exact_miss_authority"), validated)
+            for miss in validated:
+                if (miss["run_id"] != cache.run_id
+                        or miss["accepted_generation"] != cache.generation
+                        or miss["accepted_manifest_sha256"] != cache.accepted_manifest_sha256):
+                    invalid("BAMF_EXACT_MISS_REPLAY_CURRENTNESS_DRIFT")
+            return attempted, validated
+
+        if not strict_evidence_enabled():
+            return self.exact_misses_view(capability, decode)
+
+        available, attempted = {}, set()
+        for evidence in tuple(self.evidence_rows):
+            delivered, validated = decode(evidence)
+            attempted.update(delivered)
+            for miss in validated:
+                if miss["capability_id"] == capability:
+                    available[miss["exact_miss_sha256"]] = miss
+        return tuple(
+            available[key] for key in sorted(available) if key not in attempted)
+
+    def exact_misses_view(self, capability, decode):
+        """Index new evidence once; invalidate only the affected capability view."""
+        with self.lock:
+            while self._exact_miss_cursor < len(self.evidence_rows):
+                attempted, misses = decode(self.evidence_rows[self._exact_miss_cursor])
+                for digest in attempted:
+                    self._exact_miss_attempted.add(digest)
+                    owner = self._exact_miss_owners.pop(digest, None)
+                    if owner is not None:
+                        self._exact_miss_available[owner].pop(digest, None)
+                        self._exact_miss_views.pop(owner, None)
+                for miss in misses:
+                    digest, owner = miss["exact_miss_sha256"], miss["capability_id"]
+                    if digest in self._exact_miss_attempted:
+                        continue
+                    by_digest = self._exact_miss_available.setdefault(owner, {})
+                    if digest not in by_digest:
+                        self._exact_miss_views.pop(owner, None)
+                    by_digest[digest] = miss
+                    self._exact_miss_owners[digest] = owner
+                self._exact_miss_cursor += 1
+            if capability not in self._exact_miss_views:
+                available = self._exact_miss_available.get(capability, {})
+                self._exact_miss_views[capability] = tuple(
+                    available[key] for key in sorted(available))
+            # Callers receive independent records as before; never expose the index.
+            return tuple(dict(miss) for miss in self._exact_miss_views[capability])
+
     def _reset(self, *, keep_hydrated=False):
         self.offset = 0
         self.rows.clear()
@@ -254,6 +330,11 @@ class RejectionProjection:
         self.ledger_identity = None
         self.hydrated = keep_hydrated
         self._live_plane = None
+        self._exact_miss_cursor = 0
+        self._exact_miss_attempted.clear()
+        self._exact_miss_owners.clear()
+        self._exact_miss_available.clear()
+        self._exact_miss_views.clear()
 
 
 __all__ = ("RejectionProjection", "RejectionRows")

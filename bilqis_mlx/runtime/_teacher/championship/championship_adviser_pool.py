@@ -230,6 +230,24 @@ def _unavailable_records(roles, unavailable_by_sha, unavailable_ingredients):
     return tuple(records)
 
 
+def _pool_availability_unchanged(previous):
+    """Reuse verified advisers while their optional missing payloads stay absent."""
+    if not previous.unavailable:
+        return True
+    from bilqis_mlx.data_plane import data_plane
+    from bilqis_mlx.runtime.bamf_bundle.codec import _tensor_object_path_absent
+    if any(record.get("reason") != "DATA_PLANE_OBJECT_MISSING"
+           for record in previous.unavailable):
+        return False
+    digests = {record.get("tensor_object_sha256") for record in previous.unavailable}
+    if any(not isinstance(digest, str) or len(digest) != SHA256_HEX_LENGTH
+           or any(char not in "0123456789abcdef" for char in digest)
+           for digest in digests):
+        return False
+    plane = data_plane()
+    return all(_tensor_object_path_absent(plane, digest) for digest in digests)
+
+
 def prepare_adviser_pool(
         run_dir: Path, parent, source_context, atlas_artifact_path: str, cache, *,
         reserve_gib: float, session, accepted_ancestor, strict_mode_enabled, invalid,
@@ -241,10 +259,11 @@ def prepare_adviser_pool(
         if session is not None:
             session.clear()
         return None
-    if (previous is not None and not getattr(previous, "unavailable", ())
+    if (previous is not None
             and previous.parent is parent
             and previous.source_context is source_context
-            and previous.accepted_manifest_sha256 == cache.accepted_manifest_sha256):
+            and previous.accepted_manifest_sha256 == cache.accepted_manifest_sha256
+            and _pool_availability_unchanged(previous)):
         return previous
     state = dict(state)
     validate_championship_state(state)
@@ -270,9 +289,9 @@ def prepare_adviser_pool(
                 and (previous.accepted_manifest_sha256 == parent.parent_manifest_sha256
                      or previous.accepted_manifest_sha256 == cache.accepted_manifest_sha256)
                 and previous.parent.championship_state["active_roles"] == roles
-                and not getattr(previous, "unavailable", ())
                 and previous.epoch_sha256 == contract_digest(state["identity"])
-                and previous.atlas_artifact_path == str(atlas_artifact_path)):
+                and previous.atlas_artifact_path == str(atlas_artifact_path)
+                and _pool_availability_unchanged(previous)):
             pool = replace(
                 previous, parent=parent, source_context=source_context,
                 accepted_manifest_sha256=cache.accepted_manifest_sha256,

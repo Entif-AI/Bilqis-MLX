@@ -98,6 +98,55 @@ class NativeChampionshipAdviserPoolTests(NativeChampionshipCase):
             })
         self.assertTrue(all(item["capability"] == CAPABILITY for item in pool.unavailable))
 
+    def test_degraded_pool_is_reused_and_recovers_when_payload_returns(self):
+        from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
+        from bilqis_mlx.runtime.championship_advisers import championship_adviser_session
+        self.context = runtime_context(group="Z")
+        self.cohort, self.contexts = capability_cohort(CAPABILITY, "Z")
+        first = self.successor()
+        assessment, binding = measurement(first, self.cohort, self.contexts, 20, "8" * 64)
+        titled = self.bind(self.parent, first, assessment, binding)
+        checkpoint = titled.championship_state["active_roles"][CAPABILITY]["checkpoint"]
+        missing = OptionalChampionshipCheckpointUnavailable(
+            checkpoint_sha256=checkpoint["sha256"],
+            generation_locator=checkpoint["filename"],
+            optimizer_step=checkpoint["optimizer_step"],
+            tensor_object_sha256="d" * 64, accepted_manifest_sha256="c" * 64,
+            factory_semantic_graph_sha256="4" * 64)
+        with tempfile.TemporaryDirectory() as temp, evidence_mode(strict=False), \
+                championship_adviser_session(), patch(
+                    "bilqis_mlx.runtime.championship_advisers._accepted_ancestor",
+                    side_effect=missing) as load, patch(
+                    "bilqis_mlx.runtime.bamf_bundle.authenticate_bamf_execution_feature_context",
+                    return_value=object()), patch(
+                    "bilqis_mlx.runtime.backbone_identity.issue_execution_generation_binding",
+                    return_value=object()), patch(
+                    "bilqis_mlx.data_plane.data_plane") as plane:
+            path = Path(temp) / "objects" / "dd" / ("d" * 64 + ".safetensors")
+            path.parent.mkdir(parents=True)
+            plane.return_value.file_object_destination.return_value = path
+            cache = SimpleNamespace(accepted_manifest_sha256="a" * 64)
+            pool = prepare_championship_adviser_pool(
+                Path(temp), titled, self.context, "atlas", cache, reserve_gib=0)
+            self.assertTrue(pool.unavailable)
+            self.assertIs(pool, prepare_championship_adviser_pool(
+                Path(temp), titled, self.context, "atlas", cache, reserve_gib=0))
+            advanced = replace(titled, generation=titled.generation + 1,
+                               parent_manifest_sha256=cache.accepted_manifest_sha256)
+            next_cache = SimpleNamespace(accepted_manifest_sha256="b" * 64)
+            rebound = prepare_championship_adviser_pool(
+                Path(temp), advanced, self.context, "atlas", next_cache, reserve_gib=0)
+            self.assertTrue(rebound.unavailable)
+            self.assertEqual(load.call_count, 1)
+            path.write_bytes(b"restored; the custody loader is mocked")
+            load.side_effect = None
+            load.return_value = (accepted_ancestor_fixture(titled), "f" * 64)
+            recovered = prepare_championship_adviser_pool(
+                Path(temp), advanced, self.context, "atlas", next_cache, reserve_gib=0)
+            self.assertEqual(load.call_count, 2)
+            self.assertFalse(recovered.unavailable)
+            self.assertTrue(recovered.direct)
+
     def test_missing_role_does_not_reweight_surviving_direct_adviser(self):
         self.context = runtime_context(group="factory-group-zeta")
         group = next(iter(self.context.release.execution_plan.grades)).grade_id

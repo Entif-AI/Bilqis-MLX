@@ -36,6 +36,7 @@ def _answer_identity(answer):
 
 
 _SESSION_ADVISERS = ContextVar("bamf_session_advisers", default=None)
+_MAX_CACHED_LESSONS = 2
 
 
 @contextmanager
@@ -85,6 +86,9 @@ def prepare_championship_mentor_instruments(
     if pool is None or strict_mode_enabled():
         return None
     rows = tuple(rows)
+    if (not pool.direct and not pool.soups
+            or _lesson_cache_key(rows, source_seed) in pool.lesson_cache):
+        return None
     prepared_rows = tuple(getattr(prepared_source_inputs, "source_rows", ()))
     by_identity = {id(item.row): item for item in prepared_rows}
     try:
@@ -136,6 +140,9 @@ def _lesson_advice(pool, rows, source_seed, *, prepared_instruments=None):
         (direct if adviser.kind == "DIRECT" else soups).append((adviser, accepted))
     if not strict:
         pool.lesson_cache[key] = (instruments, direct, soups, 0)
+        # Reused pools may survive many rejected visits; keep lesson tensors bounded.
+        while len(pool.lesson_cache) > _MAX_CACHED_LESSONS:
+            pool.lesson_cache.pop(next(iter(pool.lesson_cache)))
     return instruments, direct, soups, launches
 
 

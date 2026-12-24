@@ -106,30 +106,33 @@ def test_exact_miss_reconstructs_same_row_through_source_authority_not_substitut
     assert binding["exact_miss_sha256"] == miss["exact_miss_sha256"]
 
 
+@pytest.mark.parametrize("strict", (True, False))
 def test_exact_miss_replay_survives_cold_projection_restart_and_backs_off_after_delivery(
-        monkeypatch, tmp_path):
-    from bilqis_mlx.runtime import priority_rejection_replay as replay
-    assessment, instruments, _rows = _fixture()
-    miss = capture_accepted_parent_exact_misses(
-        assessment, instruments, run_id="run", accepted_generation=2,
-        accepted_manifest_sha256="f" * 64, factory_release_sha256="9" * 64,
-        retention_policy_epoch_sha256="a" * 64)[0]
-    plane = CountingPlane(tmp_path)
-    monkeypatch.setattr(replay, "data_plane", lambda: plane)
-    _record(tmp_path, _rejection(
-        plane, 1, capability="target", exact_misses=(miss,), journal_ordinal=1))
-    assert replay.current_exact_misses(
-        tmp_path, _parent(), _cache(), "target") == (miss,)
+        monkeypatch, tmp_path, strict):
+    from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
+    with evidence_mode(strict=strict):
+        from bilqis_mlx.runtime import priority_rejection_replay as replay
+        assessment, instruments, _rows = _fixture()
+        miss = capture_accepted_parent_exact_misses(
+            assessment, instruments, run_id="run", accepted_generation=2,
+            accepted_manifest_sha256="f" * 64, factory_release_sha256="9" * 64,
+            retention_policy_epoch_sha256="a" * 64)[0]
+        plane = CountingPlane(tmp_path)
+        monkeypatch.setattr(replay, "data_plane", lambda: plane)
+        _record(tmp_path, _rejection(
+            plane, 1, capability="target", exact_misses=(miss,), journal_ordinal=1))
+        assert replay.current_exact_misses(
+            tmp_path, _parent(), _cache(), "target") == (miss,)
 
-    cold = importlib.reload(replay)
-    monkeypatch.setattr(cold, "data_plane", lambda: plane)
-    assert cold.current_exact_misses(
-        tmp_path, _parent(), _cache(), "target") == (miss,)
-    _record(tmp_path, _rejection(
-        plane, 2, capability="target", exact_misses=(miss,),
-        exact_replay_attempted=(miss["exact_miss_sha256"],), journal_ordinal=2))
-    assert cold.current_exact_misses(
-        tmp_path, _parent(), _cache(), "target") == ()
+        cold = importlib.reload(replay)
+        monkeypatch.setattr(cold, "data_plane", lambda: plane)
+        assert cold.current_exact_misses(
+            tmp_path, _parent(), _cache(), "target") == (miss,)
+        _record(tmp_path, _rejection(
+            plane, 2, capability="target", exact_misses=(miss,),
+            exact_replay_attempted=(miss["exact_miss_sha256"],), journal_ordinal=2))
+        assert cold.current_exact_misses(
+            tmp_path, _parent(), _cache(), "target") == ()
 
 
 def test_exact_miss_materialization_fails_closed_on_release_or_specimen_drift():

@@ -109,6 +109,11 @@ def _apply(operator: str, values: tuple[bool, ...]) -> bool:
 def encode_record(record: dict, legacy_root: Path, graph: dict) -> list[int]:
     """Serialize direct Boolean truth signatures with the operator hidden."""
     _require_historical_graph(legacy_root, graph)
+    return _encode_validated_record(record, graph)
+
+
+def _encode_validated_record(record: dict, graph: dict) -> list[int]:
+    """Encode under the cycle's already verified frozen source graph."""
     if (record.get("task") != TASK or "world" in record or
             set(record) != {"task", "observations", "options"}):
         ErrorBus.raise_legacy(SOURCE.BOOLEAN.IDBOOLOPS_RECORD_SHAPE)
@@ -156,6 +161,7 @@ def _cycle(legacy_root: Path, graph: dict, *, seed: int, cycle: int,
             max(counts.values()) - min(counts.values()) > 1):
         raise ValueError("GRADE_B_IDBOOLOPS_OPERATOR_BALANCE_DRIFT")
     rows = []
+    seen = set()
     for target in schedule:
         # Keep the experimental surface arity-neutral. NOT uses the first
         # proposition and ignores the controlled second proposition; all six
@@ -182,13 +188,14 @@ def _cycle(legacy_root: Path, graph: dict, *, seed: int, cycle: int,
             gold = independent_evaluate(record)
             if gold != target:
                 raise ValueError("GRADE_B_IDBOOLOPS_INDEPENDENT_ORACLE_DISAGREEMENT")
-            tokens = encode_record(record, legacy_root, graph)
+            tokens = _encode_validated_record(record, graph)
             source_id = source_record_identity(record)
             identity = capability_row_identity(CAPABILITY, record)
-            if identity not in {row["id"] for row in rows}:
+            if identity not in seen:
                 break
         else:
             raise ValueError("GRADE_B_IDBOOLOPS_VARIATION_EXHAUSTED")
+        seen.add(identity)
         rows.append({
             "id": identity, "source_id": source_id, "capability": CAPABILITY,
             "answer_kind": ANSWER_KIND, "gold": gold, "record": record,
