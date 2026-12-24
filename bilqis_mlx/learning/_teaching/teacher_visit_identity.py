@@ -104,10 +104,20 @@ def record_teacher_visit_identity(
         capability_id=identity.capability_id, policy_key=identity.policy_key)
     if expected != identity:
         invalid("TEACHER_VISIT_IDENTITY_DRIFT")
+    return _record_derived_identity(teacher_state, identity)
+
+
+def _record_derived_identity(teacher_state, identity):
     state = dict(teacher_state)
     state["last_visit"] = identity.to_record()
     return TeacherCustodyProjection(
         state, state["teacher_identity"], state["teacher_epoch"])
+
+
+def derive_and_record_teacher_visit_identity(teacher_state: Mapping, **coordinates):
+    """Derive and record in one validated operation, without reconstructing lineage twice."""
+    identity = derive_teacher_visit_identity(teacher_state, **coordinates)
+    return identity, _record_derived_identity(teacher_state, identity)
 
 
 def teacher_visit_receipt_sha256(identity: TeacherVisitIdentity) -> str:
@@ -180,6 +190,7 @@ def record_teacher_visit_authority(
 __all__ = (
     "TeacherVisitIdentity", "VISIT_IDENTITY_SCHEMA", "VISIT_RECEIPT_SCHEMA",
     "derive_teacher_visit_identity", "record_teacher_visit_identity",
+    "derive_and_record_teacher_visit_identity",
     "record_teacher_visit_authority", "record_teacher_visit_receipt",
     "require_teacher_visit_receipt", "teacher_visit_receipt_record",
     "teacher_visit_receipt_sha256", "validate_teacher_visit_receipt_record",

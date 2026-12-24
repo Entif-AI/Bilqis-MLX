@@ -1,7 +1,5 @@
 """Accepted C03 priority selection and one Factory candidate execution."""
-from dataclasses import replace
 from bilqis_mlx.errors import ErrorBus, SCHOOL
-import json
 from pathlib import Path
 from bilqis_mlx.profiling import diagnostic_clock
 from bilqis_mlx.learning._atlas_candidate.identity_binding import (
@@ -12,10 +10,6 @@ from bilqis_mlx.learning.salience_contracts import ActionKind
 from bilqis_mlx.learning.salience_teacher import _teacher
 from bilqis_mlx.learning.learning_experiment import Settings
 from bilqis_mlx.learning.teacher_lineage import restore_teacher_lineage
-from bilqis_mlx.learning.teacher_visit_identity import (
-    derive_teacher_visit_identity, record_teacher_visit_authority,
-    record_teacher_visit_identity,
-)
 from bilqis_mlx.runtime.atlas_memory_retry import OOM_EXHAUSTED
 from bilqis_mlx.runtime._learning_first.accepted_priority_selection import (
     select_learning_first_priority_visit,
@@ -27,8 +21,8 @@ from bilqis_mlx.runtime.priority_source_offer import (
 from bilqis_mlx.runtime.teacher_policy_selection import select_visit_policy
 from bilqis_mlx.semantics.domains import contract_digest
 from .accepted_teacher_custody import (
-    _accepted_parent, _c03_projection, _issue_bound_visit, _require_current_visit,
-    _selection_projection, current_teacher_projection,
+    _accepted_parent, _c03_projection, _issue_selected_teacher_visit, _require_current_visit,
+    current_teacher_projection,
 )
 from .priority_qualification import _grade, _planning_hold, requalify_priority
 from bilqis_mlx.runtime.outcomes.issuance import context_for_selection
@@ -89,18 +83,6 @@ def _selected_priority_result(
         total_capabilities, **({} if strict else {"prepared_context": prepared_context}))}
     if cadence_authorization is not None:
         metadata = {**metadata, 'cadence': cadence_authorization.to_record()}
-    selected_epoch = replace(
-        epoch, current_json=json.dumps(teacher, sort_keys=True, allow_nan=False))
-    selected = _selection_projection(projection, selected_epoch)
-    identity = derive_teacher_visit_identity(
-        selected.teacher_state,
-        run_identity_sha256=parent.run_identity.digest,
-        run_seed=parent.run_identity.run_seed,
-        generation=parent.generation,
-        accepted_manifest_sha256=cache.accepted_manifest_sha256,
-        capability_id=capability,
-        policy_key=key)
-    recorded = record_teacher_visit_identity(selected.teacher_state, identity)
     ranking_evidence = None
     if strict:
         planning_authority = getattr(planning_offer, 'source_authority', None)
@@ -117,8 +99,8 @@ def _selected_priority_result(
             'selected_source_receipt_sha256': offer.source_authority.content_sha256,
             'selected_source_each': offer.source_each,
         }
-    recorded = record_teacher_visit_authority(recorded, identity)
-    visit = _issue_bound_visit(recorded, identity)
+    visit = _issue_selected_teacher_visit(
+        projection, epoch, teacher, parent, cache, capability, key, strict=strict)
     return _issue_result(
         'TEACHER_SELECTED', option.stable_id, offer, visit, policy,
         metadata, grade, sorted(holds), run_dir, lawful_frontier,
