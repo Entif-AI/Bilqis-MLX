@@ -27,7 +27,7 @@ from bilqis_mlx.runtime._factory_identity_evaluation import _raw_issue_owner_eva
 from bilqis_mlx.runtime.baseline.lifecycle import BaselineLedger
 from bilqis_mlx.runtime.capability_retention import Decision, DecisionStatus
 from bilqis_mlx.learning.atlas_retention_decision import issue_factory_retention_decision
-from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection_support import (
+from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection.rejection_projection_support import (
     CountingPlane, _cache, _parent, _record, _rejection,
 )
 

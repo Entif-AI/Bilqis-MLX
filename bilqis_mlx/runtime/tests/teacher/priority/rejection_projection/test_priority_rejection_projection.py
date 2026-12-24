@@ -11,7 +11,7 @@ import pytest
 from bilqis_mlx.errors import BilqisError
 from bilqis_mlx.runtime import priority_rejection_replay as rejection_replay
 from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
-from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection_support import (
+from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection.rejection_projection_support import (
     CountingPlane, _parent, _cache, _rejection, _append, _record,
 )
 

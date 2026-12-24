@@ -14,7 +14,7 @@ from bilqis_mlx.errors import BilqisError
 from bilqis_mlx.learning.atlas_salience import rank_attention_options
 from bilqis_mlx.runtime import checkpoint_outbox
 from bilqis_mlx.runtime import priority_rejection_replay as rejection_replay
-from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection_support import (
+from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection.rejection_projection_support import (
     CountingPlane,
 )
 from bilqis_mlx.runtime.atlas_source_authority import (
@@ -26,7 +26,7 @@ from bilqis_mlx.runtime.bamf_rejection import (
     issue_portable_rejection_authority, portable_rejection_receipt,
     try_issue_portable_rejection_authority,
 )
-from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection_support import CountingPlane
+from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection.rejection_projection_support import CountingPlane
 from bilqis_mlx.semantics.cognitive_dependencies import DependencyKind
 
 

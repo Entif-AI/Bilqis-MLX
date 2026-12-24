@@ -10,7 +10,7 @@ from bilqis_mlx.runtime.exact_miss_replay import (
     materialize_exact_miss,
 )
 from bilqis_mlx.runtime.tests.capability.capability_retention_helpers import PARENT, _solver
-from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection_support import (
+from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection.rejection_projection_support import (
     CountingPlane, _cache, _parent, _record, _rejection,
 )
 
