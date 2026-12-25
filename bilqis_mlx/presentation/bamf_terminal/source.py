@@ -67,9 +67,7 @@ def _durable_visit(event: dict, run_id: str):
     context = context if isinstance(context, dict) else {}
     resource = _event_resource(event, envelope, accepted)
     selected_policy = how.get("selected_policy")
-    selected_policy = selected_policy if isinstance(selected_policy, dict) else None
     realized_action = how.get("realized_action")
-    realized_action = realized_action if isinstance(realized_action, dict) else None
     protected_capabilities = how.get("protected_capabilities")
     protected_capabilities = (
         list(protected_capabilities)
@@ -101,6 +99,7 @@ def _durable_visit(event: dict, run_id: str):
     return {
         "observation_id": "durable:" + str(event.get("event_id") or visit_id or attempt),
         "revision": 0,
+        "_terminal_event_id": event.get("event_id"),
         "run_id": run_id,
         "visit_id": visit_id,
         "visit_index": attempt,
@@ -115,8 +114,8 @@ def _durable_visit(event: dict, run_id: str):
         "retention_phase": context.get("phase"),
         "retention_decision": decision.get("decision"),
         **{key: resource.get(key) for key in ("loss_total", "gradient_norm", "reward", "credit")},
-        "selected_policy": selected_policy,
-        "realized_action": realized_action,
+        "selected_policy": selected_policy if isinstance(selected_policy, dict) else None,
+        "realized_action": realized_action if isinstance(realized_action, dict) else None,
         "teacher_selection_reason": envelope.get("teacher_selection_reason"),
         "teacher_selection_policy": envelope.get("teacher_selection_policy"),
         "teacher_policy_evidence_before": envelope.get("teacher_policy_evidence_before"),

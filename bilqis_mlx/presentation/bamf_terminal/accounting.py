@@ -51,10 +51,10 @@ def _terminal_payload(event: dict):
         return None
     visit_id = event.get("visit_id") or envelope.get("visit_id")
     event_id = event.get("event_id")
-    if isinstance(visit_id, str) and visit_id:
-        key = ("visit", visit_id)
-    elif isinstance(event_id, str) and event_id:
+    if isinstance(event_id, str) and event_id:
         key = ("event", event_id)
+    elif isinstance(visit_id, str) and visit_id:
+        key = ("visit", visit_id)
     else:
         key = (
             "shape", kind, event.get("capability") or envelope.get("capability"),

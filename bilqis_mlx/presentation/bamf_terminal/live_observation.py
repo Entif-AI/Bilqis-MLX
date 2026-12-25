@@ -29,7 +29,10 @@ def _read_live_observation(run_dir: Path, run_id: str):
 
 
 def logical_visit_identity(visit: dict):
-    """Stable logical identity across live and durable representations."""
+    """Terminal events identify attempts; planning visit IDs may be reused."""
+    event_id = visit.get("_terminal_event_id")
+    if isinstance(event_id, str) and event_id:
+        return ("event", event_id)
     visit_id = visit.get("visit_id")
     if isinstance(visit_id, str) and visit_id:
         return ("visit", visit_id)
@@ -101,7 +104,7 @@ def _legacy_durable_match(live: dict, durable_by_key: dict):
 def _overlay_visit(durable: dict, live: dict) -> dict:
     """Overlay telemetry while terminal durable identity/outcome stays authoritative."""
     result = dict(durable)
-    terminal_fields = {"visit_id", "phase", "outcome", "_terminal_ordinal"}
+    terminal_fields = {"visit_id", "phase", "outcome", "_terminal_ordinal", "_terminal_event_id"}
     for key, value in live.items():
         if key in terminal_fields:
             continue
@@ -118,23 +121,31 @@ def _overlay_visit(durable: dict, live: dict) -> dict:
     return result
 
 
+def _terminal_match_key(visit):
+    return (visit.get("visit_id"), visit.get("candidate_optimizer_step"),
+            visit.get("outcome"))
+
+
 def merge_live_observation(run_dir, run_id, durable):
     combined = OrderedDict()
     durable_by_key = {}
+    durable_by_attempt = {}
     for visit in durable:
         combined[logical_visit_identity(visit)] = visit
+        if visit.get("visit_id"):
+            durable_by_attempt[_terminal_match_key(visit)] = visit
         key = _legacy_match_key(visit)
         if key is not None:
             durable_by_key.setdefault(key, []).append(visit)
     for live in _read_live_observation(run_dir, run_id):
         identity = logical_visit_identity(live)
-        prior = combined.get(identity)
-        if not isinstance(prior, dict) and not live.get("visit_id"):
-            matched = _legacy_durable_match(live, durable_by_key)
+        prior = None
+        if live.get("outcome") in {"ACCEPTED", "REJECTED"}:
+            matched = (durable_by_attempt.get(_terminal_match_key(live))
+                       if live.get("visit_id") else _legacy_durable_match(live, durable_by_key))
             if matched is not None:
-                durable_identity = logical_visit_identity(matched)
-                prior = combined.get(durable_identity, matched)
-                identity = durable_identity
+                identity = logical_visit_identity(matched)
+                prior = combined.get(identity, matched)
         combined[identity] = (
             _overlay_visit(prior, live) if isinstance(prior, dict) else live)
     return tuple(combined.values())

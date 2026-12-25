@@ -5,6 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from .scores import paired_scores
+from .live_observation import logical_visit_identity
 from .rows import MARKER, NOT_MEASURED
 from ..growth_projection import _grew
 from bilqis_mlx.data_plane import SHA256_HEX_LENGTH
@@ -111,8 +112,8 @@ class ReferenceGrowth:
     def observe(self, visit):
         if not visit or not visit.get("_durable_terminal_history"):
             return
-        identity = visit.get("visit_id") or visit.get("observation_id")
-        if not identity or identity in self.seen:
+        identity = logical_visit_identity(visit)
+        if identity in self.seen:
             return
         self.seen.add(identity)
         if visit.get("outcome") == "ACCEPTED":

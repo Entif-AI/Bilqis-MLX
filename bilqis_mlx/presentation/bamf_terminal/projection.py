@@ -79,9 +79,12 @@ def _merge_visit_history(board, visits):
     for visit in visits:
         identity = logical_visit_identity(visit)
         observation_id = visit.get("observation_id")
-        if identity[0] == "visit" and isinstance(observation_id, str):
+        if identity[0] in {"event", "visit"} and isinstance(observation_id, str):
             history.pop(("observation", observation_id), None)
             history.pop(observation_id, None)
+        if (identity[0] == "event" and visit.get("visit_id")
+                and isinstance(observation_id, str) and not observation_id.startswith("durable:")):
+            history.pop(("visit", visit["visit_id"]), None)
         history.pop(identity, None)
         history[identity] = visit
     limit = board.rows["CANDIDATES"].maxlen or 512
