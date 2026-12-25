@@ -74,20 +74,30 @@ def _release(*, extra=0, target_grade="A", add_dependency=False):
     )
 
 
-def _plan(release, established):
+def _plan(release, established, generation=7):
     return _compile_plan(
         release,
         established_capability_ids=tuple(established),
         retained_evidence_sha256="c" * 64,
         policy_sha256="d" * 64,
-        accepted_generation=7,
+        accepted_generation=generation,
         accepted_manifest_sha256="e" * 64,
         evidence_stage=EvidenceStage.FOUNDATION_ACQUISITION,
     )
 
 
 class RetentionProtectionPlanTests(unittest.TestCase):
-    def test_ordinary_scope_uses_only_compiled_factory_relations(self):
+    def test_rotating_cross_grade_sentinel_checks_established_peers_without_full_exam(self):
+        release = _release()
+        release.execution_plan.capabilities += (_capability("Z0", "Z"), _capability("Z1", "Z"))
+        established = {"PRE", "PART", "Z0", "Z1"}
+        first = _plan(release, established, generation=7).for_target("TARGET")
+        second = _plan(release, established, generation=8).for_target("TARGET")
+        self.assertEqual(set(first.protected_capability_ids), {"PRE", "PART", "Z1"})
+        self.assertEqual(set(second.protected_capability_ids), {"PRE", "PART", "Z0"})
+        self.assertNotIn("RAW_SKOS_NEIGHBOR", first.evaluated_capability_ids)
+
+    def test_ordinary_scope_includes_established_peers_and_compiled_relations(self):
         plan = _plan(
             _release(),
             {"PRE", "PART", "DEPENDENT", "SIBLING", "RAW_SKOS_NEIGHBOR"})
@@ -96,9 +106,9 @@ class RetentionProtectionPlanTests(unittest.TestCase):
 
         self.assertEqual(
             target.evaluated_capability_ids,
-            ("TARGET", "DEPENDENT", "PART", "PRE", "SIBLING"),
+            ("TARGET", "DEPENDENT", "PART", "PRE", "RAW_SKOS_NEIGHBOR", "SIBLING"),
         )
-        self.assertNotIn("RAW_SKOS_NEIGHBOR", target.evaluated_capability_ids)
+        self.assertNotIn("RAW_SKOS_NEIGHBOR", {edge.capability_id for edge in target.affected_edges})
 
     def test_established_same_grade_peers_join_ordinary_scope(self):
         established = {"PRE", "PART", "DEPENDENT", "SIBLING"}
@@ -216,7 +226,7 @@ class RetentionProtectionPlanTests(unittest.TestCase):
                 side_effect=AssertionError("retention planning attempted network")):
             plan = _plan(
                 release,
-                {"PRE", "PART", "DEPENDENT", "SIBLING", "RAW_SKOS_NEIGHBOR"},
+                {"PRE", "PART", "DEPENDENT", "SIBLING"},
             )
 
         target = plan.for_target("TARGET")
