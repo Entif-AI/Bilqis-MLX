@@ -6,17 +6,20 @@ import math
 from ..teacher_strategy_population import effective_policy_key
 from .ancestry import _retained_parent_candidates
 
+WEIGHTED_CHALLENGER_REPLAY_POLICY = "weighted-teaching-mix/v1"
+
 _INEFFECTIVE_MUTATION_FIELDS = frozenset({"preview"})
 _ADAPTIVE_NUMERIC_FIELDS = ("old", "lr", "distill")
 _ADAPTIVE_OLD_RESOLUTION = 1
 _ADAPTIVE_LR_RESOLUTION = 0.000001
 _ADAPTIVE_DISTILL_RESOLUTION = 0.01
 
-def _one_knob_children(base: dict, knobs: dict, rng):
+def _one_knob_children(base: dict, knobs: dict, rng, *, prefer_teaching_mix=True):
     fields = [field for field in knobs if field not in _INEFFECTIVE_MUTATION_FIELDS]
     rng.shuffle(fields)
     # Prefer a changed teaching mix to another learning-rate-only sibling.
-    fields.sort(key=lambda field: field == "lr")
+    if prefer_teaching_mix:
+        fields.sort(key=lambda field: field == "lr")
     for field in fields:
         values = [value for value in knobs[field] if value != base.get(field)]
         rng.shuffle(values)
@@ -42,13 +45,14 @@ def _quantized_midpoint(field: str, left: float, right: float):
 
 
 def _adaptive_numeric_children(base: dict, strategies: dict,
-                               knobs: dict, rng):
+                               knobs: dict, rng, *, prefer_teaching_mix=True):
     """Bisect one local numeric gap without leaving the historical envelope."""
     fields = [field for field in _ADAPTIVE_NUMERIC_FIELDS
               if field in knobs and field in base]
     rng.shuffle(fields)
     # Prefer a changed teaching mix to another learning-rate-only sibling.
-    fields.sort(key=lambda field: field == "lr")
+    if prefer_teaching_mix:
+        fields.sort(key=lambda field: field == "lr")
     for field in fields:
         allowed = tuple(knobs[field])
         if not allowed or any(not isinstance(value, (int, float)) for value in allowed):
@@ -124,7 +128,7 @@ def mint_bespoke_effective_strategy(engine, teacher: dict, rng, *,
                                     capability: str, curriculum_scope: str,
                                     diagnostic_key: str | None = None,
                                     total_capabilities: int = 1,
-                                    inventory: dict[str, list[str]]):
+                                    inventory: dict[str, list[str]], prefer_teaching_mix=True):
     """Breed one novel effective policy from retained capability/grade ancestry."""
     strategies = teacher.get("strategies", {})
     knobs = getattr(engine, "KNOBS", None)
@@ -144,9 +148,11 @@ def mint_bespoke_effective_strategy(engine, teacher: dict, rng, *,
             continue
         parents.append((parent_key, basis, parent))
     for mutation_mode, children in (
-            ("LEGACY_GRID", lambda parent: _one_knob_children(parent, knobs, rng)),
+            ("LEGACY_GRID", lambda parent: _one_knob_children(
+                parent, knobs, rng, prefer_teaching_mix=prefer_teaching_mix)),
             ("ADAPTIVE_LOCAL_REFINEMENT",
-             lambda parent: _adaptive_numeric_children(parent, strategies, knobs, rng))):
+             lambda parent: _adaptive_numeric_children(
+                 parent, strategies, knobs, rng, prefer_teaching_mix=prefer_teaching_mix))):
         for parent_key, basis, parent in parents:
             for field, child in children(parent):
                 if child["old"] + child["preview"] > max_context:

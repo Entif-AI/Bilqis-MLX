@@ -239,6 +239,8 @@ def carry_credit_to_successor(visit, successor, parent):
 def context_for_selection(
         release, program, grade, school, option, teacher, metadata,
         total_capabilities, *, prepared_context=None):
+    from bilqis_mlx.learning._teacher_breeding.mutation import WEIGHTED_CHALLENGER_REPLAY_POLICY
+
     key = metadata['diagnostic_context_key']
     payload = teacher['causal_experiment']['diagnostic_contexts'][key]
     context = (
@@ -254,4 +256,5 @@ def context_for_selection(
         'diagnostic_context_key': key,
         'total_capabilities': total_capabilities,
         'checkpoint_retirement_policy': TARGET_FAILURE_CHECKPOINT_RETIREMENT_POLICY,
+        'challenger_replay_policy': WEIGHTED_CHALLENGER_REPLAY_POLICY,
     }

@@ -9,7 +9,7 @@ from bilqis_mlx.learning.teacher_strategy_population import LEGACY_CHECKPOINT_RE
 from bilqis_mlx.runtime.priority_rejection_replay import current_rejection_outcomes
 from bilqis_mlx.runtime.state import _fingerprint
 
-from .observations import invalid
+from .observations import invalid, UnreplayableTeacherSelection
 
 
 
@@ -60,7 +60,7 @@ def _recorded_diagnostic_context(selected, observation):
     return channel, key
 
 
-def _recover_mutated_selected_teacher(run_dir, teacher, observation):
+def _recover_mutated_selected_teacher(run_dir, teacher, observation, *, weighted=True):
     """Replay one recorded fresh teacher mutation and require its exact hash."""
     from bilqis_mlx.compatibility import historical_teacher_policy
     from bilqis_mlx.learning import _learning_experiment_policy as experiment
@@ -96,21 +96,26 @@ def _recover_mutated_selected_teacher(run_dir, teacher, observation):
     } if scope else {}
     rejection_pressure = int(experiment._capability_stagnation(
         channel, capability, scope_name).get("rejection_streak", 0))
-    if (rejection_pressure < experiment.BESPOKE_EXPLORATION_START
-            or any(int(record.get("retained", 0)) > 0
-                   for record in effective_scope.values())):
-        invalid()
+    rng = random.Random(visit["selection_seed"])
+    if weighted:
+        explore = experiment._pressure_warrants_challenger(
+            effective_scope, rejection_pressure, rng)
+    else:
+        explore = (rejection_pressure >= experiment.BESPOKE_EXPLORATION_START
+                   and not any(record.get("retained", 0) > 0
+                               for record in effective_scope.values()))
+    if not explore:
+        return None
     challenger = breeding.pressure_challenger(
-        historical_teacher_policy, selected,
-        random.Random(visit["selection_seed"]),
+        historical_teacher_policy, selected, rng,
         capability=capability, phase=phase, curriculum_scope=scope_name,
-        diagnostic_key=diagnostic_key,
-        total_capabilities=total_capabilities, inventory=inventory)
+        diagnostic_key=diagnostic_key, total_capabilities=total_capabilities,
+        inventory=inventory, prefer_teaching_mix=weighted)
     if challenger is None:
-        invalid()
+        return None
     key, policy, reason, _detail = challenger
     if reason != "FRESH_MUTATED_CHALLENGER":
-        invalid()
+        return None
 
     # Mirror the state-mutating population pass performed by
     # runtime.teacher_policy_selection after contextual selection.
@@ -130,7 +135,7 @@ def _recover_mutated_selected_teacher(run_dir, teacher, observation):
             or policy != observation["selected_policy"]
             or _fingerprint(selected)
             != observation.get("selected_teacher_sha256")):
-        invalid()
+        return None
     return selected
 
 
@@ -176,7 +181,19 @@ def _recover_selected_teacher(run_dir, teacher, observation):
             run_dir, teacher, observation)
         if checkpointed is not None:
             return checkpointed
-    return _recover_mutated_selected_teacher(run_dir, teacher, observation)
+    from bilqis_mlx.learning._teacher_breeding.mutation import WEIGHTED_CHALLENGER_REPLAY_POLICY
+
+    version = observation["context"].get("challenger_replay_policy")
+    # Untagged receipts include both pre-1738 and first weighted-policy visits.
+    # Try both deterministic rules; only the recorded full digest can admit credit.
+    variants = ((True,) if version == WEIGHTED_CHALLENGER_REPLAY_POLICY else
+                (True, False) if version is None else ())
+    for weighted in variants:
+        recovered = _recover_mutated_selected_teacher(
+            run_dir, teacher, observation, weighted=weighted)
+        if recovered is not None:
+            return recovered
+    raise UnreplayableTeacherSelection()
 
 
 def replay_rejected_outcomes(run_dir, parent, cache, teacher):

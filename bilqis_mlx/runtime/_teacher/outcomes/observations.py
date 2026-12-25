@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 from bilqis_mlx.compatibility import historical_teacher_policy
-from bilqis_mlx.errors import ErrorBus, SCHOOL
+from bilqis_mlx.errors import BilqisError, ErrorBus, SCHOOL
 from bilqis_mlx.learning import learning_experiment, plasticity_escape
 from bilqis_mlx.learning.teacher_strategy_population import (
     LEGACY_CHECKPOINT_RETIREMENT_POLICY,
@@ -14,6 +14,14 @@ LEGACY_SCHEMA = 'bilqis.bamf.teacher-outcome/v1'
 SCHEMA = 'bilqis.bamf.teacher-outcome/v2'
 FIXED_REFERENCE_SCHEMA = 'bilqis.bamf.teacher-outcome/v3'
 SCORE_FIELDS = ('capability', 'before', 'after', 'total')
+
+
+class UnreplayableTeacherSelection(BilqisError):
+    """An optional HOW credit cannot be reconstructed before any credit mutation."""
+
+    def __init__(self):
+        super().__init__(SCHOOL.TEACHER_OBSERVATION.INVALID,
+                         {"reason": "TEACHER_SELECTION_REPLAY_UNAVAILABLE"})
 
 
 def invalid():
@@ -228,5 +236,7 @@ def apply_replayed_outcome(owned_teacher, observation, recover_selected_teacher)
         return _apply_outcome(
             owned_teacher, observation,
             recover_selected_teacher=recover_selected_teacher)
+    except UnreplayableTeacherSelection:
+        raise
     except (KeyError, TypeError, ValueError, AttributeError):
         invalid()

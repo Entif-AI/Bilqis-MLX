@@ -95,7 +95,8 @@ def portable_retained_challenger(teacher: dict, *, capability: str, phase: str,
 
 def pressure_challenger(engine, teacher: dict, rng, *, capability: str, phase: str,
                         curriculum_scope: str, diagnostic_key: str | None,
-                        total_capabilities: int, inventory: dict[str, list[str]]):
+                        total_capabilities: int, inventory: dict[str, list[str]],
+                        prefer_teaching_mix=True):
     portable = portable_retained_challenger(
         teacher, capability=capability, phase=phase,
         curriculum_scope=curriculum_scope, inventory=inventory)
@@ -104,7 +105,8 @@ def pressure_challenger(engine, teacher: dict, rng, *, capability: str, phase: s
     novel = mint_bespoke_effective_strategy(
         engine, teacher, rng, capability=capability,
         curriculum_scope=curriculum_scope, diagnostic_key=diagnostic_key,
-        total_capabilities=total_capabilities, inventory=inventory)
+        total_capabilities=total_capabilities, inventory=inventory,
+        prefer_teaching_mix=prefer_teaching_mix)
     return ((*novel[:2], "FRESH_MUTATED_CHALLENGER", novel[2])
             if novel is not None else None)
 

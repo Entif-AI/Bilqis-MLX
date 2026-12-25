@@ -51,18 +51,29 @@ def test_compact_mutated_teacher_accepts_only_exact_verified_recovery():
             parent, compact, selected_teacher_override=drifted)
 
 
-def test_compact_fresh_mutation_reconstructs_exact_selected_teacher():
+@pytest.mark.parametrize("prior_success,legacy", [(False, False), (True, False), (False, True)])
+def test_compact_fresh_mutation_reconstructs_exact_selected_teacher(prior_success, legacy):
     teacher = teacher_fixture()
-    for ordinal in range(1, 5):
-        teacher = apply_outcome(
-            teacher, outcome(
-                teacher, ordinal, capability="A.TEST", grade="A"))
+    if prior_success:
+        teacher = apply_outcome(teacher, outcome(
+            teacher, retained=True, capability="A.TEST", grade="A"))
+        # Rejections in another phase/checkpoint need not retire the once-proven policy.
+        teacher["causal_experiment"]["capability_stagnation"]["A.TEST|factory/test"].update(
+            rejection_streak=8, attempts_since_retained=8, total_rejections=8)
+    else:
+        for ordinal in range(1, 5):
+            teacher = apply_outcome(
+                teacher, outcome(teacher, ordinal, capability="A.TEST", grade="A"))
     selected = deepcopy(teacher)
     school = SimpleNamespace(
         stage="MAIN", current_student=SimpleNamespace(sha256="c" * 64))
-    key, policy, metadata = select_visit_policy(
-        engine, selected, "A.TEST", school, random.Random(1), Settings(),
-        "factory/test", {}, "A", total_capabilities=21)
+    from bilqis_mlx.learning import teacher_breeding
+    challenger = teacher_breeding.pressure_challenger
+    with patch.object(teacher_breeding, "pressure_challenger", side_effect=lambda *args, **kwargs:
+                      challenger(*args, **{**kwargs, "prefer_teaching_mix": not legacy})):
+        key, policy, metadata = select_visit_policy(
+            engine, selected, "A.TEST", school, random.Random(1), Settings(),
+            "factory/test", {}, "A", total_capabilities=21)
     assert metadata["selection_reason"] == "FRESH_MUTATED_CHALLENGER"
     diagnostic_key = metadata["diagnostic_context_key"]
     diagnostics = deepcopy(
@@ -88,6 +99,13 @@ def test_compact_fresh_mutation_reconstructs_exact_selected_teacher():
             "unused", teacher, compact)
 
     assert recovered == selected
+    if not legacy:
+        from bilqis_mlx.learning._teacher_breeding.mutation import WEIGHTED_CHALLENGER_REPLAY_POLICY
+        compact["context"]["challenger_replay_policy"] = WEIGHTED_CHALLENGER_REPLAY_POLICY
+        compact["outcome_sha256"] = state._fingerprint(
+            {name: value for name, value in compact.items() if name != "outcome_sha256"})
+        with patch.object(replay, "_factory_capability_count", return_value=21):
+            assert replay._recover_selected_teacher("unused", teacher, compact) == selected
     credited = apply_outcome(
         teacher, compact, selected_teacher_override=recovered)
     assert credited["global_stats"][key]["trials"] == 1
