@@ -117,7 +117,7 @@ def target_stage(
         target, training, preflight)
     target_instruments = tuple(_instruments(
         source_context, candidate_bundle, artifact_path, target_draw.rows,
-        seed=target_draw.seed, each=C05_PROBE_EACH,
+        seed=target_draw.seed, each=(preflight.source_each if preflight is not None else C05_PROBE_EACH),
         release_prevalidated=True, authenticated=authenticated))
     target_cases = tuple(item.case for item in target_instruments)
     target_policy = foundation_policy(

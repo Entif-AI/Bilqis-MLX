@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 from weakref import WeakKeyDictionary
 
 from bilqis_mlx.runtime._factory_retention_support import (
-    C05_FRESH_TARGET_SEED_OFFSET, C05_PROBE_EACH, _cohort, _fresh_rows, _instruments,
+    C05_PROBE_EACH, _cohort, _instruments,
 )
 from bilqis_mlx.runtime.baseline.currentness import baseline_coverage
 from bilqis_mlx.runtime.baseline.lifecycle import BaselineLedger
@@ -21,20 +21,6 @@ from .local_screen_support import comparison_epoch, foundation_policy, split_cac
 _ISSUED = WeakKeyDictionary()
 
 
-def prospective_seed(release, identity, cadence, journal_ordinal, plan, target_plan):
-    return int(contract_digest({
-        "schema": "bilqis.mlx.c05-prospective-target-seed/v2",
-        "release": release.release_sha256,
-        "visit": identity.visit_id,
-        "phase": cadence["phase_sha256"],
-        "journal_ordinal": journal_ordinal,
-        "plan": plan.digest,
-        "scope": target_plan.comparison_scope_sha256,
-        "source": plan.source_sha256,
-        "rubric": plan.rubric_sha256,
-    })[:16], 16)
-
-
 @dataclass(frozen=True, eq=False)
 class ProspectiveTarget:
     binding: tuple
@@ -48,6 +34,7 @@ class ProspectiveTarget:
     journal_ordinal: int
     release_sha256: str
     plan_sha256: str
+    source_each: int
 
     @property
     def skip(self):
@@ -63,7 +50,7 @@ class ProspectiveTarget:
 
 def _fingerprint(target):
     return contract_digest((
-        target.binding, target.seed, source_content_digest(target.rows),
+        target.binding, target.seed, target.source_each, source_content_digest(target.rows),
         target.assessment.digest(), target.coverage, target.comparison,
         target.visit.to_record(), target.cadence,
         target.journal_ordinal, target.release_sha256, target.plan_sha256))
@@ -77,10 +64,20 @@ def _binding(parent, cache, release, plan, target_plan):
     )
 
 
+
+def _taught_panel(offer, target):
+    """The first optimizer step delivers this offer in both execution modes."""
+    rows = tuple(offer.rows())
+    if (offer.capability_id != target or not rows or len(rows) != offer.source_each
+            or any(row.get("capability") != target for row in rows)):
+        _invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
+    return offer.source_seed, offer.source_each, rows[:C05_PROBE_EACH]
+
+
 def prepare_factory_target_preflight(
         source_context, parent, cache, artifact_path, selection, journal_ordinal,
         *, mastery_debt_min_utility=0.05):
-    """Draw once under C03/B13 identity and score the actual accepted parent."""
+    """Score a bounded subset of the actual selected lesson on the accepted parent."""
     from bilqis_mlx.runtime.accepted_priority_visit_contracts import (
         require_priority_cadence_authorization,
     )
@@ -119,12 +116,10 @@ def prepare_factory_target_preflight(
     groups = ((target, target_plan.target_grade_id),)
     coverage = baseline_coverage(
         BaselineLedger.from_optional_record(parent.baseline_evidence), epoch, groups)
-    seed = prospective_seed(release, identity, cadence, journal_ordinal, plan, target_plan)
-    draw = _fresh_rows(source_context, (target,), seed=seed + C05_FRESH_TARGET_SEED_OFFSET,
-                       training=((), ()), require_independent=False)
+    seed, source_each, rows = _taught_panel(selection.offer, target)
     instruments = tuple(_instruments(
-        source_context, parent, artifact_path, draw.rows, seed=draw.seed,
-        each=C05_PROBE_EACH, release_prevalidated=True, authenticated=authenticated))
+        source_context, parent, artifact_path, rows, seed=seed,
+        each=source_each, release_prevalidated=True, authenticated=authenticated))
     policy = foundation_policy(
         groups, (), tuple(item.case for item in instruments), coverage, mastery_debt_min_utility)
     cohort = _cohort(
@@ -135,9 +130,9 @@ def prepare_factory_target_preflight(
         source_context, parent, artifact_path, instruments, execution_cache=cache)
     assessment = evaluate_capabilities(solver, cohort, generation)
     issued = ProspectiveTarget(
-        _binding(parent, cache, release, plan, target_plan), draw.seed,
-        draw.rows, assessment, coverage, epoch.identity(target), identity, cadence, journal_ordinal,
-        release.release_sha256, plan.digest)
+        _binding(parent, cache, release, plan, target_plan), seed,
+        rows, assessment, coverage, epoch.identity(target), identity, cadence, journal_ordinal,
+        release.release_sha256, plan.digest, source_each)
     _ISSUED[issued] = (_fingerprint(issued), instruments)
     return issued
 
