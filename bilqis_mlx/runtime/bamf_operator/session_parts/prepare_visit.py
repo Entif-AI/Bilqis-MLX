@@ -1,5 +1,6 @@
 """Production BAMF visit preparation orchestration."""
 from pathlib import Path
+from time import perf_counter
 from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.runtime.atlas_memory_retry import (
@@ -60,7 +61,7 @@ def _record_ordinary_planning_observation(observer, selection, planning_started)
     _stage_observation(
         observer,
         planning_wall_seconds=max(
-            0.0, diagnostic_clock() - planning_started - source_wall),
+            0.0, perf_counter() - planning_started - source_wall),
         planning_offer_fanout_wall_seconds=getattr(
             selection, "planning_offer_fanout_wall_seconds", None),
         source_materialization_wall_seconds=(source_wall or None),
@@ -120,10 +121,10 @@ def prepare_bamf_visit_impl(
     runtime_observer = observer
     if strict and runtime_observer is not None:
         runtime_observer.bind_parent(parent)
-        runtime_observer.update(phase="SELECTING")
+        runtime_observer.update(phase="SELECTING", activity="SELECTING")
     elif runtime_observer is not None:
         _stage_observation(
-            runtime_observer, phase="SELECTING",
+            runtime_observer, phase="SELECTING", activity="SELECTING",
             candidate_optimizer_step=parent.retained_state.optimizer_step,
             accepted_state_setup_wall_seconds=max(
                 0.0, diagnostic_clock() - accepted_state_started))
@@ -137,7 +138,7 @@ def prepare_bamf_visit_impl(
     if strict:
         _record_setup(runtime_observer, accepted_state_metrics, accepted_state_started)
         emit_progress(progress, "planning current candidate frontier and teacher priority")
-    planning_started = diagnostic_clock()
+    planning_started = diagnostic_clock() if strict else perf_counter()
     selection = select_priority_visit(
         run_dir, context, atlas_path, program=program, school=school,
         progress=(progress if strict else None), resource_holds=resource_holds,
@@ -155,10 +156,14 @@ def prepare_bamf_visit_impl(
             return BamfPreparedVisit("RESOURCE_HOLD", parent, selection=selection)
         measured = _refresh_recovery_evidence(
             run_dir, selection, context, parent, atlas_path, planning_cache, progress)
+        cadence = (getattr(selection, "metadata", None) or {}).get("cadence")
+        if isinstance(cadence, dict) and cadence.get("disposition") == "GRADE_COMPLETE":
+            _stage_observation(runtime_observer, phase="CERTIFICATION", activity="CERTIFICATION")
         return priority_hold_result(
             run_dir, selection, context, parent, atlas_path, reserve_gib,
             (progress if strict else None), emit_progress=emit_progress,
             new_measurements=measured, planning_cache=planning_cache)
+    _stage_observation(runtime_observer, phase="PREPARING", activity="PREPARING")
     try:
         return execute_selected_visit(
             run_dir, parent, context, atlas_path, feature_path, selection, host_cache,

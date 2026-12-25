@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, replace
+from time import perf_counter
 from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.errors import ErrorBus, SCHOOL
@@ -173,7 +174,7 @@ def bind_accepted_championship_successor(
         boundary_capabilities=None, local_panels=False):
     """Run the explicit accepted-candidate championship boundary outside C05."""
     _require_factory_evaluation(evaluation)
-    started = diagnostic_clock()
+    started = perf_counter()
     evidence_observer = _boundary_observer(observer)
     cohort = evaluation.championship_cohort
     assessment = evaluation.championship_assessment
@@ -249,5 +250,5 @@ def bind_accepted_championship_successor(
     )
     _observe(
         observer,
-        championship_wall_seconds=max(0.0, diagnostic_clock() - started))
+        championship_wall_seconds=max(0.0, perf_counter() - started))
     return result

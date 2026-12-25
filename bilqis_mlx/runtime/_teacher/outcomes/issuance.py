@@ -196,11 +196,11 @@ def build_outcome(
     return observation
 
 
-def credited_visit(visit, observation):
+def credited_visit(visit, observation, *, reporting=None):
     from bilqis_mlx.runtime.accepted_teacher_custody import _selection_projection, _issue_bound_visit
 
     epoch = restore_teacher_lineage(visit.projection.teacher_state)
-    teacher = apply_outcome(epoch.teacher(), observation)
+    teacher = apply_outcome(epoch.teacher(), observation, reporting=reporting)
     projection = _selection_projection(visit.projection, replace(
         epoch, current_json=json.dumps(teacher, sort_keys=True, allow_nan=False)))
     return _issue_bound_visit(projection, visit.identity)

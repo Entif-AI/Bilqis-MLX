@@ -10,6 +10,7 @@ LETTER_TABLES = (
     ("CANDIDATES", (
         Column("CAPABILITY", 10, "capability"),
         Column("VISIT", 5, "attempt", right=True),
+        Column("SCOPE", 4, "scope", optional=True),
         Column("POLICY", 10, "strategy", optional=True),
         Column("LR", 2, "lr", optional=True, right=True),
         Column("WAS/CHP/NOW/ALL", 15, "score_line", right=True),
@@ -36,7 +37,7 @@ LETTER_TABLES = (
         Column("POLICY", 10, "policy", optional=True),
         Column("LR", 2, "lr", right=True),
         Column("D", 1, "depth", right=True),
-        Column("C", 1, "contrast", right=True),
+        Column("C", 3, "contrast", right=True),
         Column("OLD", 3, "old", optional=True, right=True),
         Column("DSTIL", 5, "distill", optional=True, right=True),
         Column("CREDIT", 7, "credit", right=True), Column("P(RET)", 6, "p_ret", optional=True, right=True), Column("HEALTH", 9, "health", optional=True))),

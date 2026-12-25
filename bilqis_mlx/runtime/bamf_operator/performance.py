@@ -214,7 +214,9 @@ def selected_source_visit_fields(observation) -> dict:
 
 
 _DIAGNOSTIC_FIELDS = frozenset(PERFORMANCE_FIELDS + RETENTION_PROFILE_FIELDS) - {
-    "candidate_step_wall_seconds",
+    "candidate_step_wall_seconds", "loss_total", "retention_wall_seconds",
+    "championship_wall_seconds", "publishing_wall_seconds", "planning_wall_seconds",
+    "c08_logical_batch_wall_seconds",
 }
 
 
@@ -268,10 +270,12 @@ def observe_completed_step(observer, step, candidate) -> None:
 @contextmanager
 def measure_observed_phase(observer, field: str):
     """Time an existing host boundary without adding device synchronization."""
-    if observer is None or not profiling_enabled():
+    coarse = field in {"retention_wall_seconds", "championship_wall_seconds", "publishing_wall_seconds"}
+    if observer is None or not (coarse or profiling_enabled()):
         yield
         return
-    started = diagnostic_clock()
+    from time import perf_counter
+    started = perf_counter()
     try:
         yield
     finally:
@@ -279,9 +283,9 @@ def measure_observed_phase(observer, field: str):
             try:
                 stage = getattr(observer, "stage", None)
                 if callable(stage):
-                    stage(**{field: diagnostic_clock() - started})
+                    stage(**{field: perf_counter() - started})
                 else:
-                    observer.update(**{field: diagnostic_clock() - started})
+                    observer.update(**{field: perf_counter() - started})
             except Exception:
                 pass
 

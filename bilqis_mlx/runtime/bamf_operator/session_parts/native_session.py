@@ -250,6 +250,8 @@ def execute_selected_visit(
             return BamfPreparedVisit(
                 "PERFECT_TARGET_SKIPPED", parent, selection=selection,
                 capability=capability, preflight=preflight)
+    if observer is not None:
+        getattr(observer, "stage", observer.update)(phase="CHAMP_PREP", activity="CHAMP_PREP")
     adviser_pool = _prepare_championship_advisers(
         run_dir, parent, context, atlas_path, adviser_cache, reserve_gib,
         selection, observer, strict)

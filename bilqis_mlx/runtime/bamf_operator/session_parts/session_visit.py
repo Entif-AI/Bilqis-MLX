@@ -117,7 +117,7 @@ def _publish_accepted(
     if runtime_observer is not None:
         stage = getattr(runtime_observer, "stage", None)
         observe = runtime_observer.update if strict or not callable(stage) else stage
-        observe(phase="PUBLISHING")
+        observe(phase="PUBLISHING", activity="PUBLISHING")
     if strict:
         emit_progress(progress, "publishing accepted successor checkpoint")
     _assert_current(run_authority_binding)
@@ -127,21 +127,13 @@ def _publish_accepted(
             "publication_" + key: value
             for key, value in metrics.to_record().items()
         })
-    if strict:
-        with measure_phase(runtime_observer, "publishing_wall_seconds"):
-            accept_publish(
-                run_dir, successor, retained, decision=decision,
-                feature_sha256=successor.extents.factor_map_digest,
-                reserve_gib=reserve_gib,
-                training_authorities=step.transaction.training_authorities,
-                publication_observer=publication_observer)
-    else:
+    with measure_phase(runtime_observer, "publishing_wall_seconds"):
         accept_publish(
             run_dir, successor, retained, decision=decision,
             feature_sha256=successor.extents.factor_map_digest,
             reserve_gib=reserve_gib,
             training_authorities=step.transaction.training_authorities,
-            publication_observer=None)
+            publication_observer=publication_observer)
     if strict and load_generation is not None:
         load_generation(run_dir)
     cadence = _cadence(selection)

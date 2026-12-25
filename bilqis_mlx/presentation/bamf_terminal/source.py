@@ -114,7 +114,7 @@ def _durable_visit(event: dict, run_id: str):
         "retention_total": evaluated_count,
         "retention_phase": context.get("phase"),
         "retention_decision": decision.get("decision"),
-        "loss_total": resource.get("loss_total"),
+        **{key: resource.get(key) for key in ("loss_total", "gradient_norm", "reward", "credit")},
         "selected_policy": selected_policy,
         "realized_action": realized_action,
         "teacher_selection_reason": envelope.get("teacher_selection_reason"),

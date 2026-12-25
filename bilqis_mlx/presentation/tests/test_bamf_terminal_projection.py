@@ -139,7 +139,7 @@ class BamfTerminalProjectionTests(unittest.TestCase):
             self.assertEqual(accepted_candidate["loss"], "0.812")
             self.assertEqual(accepted_teacher["lr"], "30")
             self.assertEqual(accepted_teacher["depth"], "2")
-            self.assertEqual(accepted_teacher["contrast"], "0")
+            self.assertEqual(accepted_teacher["contrast"], "0.0")
             self.assertEqual(accepted_teacher["old"], "6")
             self.assertEqual(accepted_teacher["distill"], "0.350")
             self.assertEqual(accepted_teacher["p_ret"], "N/M")
@@ -195,7 +195,7 @@ class BamfTerminalProjectionTests(unittest.TestCase):
             self.assertEqual(teacher["lr"], "30")
             self.assertEqual(teacher["depth"], "2")
             rendered = board.render(width=300, height=38)
-            self.assertIn("EXAM PENDING", rendered)
+            self.assertIn("4/6 OBS~ 1/?", rendered)
 
     def test_tty_draw_projects_existing_bamf_observation_into_dense_cockpit(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -248,7 +248,7 @@ class BamfTerminalProjectionTests(unittest.TestCase):
             self.assertIn("54.4s", rendered)
             self.assertIn("13.4 GiB", rendered)
             self.assertIn("259.2 GiB", rendered)
-            self.assertIn("publishing accepted successor checkpoint", rendered)
+            self.assertIn("COMPLETED | 420.0s", rendered)
 
 
     def test_active_followup_step_keeps_latest_completed_loss_visible(self):

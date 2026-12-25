@@ -88,7 +88,7 @@ class SectionsView:
             title=champion_by_cap.get(family)
             start=observed.get('start','-')
             latest=observed.get('after','-')
-            best=title.get('best','-') if title is not None else '-'
+            best=observed.get('best') or (title.get('best','-') if title is not None else '-')
             parsed=_score_tuple(latest)
             families.setdefault(grade,[]).append({
                 **observed,
@@ -101,8 +101,9 @@ class SectionsView:
                 'right_pct':f'{100*parsed[0]/parsed[1]:.1f}%' if parsed is not None else '-',
                 'to100':str(parsed[1]-parsed[0]) if parsed is not None else '-',
                 'outcome':(f'CHAMP @{title.get("title_step","-")} | '
-                           f'br{title.get("breadth","-")}' if title is not None
-                           else observed.get('outcome','-')),
+                           f'{title.get("checkpoint","-")}' if title is not None
+                           else (str(observed.get('outcome','-')) +
+                                 (f" @{observed['source_visit']}" if observed.get('source_visit') else ''))),
             })
         return families
 

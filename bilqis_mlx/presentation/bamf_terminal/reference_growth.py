@@ -33,6 +33,7 @@ class ReferenceScore:
     start: tuple[int, int]
     latest: tuple[int, int]
     generation: int
+    source_visit: str = "-"
 
 
 class ReferenceGrowth:
@@ -96,10 +97,12 @@ class ReferenceGrowth:
                     self.blocked.add(cap)
                     continue
                 old.latest, old.generation = current, self.generation
+                old.source_visit = str(visit.get("visit_id") or "-")[:8]
             elif initial or previous_generation == 0:
                 baseline = current if initial else (before, denominator)
                 self.scores[cap] = ReferenceScore(
-                    owner, contract, baseline, current, self.generation)
+                    owner, contract, baseline, current, self.generation,
+                    str(visit.get("visit_id") or "-")[:8])
 
     def seed_checkpoint(self, visit):
         """Accumulate reference observations of one accepted checkpoint."""
@@ -142,6 +145,7 @@ class ReferenceGrowth:
                 continue
             row.update(start=f"{item.start[0]}/{item.start[1]}",
                        after=f"{item.latest[0]}/{item.latest[1]}",
+                       source_visit=item.source_visit,
                        outcome="REF STALE" if item.generation != self.generation else "REF")
         present_grades = {row.get("grade") for row in summaries}
         summaries.extend(

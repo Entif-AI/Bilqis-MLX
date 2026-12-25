@@ -101,7 +101,7 @@ def _legacy_durable_match(live: dict, durable_by_key: dict):
 def _overlay_visit(durable: dict, live: dict) -> dict:
     """Overlay telemetry while terminal durable identity/outcome stays authoritative."""
     result = dict(durable)
-    terminal_fields = {"visit_id", "phase", "outcome"}
+    terminal_fields = {"visit_id", "phase", "outcome", "_terminal_ordinal"}
     for key, value in live.items():
         if key in terminal_fields:
             continue
@@ -133,7 +133,7 @@ def merge_live_observation(run_dir, run_id, durable):
             matched = _legacy_durable_match(live, durable_by_key)
             if matched is not None:
                 durable_identity = logical_visit_identity(matched)
-                prior = combined.pop(durable_identity, matched)
+                prior = combined.get(durable_identity, matched)
                 identity = durable_identity
         combined[identity] = (
             _overlay_visit(prior, live) if isinstance(prior, dict) else live)

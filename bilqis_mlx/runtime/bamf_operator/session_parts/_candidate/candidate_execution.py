@@ -55,6 +55,9 @@ def _complete_step_observation(
             candidate_step_wall_seconds=max(
                 0.0, time.perf_counter() - candidate_step_started_at),
             mentor_observation_wall_seconds=max(0.0, mentor_seconds),
+            loss_total=step.realized_cost.get("loss_total"),
+            gradient_norm=step.realized_cost.get("gradient_norm"),
+            c08_logical_batch_wall_seconds=step.realized_cost.get("c08_logical_batch_wall_seconds"),
         )
 
 def _execute_horizon_step(
@@ -215,7 +218,7 @@ def candidate_horizon_execution(
         stage = getattr(observer, "stage", None)
         observe = observer.update if strict or not callable(stage) else stage
         observe(
-            phase="TRAINING", capability_id=capability,
+            phase="TRAINING", activity="TRAINING", capability_id=capability,
             visit_id=getattr(getattr(selection.visit, "identity", None), "visit_id", None),
             candidate_step=0,
             candidate_horizon=horizon,

@@ -68,7 +68,7 @@ def _capture_candidate_result(
         priority=observation.priority, preservation=observation.preservation,
         support=observation.support, enrichment=observation.enrichment,
         guidance=observation.guidance, controls=observation.controls,
-        seed=observation.seed, cost=cost, prior=observation.prior,
+        seed=observation.seed, cost=cost if strict else {}, prior=observation.prior,
         exact_replay=observation.exact_replay,
         fresh_support=observation.fresh_support,
         mentors=observation.mentors)
@@ -98,7 +98,6 @@ def _capture_candidate_result(
             0.0, cost["candidate_step_wall_seconds"] - exclusive_wall_seconds)
         diagnostics = _reporting_diagnostics(gradient, capture_diagnostics)
     else:
-        cost = {}
         diagnostics = None
     return FactoryCandidateStep(
         prepared, resource_plan,
@@ -112,13 +111,15 @@ def _execute_candidate_plan(
         generation, cache, teacher_hparams, max_norm, candidate,
         currentness_transaction, salience_supervision, mentor_supervision,
         distributed_profile, distributed_executor, finalize_candidate,
-        memory_budget):
+        memory_budget, numeric_observation=None):
+    if numeric_observation is not None:
+        numeric_observation.clear()
     (gradient, authorities, target_rows, transaction, loss_total, c08_metrics,
      optimizer_seconds) = _execute_training_and_admission(
         run_dir, source_context, parent, prepared, feature_context, generation,
         cache, plan, teacher_hparams, max_norm, candidate, currentness_transaction,
         salience_supervision, mentor_supervision, distributed_profile,
-        distributed_executor)
+        distributed_executor, numeric_observation=numeric_observation)
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
         strict_evidence_enabled,
     )
@@ -195,6 +196,7 @@ def _execute_prepared_candidate(
     if strict:
         stage_metrics["prepared_feature_context_wall_seconds"] = (
             diagnostic_clock() - feature_context_started)
+    numeric_observation = {} if not strict else None
     execute = partial(
         _execute_candidate_plan,
         run_dir=run_dir, source_context=source_context, parent=parent,
@@ -203,9 +205,9 @@ def _execute_prepared_candidate(
         candidate=candidate, currentness_transaction=currentness_transaction,
         salience_supervision=salience_supervision,
         mentor_supervision=mentor_supervision,
-        distributed_profile=distributed_profile,
-        distributed_executor=distributed_executor,
-        finalize_candidate=finalize_candidate, memory_budget=memory_budget)
+        distributed_profile=distributed_profile, distributed_executor=distributed_executor,
+        finalize_candidate=finalize_candidate, memory_budget=memory_budget,
+        numeric_observation=numeric_observation)
     require_current = partial(
         _require_current_candidate, run_dir=run_dir, source_context=source_context,
         parent=parent, candidate=candidate,
@@ -231,7 +233,7 @@ def _execute_prepared_candidate(
         from .step_authority import learning_first_step_authority_metrics_delta
         cost.update(learning_first_step_authority_metrics_delta(step_authority_before))
     else:
-        cost = {}
+        cost = {"loss_total": float(loss_total.item()), **numeric_observation}
     return _capture_candidate_result(
         prepared, resource_plan, authorities, target_rows, gradient, transaction,
         cost, source_context, observation, capability, delivered_rows, generation,

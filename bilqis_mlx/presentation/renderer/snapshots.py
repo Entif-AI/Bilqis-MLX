@@ -61,6 +61,7 @@ class SnapshotsView:
             'exam':latest.get('attempt','-'),
             'grades':len(full),
             'capabilities':(
+                self.state["_bamf_caps"] if self.state.get("_bamf_caps") is not None else
                 sum(row.get('row_type')!='summary' for row in rows
                     if row.get('_bamf_terminal_observed') is not True)
                 if any(row.get('row_type')!='summary' and

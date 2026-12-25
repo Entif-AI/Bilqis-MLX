@@ -25,7 +25,7 @@ from ..factory_candidate_components import _invalid
 
 
 def _learning_first_admit(parent, cache, candidate, gradient, teacher_hparams,
-                          max_norm, prepared):
+                          max_norm, prepared, numeric_observation=None):
     from bilqis_mlx.learning._atlas_candidate.step import (
         learning_first_candidate_step,
     )
@@ -60,7 +60,7 @@ def _learning_first_admit(parent, cache, candidate, gradient, teacher_hparams,
         candidate, gradient.gradients, loss_executions, group_eligible,
         teacher_hparams, training_source_coordinates=tuple(sorted(set(coordinates))),
         spec=parent.topology, extents=parent.extents,
-        max_norm=max_norm)
+        max_norm=max_norm, numeric_observation=numeric_observation)
 
 
 def _realized_candidate_cost(*args, **kwargs):
@@ -115,7 +115,7 @@ def _execute_distributed_batch(
 def _execute_training_and_admission(
         run_dir, source_context, parent, prepared, feature_context, generation, cache, resource_plan,
         teacher_hparams, max_norm, candidate, currentness_transaction,
-        salience_supervision, mentor_supervision, distributed_profile, distributed_executor):
+        salience_supervision, mentor_supervision, distributed_profile, distributed_executor, numeric_observation=None):
     parameters = _candidate_parameters(parent, candidate)
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import strict_evidence_enabled
     strict = strict_evidence_enabled()
@@ -138,7 +138,8 @@ def _execute_training_and_admission(
             if strict else
             _learning_first_admit(
                 parent, cache, candidate, gradient, teacher_hparams, max_norm,
-                prepared)
+                prepared, **({"numeric_observation": numeric_observation}
+                              if numeric_observation is not None else {}))
         )
         loss_total = gradient.loss_total
         c08_metrics = (1, 0, 1, 0, None)
@@ -146,12 +147,15 @@ def _execute_training_and_admission(
         if (distributed_profile is None) != (distributed_executor is None):
             _invalid("FACTORY_DISTRIBUTED_CONFIGURATION_INCOMPLETE")
         if distributed_profile is None:
+            batch_started = time.perf_counter() if numeric_observation is not None else None
             gradient, authorities, target_rows = execute_factory_logical_batch(
                 parameters, prepared, source_context, feature_context.snapshot,
                 generation, neural_cache, resource_plan,
                 salience_supervision=salience_supervision,
                 mentor_supervision=mentor_supervision)
             logical_batch_wall_seconds = gradient.wall_seconds if strict else 0.0
+            if batch_started is not None:
+                numeric_observation["c08_logical_batch_wall_seconds"] = time.perf_counter() - batch_started
         else:
             gradient, authorities, target_rows, logical_batch_wall_seconds = (
                 _execute_distributed_batch(
@@ -171,7 +175,8 @@ def _execute_training_and_admission(
             if strict or distributed_profile is not None else
             _learning_first_admit(
                 parent, cache, candidate, gradient, teacher_hparams, max_norm,
-                prepared)
+                prepared, **({"numeric_observation": numeric_observation}
+                              if numeric_observation is not None else {}))
         )
         loss_total = gradient.weighted_mean_loss
         c08_metrics = (gradient.gradient_launches, gradient.vectorized_microbatches,

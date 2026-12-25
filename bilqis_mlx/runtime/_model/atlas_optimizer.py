@@ -66,7 +66,7 @@ def _standard_update_admission(
 
 def _learning_first_update_admission(
         parent, gradients, participation, hyperparameters, decay, loss_bearing,
-        max_norm, participation_authority):
+        max_norm, participation_authority, numeric_observation=None):
     count_checks, any_participation = _learning_first_preflight(
         parent, gradients, participation, hyperparameters, decay, loss_bearing,
         participation_authority)
@@ -85,9 +85,12 @@ def _learning_first_update_admission(
     runtime_checks = tuple(count_checks) + (() if finite_norm is None else (finite_norm,))
     if runtime_checks:
         runtime_valid = mx.all(mx.stack(runtime_checks))
-        mx.eval(runtime_valid)
+        report_norm = numeric_observation is not None and finite_norm is not None
+        mx.eval(runtime_valid, *((norm,) if report_norm else ()))
         if not bool(runtime_valid):
             _invalid()
+        if report_norm:
+            numeric_observation["gradient_norm"] = float(norm.item())
     return gradients, any_participation
 
 
@@ -150,7 +153,8 @@ def _adamw_update(parent: AdamWStateTree, gradients: Mapping[str, mx.array],
                   participation: Mapping[str, mx.array], hyperparameters: AdamWHyperparameters, *,
                   decay: Mapping[str, bool], loss_bearing: bool = True,
                   max_norm: float | None = None, parent_witness=None,
-                  participation_authority=None, learning_first: bool = False) -> AdamWStateTree:
+                  participation_authority=None, learning_first: bool = False,
+                  numeric_observation=None) -> AdamWStateTree:
     """Apply native AdamW only to selected numerical leaves/rows, without publication.
 
     max_norm uses the existing global clip after participation masking. When
@@ -168,7 +172,7 @@ def _adamw_update(parent: AdamWStateTree, gradients: Mapping[str, mx.array],
     if learning_first:
         admitted, any_participation = _learning_first_update_admission(
             parent, gradients, participation, hyperparameters, decay, loss_bearing,
-            max_norm, participation_authority)
+            max_norm, participation_authority, numeric_observation)
     else:
         admitted, any_participation = _standard_update_admission(
             parent, gradients, participation, hyperparameters, decay, loss_bearing,

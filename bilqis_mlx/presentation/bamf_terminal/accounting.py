@@ -146,7 +146,7 @@ def transfer_bamf_command_accounting(source, target) -> None:
     if hasattr(source, "_bamf_reference_growth"):
         target._bamf_reference_growth = source._bamf_reference_growth
         target._bamf_reference_growth.publish(target)
-    for field in ("started", "_rate_step", "_rate_time", "_steps_per_min"):
+    for field in ("started", "_rate_step", "_rate_time", "_steps_per_min", "_bamf_grad_baseline"):
         if hasattr(source, field):
             setattr(target, field, getattr(source, field))
 

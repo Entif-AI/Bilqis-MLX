@@ -129,7 +129,7 @@ def _selected_teacher(teacher, observation, selected_teacher_override,
 
 
 def _apply_outcome(teacher, observation, *, selected_teacher_override=None,
-                   recover_selected_teacher=None):
+                   recover_selected_teacher=None, reporting=None):
     """Credit a selection, reusing only a privately owned replay tree."""
     if (not isinstance(observation, dict) or observation.get('schema') not in (
             LEGACY_SCHEMA, SCHEMA, FIXED_REFERENCE_SCHEMA)
@@ -191,6 +191,10 @@ def _apply_outcome(teacher, observation, *, selected_teacher_override=None,
         checkpoint_retirement_policy=context.get(
             'checkpoint_retirement_policy', LEGACY_CHECKPOINT_RETIREMENT_POLICY))
     credit = learning_experiment.selection_credit(deltas[cap], causal, feedback)
+    if reporting is not None:
+        reporting["credit"] = credit
+        if isinstance(feedback, dict) and type(feedback.get("teacher_context_reward")) in (int, float):
+            reporting["reward"] = feedback["teacher_context_reward"]
     historical_teacher_policy.observe(selected, context['grade'], key, credit)
     plasticity_escape.record_school_visit(selected, retained=retained)
     record = selected['causal_experiment']['contexts'][
@@ -208,12 +212,12 @@ def _apply_outcome(teacher, observation, *, selected_teacher_override=None,
     return selected
 
 
-def apply_outcome(teacher, observation, *, selected_teacher_override=None):
+def apply_outcome(teacher, observation, *, selected_teacher_override=None, reporting=None):
     """Validate one observation before returning any changed teacher state."""
     try:
         return _apply_outcome(
             teacher, observation,
-            selected_teacher_override=selected_teacher_override)
+            selected_teacher_override=selected_teacher_override, reporting=reporting)
     except (KeyError, TypeError, ValueError, AttributeError):
         invalid()
 
