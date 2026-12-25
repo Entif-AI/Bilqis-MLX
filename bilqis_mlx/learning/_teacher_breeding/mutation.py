@@ -15,6 +15,8 @@ _ADAPTIVE_DISTILL_RESOLUTION = 0.01
 def _one_knob_children(base: dict, knobs: dict, rng):
     fields = [field for field in knobs if field not in _INEFFECTIVE_MUTATION_FIELDS]
     rng.shuffle(fields)
+    # Prefer a changed teaching mix to another learning-rate-only sibling.
+    fields.sort(key=lambda field: field == "lr")
     for field in fields:
         values = [value for value in knobs[field] if value != base.get(field)]
         rng.shuffle(values)
@@ -45,6 +47,8 @@ def _adaptive_numeric_children(base: dict, strategies: dict,
     fields = [field for field in _ADAPTIVE_NUMERIC_FIELDS
               if field in knobs and field in base]
     rng.shuffle(fields)
+    # Prefer a changed teaching mix to another learning-rate-only sibling.
+    fields.sort(key=lambda field: field == "lr")
     for field in fields:
         allowed = tuple(knobs[field])
         if not allowed or any(not isinstance(value, (int, float)) for value in allowed):

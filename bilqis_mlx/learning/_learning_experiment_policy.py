@@ -267,6 +267,16 @@ def _pick_context(teacher, capability, curriculum_scope, phase, diagnostics,
             rejection_pressure)
 
 
+def _pressure_warrants_challenger(effective_scope, rejection_pressure, rng):
+    """Current rejection pressure competes with historical successful uses."""
+    if rejection_pressure < BESPOKE_EXPLORATION_START:
+        return False
+    retained = sum(int(record.get("retained", 0))
+                   for record in effective_scope.values())
+    return (not retained or
+            rng.random() * (rejection_pressure + retained) < rejection_pressure)
+
+
 def contextual_pick(engine, teacher: dict, capability: str, phase: str, rng,
                     *, curriculum_scope: str = "", diagnostics: dict | None = None,
                     return_metadata: bool = False,
@@ -292,11 +302,7 @@ def contextual_pick(engine, teacher: dict, capability: str, phase: str, rng,
         for key, record in _effective_context_scope(teacher, scope).items()
         if key in active_set
     } if scope else {}
-    active_retained_context = any(
-        int(record.get("retained", 0)) > 0
-        for record in effective_scope.values())
-    if (rejection_pressure >= BESPOKE_EXPLORATION_START and
-            not active_retained_context):
+    if _pressure_warrants_challenger(effective_scope, rejection_pressure, rng):
         challenger = _teacher_breeding.pressure_challenger(
             engine, teacher, rng, capability=capability, phase=phase,
             curriculum_scope=curriculum_scope, diagnostic_key=diagnostic_key,
