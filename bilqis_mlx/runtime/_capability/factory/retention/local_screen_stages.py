@@ -93,6 +93,19 @@ def _reference_cases(source_context, candidate_bundle, artifact_path, reference_
     return reference_cases
 
 
+def _delivered_target_draw(source_context, candidate_state, candidate_bundle,
+                           release, cache, target, training, preflight):
+    # A missing delivery must not turn a reference into a held-out gate.
+    if (preflight is not None and getattr(preflight, "teaches_reference", False)
+            and not {case.episode_id for case in preflight.assessment.cohort.cases}
+            <= set(training[1])):
+        from types import SimpleNamespace
+        seed, each, rows = preflight.fallback_panel
+        return SimpleNamespace(seed=seed, rows=rows, source_each=each), None
+    return _target_draw(source_context, candidate_state, candidate_bundle,
+                        release, cache, target, training, preflight), preflight
+
+
 def target_stage(
         source_context, parent, candidate_bundle, candidate_state, artifact_path,
         release, plan, target_plan, training, cached_rows, cache, observer=None, *,
@@ -112,12 +125,12 @@ def target_stage(
     ledger = BaselineLedger.from_optional_record(parent.baseline_evidence)
     target_group = ((target, target_plan.target_grade_id),)
     target_coverage = baseline_coverage(ledger, epoch, target_group)
-    target_draw = _target_draw(
+    target_draw, preflight = _delivered_target_draw(
         source_context, candidate_state, candidate_bundle, release, cache,
         target, training, preflight)
     target_instruments = tuple(_instruments(
         source_context, candidate_bundle, artifact_path, target_draw.rows,
-        seed=target_draw.seed, each=(preflight.source_each if preflight is not None else C05_PROBE_EACH),
+        seed=target_draw.seed, each=getattr(target_draw, "source_each", C05_PROBE_EACH),
         release_prevalidated=True, authenticated=authenticated))
     target_cases = tuple(item.case for item in target_instruments)
     target_policy = foundation_policy(

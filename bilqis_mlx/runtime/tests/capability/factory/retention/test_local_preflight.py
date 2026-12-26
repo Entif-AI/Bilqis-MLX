@@ -52,6 +52,7 @@ def _fixture(monkeypatch, measured, perfect, *, strict=False):
     solver = Mock(return_value=(_solver(contexts, {c.case_id for c in cases[:len(cases) if perfect else 1]}), PARENT))
     monkeypatch.setattr(pre, 'factory_complete_solver', solver)
     source = N(release=release, draw_rows=Mock(side_effect=AssertionError('target must not redraw')),
+               draw_bound_rows=Mock(return_value=(rows, N(content_sha256='b'*64))),
                _accepted_feature_context=N(features=N(semantic_release='7'*64)))
     with evidence_mode(strict=strict):
         issued = pre.prepare_factory_target_preflight(source, parent, cache, 'artifact', selection, 1)
@@ -340,3 +341,16 @@ def test_target_is_the_selected_taught_offer_in_both_modes(monkeypatch, strict):
     assert issued.source_each == pre.C05_PROBE_EACH
     assert tuple(row['id'] for row in issued.rows) == tuple(
         case.case_id for case in issued.assessment.cohort.cases)
+
+
+def test_taught_reference_preflight_reuses_stable_panel(monkeypatch):
+    monkeypatch.setenv("BILQIS_TAUGHT_REFERENCE_PANEL", "1")
+    issued, *_, solver = _fixture(monkeypatch, True, False)
+    assert issued.teaches_reference
+    assert issued.seed == 2
+    assert issued.fallback_panel[0] == 37
+    assert issued.reference_authority is not None
+    assert solver.call_count == 1
+    strict, *_ = _fixture(monkeypatch, True, False, strict=True)
+    assert not strict.teaches_reference
+    assert strict.seed == 37

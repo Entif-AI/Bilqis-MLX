@@ -191,6 +191,10 @@ def build_outcome(
         'decision': decision.to_record(), 'scores': [list(row) for row in scores],
         'protected_capabilities': list(protected),
     })
+    reference = getattr(evaluation.decision, 'taught_reference_cohort_sha256', None)
+    if reference is not None:
+        observation['fixed_reference_scores'] = observation['scores']
+        observation['fixed_reference_cohort_sha256'] = reference
     observation['outcome_sha256'] = _fingerprint(observation)
     _register_outcome(observation)
     return observation

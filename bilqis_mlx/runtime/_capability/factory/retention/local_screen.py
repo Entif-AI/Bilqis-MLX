@@ -1,4 +1,6 @@
 """Ordinary C05 screen over one target's generation-bound protection plan."""
+from dataclasses import replace
+
 from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.runtime._factory_retention_support import _cohort
@@ -40,6 +42,10 @@ def foundation_local_retention_screen(
         authenticated=authenticated,
         mastery_debt_min_utility=mastery_debt_min_utility,
         **({"preflight": preflight} if preflight is not None else {}))
+    taught_reference = (
+        preflight is not None and getattr(preflight, "teaches_reference", False)
+        and target_pair.parent.cohort.expected_case_digest
+        == preflight.assessment.cohort.expected_case_digest)
     exact_misses = capture_accepted_parent_exact_misses(
         target_pair.parent, target_instruments,
         run_id=cache.run_id, accepted_generation=cache.generation,
@@ -47,6 +53,9 @@ def foundation_local_retention_screen(
         factory_release_sha256=release.release_sha256,
         retention_policy_epoch_sha256=plan.policy_epoch_sha256)
     if decision is not None:
+        if taught_reference:
+            decision = replace(decision, taught_reference_cohort_sha256=
+                               target_pair.parent.cohort.expected_case_digest)
         return (
             decision, parent, candidate_bundle, cache, comparison, None, None,
             exact_misses,
@@ -75,6 +84,9 @@ def foundation_local_retention_screen(
         retention_protection_plan_sha256=plan.digest,
         evaluated_capability_ids=target_plan.evaluated_capability_ids,
         **({"observer": observer} if observer is not None else {}))
+    if taught_reference:
+        decision = replace(decision, taught_reference_cohort_sha256=
+                           cohort.expected_case_digest)
     elapsed(observer, "retention_decision_finalize_wall_seconds", started)
     return (
         decision, parent, candidate_bundle, parent_cache, comparison,

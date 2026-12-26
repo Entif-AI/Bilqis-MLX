@@ -39,6 +39,7 @@ class RehearsalPlan:
     enrolled_support: tuple[tuple[str, int], ...] = ()
     support_misses: tuple[tuple[str, tuple[int, ...]], ...] = ()
     exact_replay_unavailable_reason: str | None = None
+    taught_reference: tuple | None = None
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,33 @@ def _seed(plan: RehearsalPlan, role: str, capability: str, ordinal: int) -> int:
     return int(digest[:16], 16)
 
 
+def _enrollment_support_misses(context, parent, active, enrolled, steps_per_visit):
+    repeated = tuple((cap, count) for cap, count in enrolled
+                     if steps_per_visit is None or steps_per_visit > count)
+    if not repeated:
+        return ()
+    from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import enrollment_misses
+    return enrollment_misses(context, parent, active.activation_sha256, repeated)
+
+
+def _select_exact_replay(exact_candidates, protection):
+    exact_replay_unavailable_reason = None
+    for miss in exact_candidates:
+        if (miss["factory_release_sha256"] != protection.factory_release_sha256
+                or miss["accepted_generation"] != protection.accepted_generation
+                or miss["accepted_manifest_sha256"]
+                != protection.accepted_manifest_sha256
+                or miss["rubric_sha256"] != protection.rubric_sha256
+                or miss["source_sha256"] != protection.source_sha256
+                or miss["retention_policy_epoch_sha256"]
+                != protection.policy_epoch_sha256):
+            exact_replay_unavailable_reason = "BAMF_EXACT_MISS_REPLAY_CURRENTNESS_DRIFT"
+            break
+    exact_miss = (
+        exact_candidates[0] if exact_candidates else None)
+    return exact_miss, exact_replay_unavailable_reason
+
+
 def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection, *,
                            preflight=None, steps_per_visit=None) -> RehearsalPlan:
     """Compile WHAT to rehearse from R05/R13 authority without choosing curriculum."""
@@ -103,13 +131,8 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection, *,
         for cap in support if cap in active.member_capability_ids)
     if preflight is not None:
         enrolled += ((capability, execution.exam_item_count),)
-    support_misses = ()
-    repeated = tuple((cap, count) for cap, count in enrolled
-                     if steps_per_visit is None or steps_per_visit > count)
-    if repeated:
-        from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import enrollment_misses
-        support_misses = enrollment_misses(
-            source_context, parent, active.activation_sha256, repeated)
+    support_misses = _enrollment_support_misses(
+        source_context, parent, active, enrolled, steps_per_visit)
     weaknesses = current_structural_weaknesses(
         run_dir, parent, cache, source_context, selection, capability)
     weakness_records = tuple(item["weakness"] for item in weaknesses)
@@ -120,22 +143,13 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection, *,
         exact_candidates = preflight_misses(
             preflight, parent, cache, source_context.release, protection, target,
             selection.visit.identity)
-    exact_replay_unavailable_reason = None
-    for miss in exact_candidates:
-        if (miss["factory_release_sha256"] != protection.factory_release_sha256
-                or miss["accepted_generation"] != protection.accepted_generation
-                or miss["accepted_manifest_sha256"]
-                != protection.accepted_manifest_sha256
-                or miss["rubric_sha256"] != protection.rubric_sha256
-                or miss["source_sha256"] != protection.source_sha256
-                or miss["retention_policy_epoch_sha256"]
-                != protection.policy_epoch_sha256):
-            exact_replay_unavailable_reason = "BAMF_EXACT_MISS_REPLAY_CURRENTNESS_DRIFT"
-            break
-    exact_miss = (
-        exact_candidates[0] if exact_candidates else None)
+    exact_miss, exact_replay_unavailable_reason = _select_exact_replay(
+        exact_candidates, protection)
+    from .taught_reference import compile_taught_reference
+    taught_reference = compile_taught_reference(preflight)
     payload = {
         "schema": "bilqis.bamf.rehearsal-plan/v1",
+        **({"taught_reference": taught_reference[:3]} if taught_reference else {}),
         "target_capability_id": capability,
         "target_grade_id": target.target_grade_id,
         "prior_capability_ids": prior,
@@ -158,7 +172,8 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection, *,
         protection.digest, active.definition.definition_sha256,
         active.activation_sha256, contract_digest(payload), exact_miss=exact_miss,
         enrolled_support=enrolled, support_misses=support_misses,
-        exact_replay_unavailable_reason=exact_replay_unavailable_reason)
+        exact_replay_unavailable_reason=exact_replay_unavailable_reason,
+        taught_reference=taught_reference)
 
 
 def _binding(source_context, row, authority, *, role, capability, seed, each):
@@ -306,6 +321,12 @@ def materialize_rehearsal_rows(
         reserved_ids.update(row["id"] for row in (*preservation, *exact_replay))
         if practice[0]["id"] not in reserved_ids:
             support_pairs += (practice,)
+    if plan.taught_reference is not None:
+        from .taught_reference import reference_teaching_pairs
+        reserved_ids.update(row["id"] for row, _, _ in (*prior_pairs, *support_pairs))
+        reserved_ids.update(row["id"] for row in (*preservation, *exact_replay))
+        support_pairs += reference_teaching_pairs(
+            source_context, plan, ordinal, reserved_ids, _binding)
     prior = tuple(row for row, _binding_record, _authority in prior_pairs)
     support = tuple(row for row, _binding_record, _authority in support_pairs)
     bindings = [record for _row, record, _authority in (*prior_pairs, *support_pairs)]

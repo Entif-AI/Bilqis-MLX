@@ -4533,3 +4533,23 @@ bounds or exemptions require explicit reviewed justification; never relax a
 bound merely to make a regression pass. Static smells guide review but do not
 prove asymptotic complexity. The initial contracts cover the four measured
 regressions, not every possible future algorithm or GPU kernel.
+
+## ADR-165 | 2026-12-26 | Experimental acquisition on comparable taught reference panels
+
+**Status:** Opt-in trial (#1740), not a change to the default retention policy.
+
+Generations 274–350 yielded 76 accepted visits and +143 points on redrawn
+instructed panels, but comparable reference competence fell from 60/84 to 55/84.
+Of 49 matched target comparisons, the immediate panels gained 103 points while
+stable reference panels gained only 11. The observations do not prove that exact
+taught specimens were forgotten.
+
+**Decision:** `BILQIS_TAUGHT_REFERENCE_PANEL=1` teaches the exact existing C05
+reference questions during the visit and uses that same panel for acquisition
+comparison and subsequent recall measurement. All panel members must be delivered
+as instruction, including short visits; otherwise use the original instructed
+offer rather than promote a reference into a held-out gate. Preserve source
+identity, ordinary plasticity economics, and the no-generalization-gate rule.
+Record comparable scored target observations alongside existing protected peers.
+Keep primary and enrollment practice intact while measuring cumulative competence
+and retentions per hour before choosing whether to enable this policy by default.

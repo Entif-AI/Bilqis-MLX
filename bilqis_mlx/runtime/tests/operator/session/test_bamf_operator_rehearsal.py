@@ -303,3 +303,20 @@ def test_single_pass_skips_unused_support_predictions():
         repeated = compile_rehearsal_plan(*args, steps_per_visit=13)
         score.assert_called_once()
         assert repeated.support_misses == (("Z.C1", (3,)),)
+
+
+def test_reference_panel_is_delivered_on_step_one_then_rehearsed():
+    from bilqis_mlx.runtime.source_execution import source_content_digest
+    context = _BoundSourceContext()
+    capability = "Z.C2"
+    each = DEFAULT_BINARY_BALANCE.minimum_total
+    panel, authority = context.draw_bound_rows(seed=27, capability=capability, each=each)
+    plan = RehearsalPlan(
+        capability, "GENERATED-ZETA", (), (), (), "a"*64, "c"*64, "d"*64, "b"*64,
+        taught_reference=(27, each, source_content_digest(panel), panel, authority))
+    first = materialize_rehearsal_rows(context, plan, 1, reserved_rows=panel[:1])
+    assert first.retention_support == panel[1:]
+    assert set(first.authorities_by_id) == {r["id"] for r in panel[1:]}
+    for ordinal in range(2, each + 2):
+        step = materialize_rehearsal_rows(context, plan, ordinal)
+        assert step.retention_support == (panel[ordinal - 2],)

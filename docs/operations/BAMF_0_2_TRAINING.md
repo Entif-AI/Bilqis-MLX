@@ -196,3 +196,23 @@ their existing recovery policy.
 The full command semantics and observation schemas remain in
 `docs/operations/BAMF_0_2_RUNBOOK.md`; this C14 guide only states how the continuing
 developmental program composes those existing authorities.
+
+
+### Experimental taught reference panels (#1740)
+
+Set `BILQIS_TAUGHT_REFERENCE_PANEL=1` on a normal (non-strict) training
+launch to use the existing stable C05 capability reference panel as an
+explicit acquisition lesson. All six exact questions are included in the first
+optimizer step (deduplicated against the delivered rows), then one is replayed
+on each subsequent step. The regular primary batch and graduation practice
+remain available. The target preflight and retention screen compare that same
+panel; the ordinary protected-peer and mastery-debt rules are unchanged.
+The next target visit measures delayed recall before further instruction.
+C05 records comparable target scores in the existing fixed-reference outcome
+fields. If reference authority or delivery does not match, the original taught
+offer remains the acquisition panel. No held-out evidence becomes a gate.
+
+This opt-in trial adds at most six rows to the first optimizer step and one
+per later step, with no additional ordinary retention inference pass. Source
+release changes can replace panel identities; do not compare across those
+epochs. The flag is off by default; omit it to restore the prior behavior.
