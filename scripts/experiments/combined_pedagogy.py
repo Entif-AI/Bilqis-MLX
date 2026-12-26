@@ -56,6 +56,9 @@ def worker(root, arm, rounds, steps, seed):
         auth = ctx._accepted_feature_context
         hp = parent.optimizer_hyperparameters
         base = parent.retained_state.optimizer.parameters
+        # This worker owns a private, unpublished clone with a fixed accepted
+        # parent. Reuse the owner-bound cache just as ordinary non-strict visits do.
+        accepted_cache = ctx._accepted_runtime_host._accepted_cache
 
         def panel(cap, coordinate, count, variant=False):
             with combined_encoding(variant, cap):
@@ -89,7 +92,8 @@ def worker(root, arm, rounds, steps, seed):
             with combined_encoding(variant, cap):
                 for j in range(count):
                     cache, generation = cache_generation(
-                        root / "aspirant", ctx, parent, candidate, None)
+                        root / "aspirant", ctx, parent, candidate, None,
+                        accepted_cache=accepted_cache)
                     prepared = prepare_factory_training_batch(
                         ctx, parent, atlas, feature, rows, generation, capability=cap,
                         delivery=delivery, requested_count=len(rows),
@@ -207,7 +211,10 @@ def launch(args):
             raise SystemExit("Trainer is running; stop it at a safe visit boundary.")
         before = stamps()
         pointer = (source/"bamf-state.json").read_bytes()
-        root = Path(tempfile.mkdtemp(prefix="bilqis-combined-pedagogy-"))
+        # Long-lived clone custody must not be subject to OS temporary-file
+        # cleanup. Keep it beside, never inside, the stopped learner.
+        root = Path(tempfile.mkdtemp(
+            prefix=".bilqis-combined-pedagogy-", dir=source.parent))
         try:
             free = shutil.disk_usage(root).free
             if free < 105*2**30:

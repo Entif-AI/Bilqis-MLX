@@ -21,7 +21,7 @@ The diagnostic is **not** a production retention-rate test.
 Options: `--source PATH` (default `~/Code/bilqis-mlx-runs/aspirant`),
 `--rounds 1..24` (default 4), `--steps-per-visit 1..16` (default 8),
 `--seed INT` (default 5101). Start with 1 round / 1 step for a smoke check.
-The launcher rejects an active trainer, uses temporary APFS clones and private
+The launcher rejects an active trainer, uses disposable APFS clones beside the stopped learner (not the OS temporary directory) and private
 data planes, enforces a 12 GiB memory governor at 500 ms, requires 105 GiB of
 disk headroom, and deletes clones on exit. Do not run the normal trainer
 concurrently. For cancellation press Ctrl-C once and allow cleanup.
