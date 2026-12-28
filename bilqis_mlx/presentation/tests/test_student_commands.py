@@ -58,3 +58,32 @@ class StudentCommandsTests(TestCase):
             flags = cli.call_args.args[0]
             self.assertEqual(flags[flags.index("--run-dir") + 1], str(root.resolve() / "aspirant"))
             self.assertEqual(flags[flags.index("--minutes") + 1], "5")
+
+
+    def test_legacy_run_dir_and_explicit_name_do_not_duplicate_path(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "ascendant"
+            _student(path)
+            with patch.dict("os.environ", {"RUN_DIR": str(path)}), patch.object(
+                    commands, "_run_cli", return_value=0) as cli:
+                self.assertEqual(commands.main(["resume", "ascendant"]), 0)
+                flags = cli.call_args.args[0]
+                self.assertEqual(flags[flags.index("--run-dir") + 1], str(path.resolve()))
+                self.assertEqual(commands.main(["resume"]), 0)
+
+    def test_legacy_run_dir_can_select_a_sibling_and_init_existing(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "ascendant"
+            other = root / "aspirant"
+            _student(path)
+            _student(other)
+            with patch.dict("os.environ", {"RUN_DIR": str(path)}), patch.object(
+                    commands, "_run_cli", return_value=0) as cli:
+                self.assertEqual(commands.main(["resume", "aspirant"]), 0)
+                flags = cli.call_args.args[0]
+                self.assertEqual(flags[flags.index("--run-dir") + 1], str(other.resolve()))
+                with patch("builtins.input", return_value="n") as confirm:
+                    self.assertEqual(commands.main(["init", "ascendant"]), 0)
+                    self.assertIn(str(path.resolve()), confirm.call_args.args[0])

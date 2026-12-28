@@ -398,8 +398,11 @@ npm run student:resume
 ```
 
 The default run root is `$HOME/Code/bilqis-mlx-runs`. Set `RUN_DIR` or use
-`--run-dir /absolute/parent/directory` to choose another root. Resume without
-a name lists initialized runs and prompts for a selection. Initialization creates
+`--run-dir /absolute/parent/directory` to choose another root. Both also
+accept an individual student directory: an explicit name then identifies a
+sibling in the same collection; without a name, resume selects that student.
+Resume against a collection without a name lists initialized runs and prompts
+for a selection. Initialization creates
 generation zero only. If the named directory is an existing student, it prompts
 before replacement, refuses active writers, and restores the old directory if
 creation fails. Each replacement has a new immutable internal run ID; the

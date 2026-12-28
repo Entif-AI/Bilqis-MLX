@@ -48,6 +48,15 @@ def _pointer(path: Path):
     return None
 
 
+def _normalize_location(root: Path, name: str | None):
+    """Accept both a collection root and the legacy RUN_DIR=student convention."""
+    is_student = (_pointer(root) is not None
+                  or (root / ".bamf-staging").is_dir())
+    if is_student or (name is not None and name == root.name and not root.exists()):
+        return root.parent, name or root.name
+    return root, name
+
+
 def _run_cli(arguments, *, env=None):
     return subprocess.run(
         [sys.executable, "-m", "bilqis_mlx.cli", "train", *arguments],
@@ -147,7 +156,7 @@ def main(argv=None) -> int:
         command.add_argument("name", nargs="?")
         command.add_argument("--run-dir", type=Path,
                              default=Path(os.environ.get("RUN_DIR") or DEFAULT_ROOT),
-                             help="Parent directory containing named student runs")
+                             help="Parent directory containing runs, or an individual student directory")
     resume.add_argument("--minutes", type=int, default=5)
     resume.add_argument("--steps-per-visit", type=int, default=16)
     resume.add_argument("--batch-size", type=int, default=32)
@@ -159,6 +168,7 @@ def main(argv=None) -> int:
     resume.add_argument("--strict-mode", action="store_true")
     args = parser.parse_args(argv)
     root = args.run_dir.expanduser().resolve()
+    root, args.name = _normalize_location(root, args.name)
     try:
         if args.action == "init":
             name = args.name or input("New student name (Enter to cancel): ").strip()
