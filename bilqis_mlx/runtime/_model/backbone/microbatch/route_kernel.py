@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import mlx.core as mx
 
 from bilqis_mlx.learning.atlas_readout import DecisionKind, DecisionOutput
-from bilqis_mlx.learning.atlas_readout.causal_training import encode_feedback_value
+from bilqis_mlx.learning.atlas_readout.causal_training import encode_decision_values
 from bilqis_mlx.learning.atlas_readout.decoder.feedback import occurrence_vector
 from bilqis_mlx.runtime.model_topology_v2 import ModelTopologySpecV2
 
@@ -75,7 +75,7 @@ def route_microbatch_compatible(row_batches, answer_plans, targets, masks) -> bo
 def _padded_candidates(items):
     vectors = tuple(
         mx.zeros((1, _WIDTH), dtype=mx.float32) if item is None else
-        mx.stack(tuple(encode_feedback_value(value) for value in item.legal_values))
+        mx.stack(encode_decision_values(item, item.legal_values))
         for item in items)
     width = max(value.shape[0] for value in vectors)
     padded = tuple(

@@ -31,10 +31,13 @@ def _operand_id(node: DAGNode, index: int) -> str:
     return f"route.{node.node_id}.operand.{index}"
 
 
-def task_goal_route_decisions(goal: TaskGoal) -> tuple[DecisionSpec, ...]:
+def task_goal_route_decisions(goal: TaskGoal, *, binding=None) -> tuple[DecisionSpec, ...]:
     """Lower only declared DAG holes into bounded B10 decisions."""
     if type(goal) is not TaskGoal:
         _invalid("BAMF_C04_TASK_GOAL_ROUTE_INPUT_INVALID")
+    from bilqis_mlx.learning.atlas_readout.semantic_candidates import literal_candidate_key
+    literals = ({item.typed.source_handle: literal_candidate_key(item.typed)
+                 for item in binding.operands} if binding is not None else {})
     result = []
     prior = ()
     for node in goal.expression_or_holes.nodes:
@@ -43,6 +46,8 @@ def task_goal_route_decisions(goal: TaskGoal) -> tuple[DecisionSpec, ...]:
             result.append(DecisionSpec(
                 operator_id, None, 0, DecisionKind.OPERATOR,
                 node.candidate_operator_ids, prior,
+                semantic_candidates=tuple(("OperatorId", value)
+                                          for value in node.candidate_operator_ids),
             ))
             prior = (operator_id,)
         for index, (fixed, candidates) in enumerate(zip(
@@ -53,19 +58,21 @@ def task_goal_route_decisions(goal: TaskGoal) -> tuple[DecisionSpec, ...]:
             result.append(DecisionSpec(
                 decision_id, None, index, DecisionKind.OPERAND,
                 tuple(ref.identity for ref in candidates), prior,
+                semantic_candidates=tuple(literals.get(ref.source_handle)
+                                          for ref in candidates) if literals else (),
             ))
             prior = (decision_id,)
     return tuple(result)
 
 
 def augment_answer_plan_for_task_goal(
-    plan: AnswerPlan, goal: TaskGoal,
+    plan: AnswerPlan, goal: TaskGoal, *, binding=None,
 ) -> AnswerPlan:
     """Place route selection before the ordinary source-owned answer plan."""
     if type(plan) is not AnswerPlan or type(goal) is not TaskGoal:
         _invalid("BAMF_C04_TASK_GOAL_PLAN_INPUT_INVALID")
     request = refinement_request_disposition(goal)
-    route = task_goal_route_decisions(goal)
+    route = task_goal_route_decisions(goal, binding=binding)
     if not route:
         return replace(plan, refinement_request=request)
     route_ids = tuple(item.decision_id for item in route)
@@ -79,9 +86,12 @@ def augment_answer_plan_for_task_goal(
         plan, decisions=(*route, *ordinary), refinement_request=request)
 
 
-def task_goal_route_plan(goal: TaskGoal, compiled_batch, snapshot, generation_binding):
+def task_goal_route_plan(goal: TaskGoal, compiled_batch, snapshot, generation_binding, *, binding=None):
     """Build a route-only B10 plan over the exact compiled source prefix."""
-    route = task_goal_route_decisions(goal)
+    if binding is None:
+        authority = getattr(compiled_batch, "task_authority", None)
+        binding = authority.binding if authority is not None else None
+    route = task_goal_route_decisions(goal, binding=binding)
     if not route:
         _invalid("BAMF_C04_TASK_GOAL_ROUTE_REQUIRED")
     return _bind_route_plan(route, refinement_request_disposition(goal),
@@ -110,9 +120,9 @@ class PreparedTaskRoute:
         return self.targets, dict(self.mask), plan
 
 
-def prepare_task_goal_route(goal: TaskGoal, resolved: TaskGoal) -> PreparedTaskRoute:
+def prepare_task_goal_route(goal: TaskGoal, resolved: TaskGoal, *, binding=None) -> PreparedTaskRoute:
     targets, mask = task_goal_training_targets(goal, resolved)
-    return PreparedTaskRoute(task_goal_route_decisions(goal), targets, tuple(mask.items()),
+    return PreparedTaskRoute(task_goal_route_decisions(goal, binding=binding), targets, tuple(mask.items()),
                              refinement_request_disposition(goal))
 
 
@@ -265,7 +275,7 @@ def b11_task_goal_proposer(
     if plan.refinement_request != expected_refinement_request:
         _invalid("BAMF_C04_B11_TASK_REFINEMENT_REQUEST_MISMATCH")
     if plan.route_only:
-        if plan.decisions != task_goal_route_decisions(authority.goal):
+        if plan.decisions != task_goal_route_decisions(authority.goal, binding=authority.binding):
             _invalid("BAMF_C04_B11_TASK_ROUTE_PLAN_MISMATCH")
         routed_plan = plan
     else:

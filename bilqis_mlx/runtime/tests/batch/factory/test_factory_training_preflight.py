@@ -80,6 +80,7 @@ class FactoryTrainingPreflightTests(FactoryTrainingBridgeFixture):
                     bound,
                     self.b11_snapshot(compiled),
                     generation,
+                    binding=authority.binding,
                 )
                 self.assertTrue(targets)
                 self.assertTrue(mask)

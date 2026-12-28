@@ -39,7 +39,7 @@ class FactoryTrainingRefinementTests(FactoryTrainingBridgeFixture):
         authority = factory_task_authority(self.context, compiled)
         plan = task_goal_route_plan(
             authority.goal, compiled, self.b11_snapshot(compiled),
-            self.generation)
+            self.generation, binding=authority.binding)
         return bind_factory_task_compiled_batch(compiled, authority), authority, plan
 
     def gradient(self, seed):
@@ -69,7 +69,7 @@ class FactoryTrainingRefinementTests(FactoryTrainingBridgeFixture):
         authority = factory_task_authority(self.context, compiled)
         plan = task_goal_route_plan(
             authority.goal, compiled, self.b11_snapshot(compiled),
-            self.generation)
+            self.generation, binding=authority.binding)
         forged = replace(
             plan,
             refinement_request=RefinementRequestDisposition(

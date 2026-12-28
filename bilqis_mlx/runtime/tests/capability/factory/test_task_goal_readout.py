@@ -150,15 +150,23 @@ class TaskGoalReadoutTests(unittest.TestCase):
             semantic_release=semantics.features.semantic_release,
             capability=capability,
         )
-        route = task_goal_route_decisions(goal)
+        route = task_goal_route_decisions(goal, binding=binding)
         self.assertEqual(len(route), 1)
         self.assertIs(route[0].kind, DecisionKind.OPERAND)
+        self.assertEqual(set(route[0].semantic_candidates),
+                         {("Boolean", "TRUE"), ("Boolean", "FALSE")})
+        self.assertEqual(
+            dict(zip(route[0].legal_values, route[0].semantic_candidates)),
+            {"literal:" + item.typed.source_handle:
+             ("Boolean", "TRUE" if item.typed.value else "FALSE")
+             for item in binding.operands})
+
         self.assertEqual(len(route[0].legal_values), 2)
         self.assertFalse(any(item.kind is DecisionKind.OPERATOR for item in route))
 
         plan = replace(plan, generation_binding=CANDIDATE)
         output = predict_typed(
-            memory, context, augment_answer_plan_for_task_goal(plan, goal),
+            memory, context, augment_answer_plan_for_task_goal(plan, goal, binding=binding),
             semantics, parameters)
         request = NeuralRequest(
             goal.goal_id, "Boolean", contract_digest(binding), CANDIDATE,

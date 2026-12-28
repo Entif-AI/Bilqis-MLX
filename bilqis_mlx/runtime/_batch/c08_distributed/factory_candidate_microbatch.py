@@ -72,7 +72,7 @@ def _learning_first_task_goals(source_context, row, semantic_release, *, cache=N
         # A transient source read may be inconsistent. Retry against the SAME
         # declaration, never regenerate authority from potentially changed code.
         goal, binding = lower(_source_view(row), **kwargs)
-    return goal, resolve(row, goal, binding, **kwargs)
+    return goal, resolve(row, goal, binding, **kwargs), binding
 
 
 def prepare_learning_first_task_route(source_context, row, semantic_release, *, cache=None):
@@ -81,9 +81,9 @@ def prepare_learning_first_task_route(source_context, row, semantic_release, *, 
         row, semantic_release, source_context.release.release_sha256))
     prepared = None if cache is None else cache.get_task_inputs(key)
     if prepared is None:
-        goal, resolved = _learning_first_task_goals(
+        goal, resolved, binding = _learning_first_task_goals(
             source_context, row, semantic_release, cache=cache)
-        prepared = prepare_task_goal_route(goal, resolved)
+        prepared = prepare_task_goal_route(goal, resolved, binding=binding)
         if cache is not None:
             cache.put_task_inputs(key, prepared)
     return prepared

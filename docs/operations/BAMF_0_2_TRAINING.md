@@ -240,3 +240,25 @@ This opt-in trial adds no rows and no additional ordinary retention inference
 pass. Six reference specimens recur per step rather than once per visit. Source
 release changes can replace panel identities; do not compare across those
 epochs. The flag is off by default; omit it to restore the prior behavior.
+
+
+### Typed semantic readout and recovery after #1751
+
+Answer-choice candidates now carry typed, source-visible numerical features
+separate from their exact custody handles. Boolean values, operator identifiers
+and numbers use stable non-hashed representations in both scalar and vectorized
+training/assessment. Episode-duration choices preserve actor/temporal role and
+duration without encoding the specimen seed. No additional rows or parameters
+are allocated; the bounded host feature cache holds at most 192 KiB of vectors.
+Existing checkpoints may initially score differently because their weights
+were trained against specimen-specific readout directions. Resume normally and
+allow learning and teacher policy to adapt; no checkpoint rewrite is required.
+
+For a recovery run use `--retention-mastery-debt-min-utility 0` (default:
+`0.05`). This lowers the minimum normalized quadratic mastery-debt utility
+for a regression-bearing trade. Utility must still be strictly positive; the
+existing target-improvement, protected-budget and other acceptance conditions
+remain in force. It does not disable retention, change question counts, or
+introduce a generalization gate. Omit the switch to restore the default.
+The legacy `--retention-mature-max-loss` option is not the live BAMF
+resume utility threshold.

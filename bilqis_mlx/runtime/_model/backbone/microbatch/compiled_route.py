@@ -48,6 +48,7 @@ def _decision_signature(decision):
         decision.decision_id,
         decision.kind.value,
         tuple(decision.legal_values),
+        tuple(decision.semantic_candidates),
         tuple(decision.depends_on),
         decision.occurrence,
     )

@@ -4561,3 +4561,18 @@ target. Replace six ordinary primary specimens with the exact taught panel on
 every step rather than supplementing the batch. Preserve original first-step
 fallback specimens, existing source authority, deduplication, and primary row
 count; prefer gold-matched replacement. Do not amend C05 retention economics.
+
+## ADR-166 | 2026-12-28 | Semantic readout is independent of custody identity (#1751)
+
+**Status:** Accepted.
+
+**Decision:**
+
+Source handles and their cryptographic digests remain exact routing and custody
+identities, never the numerical representations of typed answer choices.
+Training, inference and certification share stable typed candidate vectors.
+Episode-duration candidates retain actor and temporal role, rather than the
+specimen seed. Existing checkpoints resume without rewriting weights or optimizer
+state and can adapt to the corrected readout. The operator may explicitly lower
+`--retention-mastery-debt-min-utility` for recovery; its default, remaining
+retention safeguards, and non-gating generalization measurements are unchanged.

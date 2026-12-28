@@ -148,7 +148,7 @@ class GradeCertificationMeasurementBackend:
             authority.goal,
             compiled,
             self.feature_context.snapshot,
-            self.execution_binding.generation_digest,
+            self.execution_binding.generation_digest, binding=authority.binding,
         )
         return PreparedFactoryEvaluation(
             replace(compiled, task_authority=authority), plan, authority)

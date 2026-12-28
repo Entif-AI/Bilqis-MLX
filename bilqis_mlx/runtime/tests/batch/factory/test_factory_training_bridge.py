@@ -46,7 +46,7 @@ class FactoryTrainingBridgeTests(FactoryTrainingBridgeFixture):
         authority = factory_task_authority(self.context, compiled)
         plan = task_goal_route_plan(
             authority.goal, compiled, self.b11_snapshot(compiled),
-            self.generation)
+            self.generation, binding=authority.binding)
         return authority, plan
 
     def test_current_a_b_c_draws_bind_exact_c02_rows_into_b11(self):

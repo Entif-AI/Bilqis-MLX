@@ -137,7 +137,7 @@ class C13EpisodeTrainingTests(FactoryTrainingBridgeFixture):
             bound,
             self.feature_context.snapshot,
             self.generation,
-        )
+         binding=authority.binding)
         self.assertTrue(targets)
         self.assertTrue(mask)
         gradient = bamf_value_and_grad(
