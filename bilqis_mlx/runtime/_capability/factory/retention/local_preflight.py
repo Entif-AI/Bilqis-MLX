@@ -132,7 +132,12 @@ def prepare_factory_target_preflight(
         # Pin the source authority once; never redraw halfway through a lesson.
         bound, authority = source_context.draw_bound_rows(
             seed=reference_seed, capability=target, each=len(reference_rows))
-        if source_content_digest(bound) == source_content_digest(reference_rows):
+        # Leave room for the original taught fallback on small batches.
+        offer_rows = selection.offer.rows()
+        room = (len(offer_rows) >= len(reference_rows) + C05_PROBE_EACH
+                or {row["id"] for row in reference_rows}
+                <= {row["id"] for row in offer_rows})
+        if room and source_content_digest(bound) == source_content_digest(reference_rows):
             seed, rows = reference_seed, tuple(bound)
             source_each = len(rows)
             reference_authority = authority

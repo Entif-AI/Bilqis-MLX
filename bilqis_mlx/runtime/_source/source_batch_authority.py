@@ -211,12 +211,42 @@ def bind_authorized_subset_rows(
         capability=authority.capability_id)
 
 
+def bind_reference_primary_rows(context, primary, authority, reference, reference_authority):
+    """Substitute exact authorized specimens without enlarging the primary batch.
+
+    Preserve the original first six for the acquisition fallback. Prefer matching
+    gold labels when replacing rows; never remove a reference already present.
+    """
+    primary, reference = tuple(primary), tuple(reference)
+    require_bound_rows(context, primary, authority)
+    require_bound_rows(context, reference, reference_authority)
+    if (authority.capability_id != reference_authority.capability_id
+            or authority.source_family_id != reference_authority.source_family_id):
+        return primary, authority, authority.seed
+    reference_ids = {row["id"] for row in reference}
+    present = {row["id"] for row in primary}
+    missing = tuple(row for row in reference if row["id"] not in present)
+    replaceable = [i for i in range(len(primary) - 1, 5, -1)
+                   if primary[i]["id"] not in reference_ids]
+    if not missing or len(replaceable) < len(missing):
+        return primary, authority, authority.seed
+    result = list(primary)
+    for row in missing:
+        index = next((i for i in replaceable if primary[i].get("gold") == row.get("gold")),
+                     replaceable[0])
+        replaceable.remove(index)
+        result[index] = row
+    result = tuple(result)
+    return result, _issue(context, result, seed=authority.seed,
+                          capability=authority.capability_id), authority.seed
+
+
 # Preserve the historical import identity while implementation lives in this owner module.
 SourceBatchAuthority.__module__ = "bilqis_mlx.runtime._source.source_execution"
 
 __all__ = (
     "SourceBatchAuthority", "bind_authorized_subset_rows", "bind_delivery_rows",
     "bind_prequalified_delivery_rows", "bind_rows", "draw_bound_rows",
-    "draw_distinct_priority_rows",
+    "draw_distinct_priority_rows", "bind_reference_primary_rows",
     "require_bound_rows", "source_content_digest",
 )

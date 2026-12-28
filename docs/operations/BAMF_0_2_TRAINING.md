@@ -202,17 +202,18 @@ developmental program composes those existing authorities.
 
 Set `BILQIS_TAUGHT_REFERENCE_PANEL=1` on a normal (non-strict) training
 launch to use the existing stable C05 capability reference panel as an
-explicit acquisition lesson. All six exact questions are included in the first
-optimizer step (deduplicated against the delivered rows), then one is replayed
-on each subsequent step. The regular primary batch and graduation practice
-remain available. The target preflight and retention screen compare that same
+explicit acquisition lesson. All six exact questions replace ordinary primary
+specimens on every optimizer step, deduplicated by identity. Primary row count
+and ordinary rehearsal/graduation practice remain unchanged. The original first
+six rows are preserved for fallback; batches too small to fit both panels use
+the original offer when needed. The target preflight and retention screen compare that same
 panel; the ordinary protected-peer and mastery-debt rules are unchanged.
 The next target visit measures delayed recall before further instruction.
 C05 records comparable target scores in the existing fixed-reference outcome
 fields. If reference authority or delivery does not match, the original taught
 offer remains the acquisition panel. No held-out evidence becomes a gate.
 
-This opt-in trial adds at most six rows to the first optimizer step and one
-per later step, with no additional ordinary retention inference pass. Source
+This opt-in trial adds no rows and no additional ordinary retention inference
+pass. Six reference specimens recur per step rather than once per visit. Source
 release changes can replace panel identities; do not compare across those
 epochs. The flag is off by default; omit it to restore the prior behavior.

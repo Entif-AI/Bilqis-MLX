@@ -321,12 +321,6 @@ def materialize_rehearsal_rows(
         reserved_ids.update(row["id"] for row in (*preservation, *exact_replay))
         if practice[0]["id"] not in reserved_ids:
             support_pairs += (practice,)
-    if plan.taught_reference is not None:
-        from .taught_reference import reference_teaching_pairs
-        reserved_ids.update(row["id"] for row, _, _ in (*prior_pairs, *support_pairs))
-        reserved_ids.update(row["id"] for row in (*preservation, *exact_replay))
-        support_pairs += reference_teaching_pairs(
-            source_context, plan, ordinal, reserved_ids, _binding)
     prior = tuple(row for row, _binding_record, _authority in prior_pairs)
     support = tuple(row for row, _binding_record, _authority in support_pairs)
     bindings = [record for _row, record, _authority in (*prior_pairs, *support_pairs)]

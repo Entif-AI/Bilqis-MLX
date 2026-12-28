@@ -184,6 +184,13 @@ class CandidateSourceLane:
     def _request(self, ordinal):
         self._require_current_offer()
         target_batch = self._target_batch(ordinal)
+        if (self.policy_support_enabled and self.rehearsal_plan is not None
+                and getattr(self.rehearsal_plan, "taught_reference", None) is not None):
+            from .session_parts._candidate.taught_reference import reference_primary_batch
+            offer = self.selection.offer
+            target_batch = reference_primary_batch(
+                self.source_context, self.rehearsal_plan, target_batch or
+                (offer.rows(), offer.source_authority, offer.source_seed))
         if target_batch is None:
             target_rows = self.selection.offer.rows()
             target_seed = self.selection.offer.source_seed

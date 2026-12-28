@@ -4553,3 +4553,11 @@ identity, ordinary plasticity economics, and the no-generalization-gate rule.
 Record comparable scored target observations alongside existing protected peers.
 Keep primary and enrollment practice intact while measuring cumulative competence
 and retentions per hour before choosing whether to enable this policy by default.
+
+
+**Trial amendment (2026-12-27):** The initial five-minute run retained 0/12 visits.
+Eight had no target gain, three had protected regressions, one regressed on the
+target. Replace six ordinary primary specimens with the exact taught panel on
+every step rather than supplementing the batch. Preserve original first-step
+fallback specimens, existing source authority, deduplication, and primary row
+count; prefer gold-matched replacement. Do not amend C05 retention economics.
