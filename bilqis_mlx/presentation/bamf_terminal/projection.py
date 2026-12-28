@@ -43,9 +43,14 @@ def _attempted_steps(visit) -> int:
 def _update_session_state(board, session_visits, terminal_visits) -> None:
     if bamf_command_accounting_active(board):
         accounting = board._bamf_command_accounting
-        running_steps = sum(
-            _attempted_steps(visit) for visit in session_visits
-            if visit.get("outcome") == "RUNNING")
+        current = session_visits[-1] if session_visits else {}
+        observation = current.get("observation_id")
+        running = (current.get("outcome") == "RUNNING"
+                   and not accounting.get("stopped")
+                   and (observation is None or observation != accounting.get("closed_observation")))
+        if running:
+            accounting["live_visit"] = (observation, current.get("visit_id"))
+        running_steps = _attempted_steps(current) if running else 0
         board.state.update(
             visits=accounting["visits"],
             retained_visits=accounting["retained_visits"],
@@ -76,6 +81,11 @@ def _curriculum_visits(retained, recent):
 def _merge_visit_history(board, visits):
     """Keep bounded terminal rows in journal order across redraws."""
     history = getattr(board, "_bamf_terminal_observed_history", {})
+    # A RUNNING snapshot is not historical evidence. A fast boundary may
+    # overwrite it without the dashboard ever observing its terminal overlay.
+    for key in tuple(history):
+        if history[key].get("outcome") == "RUNNING":
+            del history[key]
     for visit in visits:
         identity = logical_visit_identity(visit)
         observation_id = visit.get("observation_id")

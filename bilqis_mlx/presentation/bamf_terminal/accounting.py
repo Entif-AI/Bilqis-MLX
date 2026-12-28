@@ -18,11 +18,11 @@ def begin_bamf_command_accounting(board) -> None:
     board._bamf_command_accounting = {
         "active": True, "seen": set(),
         "visits": 0, "retained_visits": 0,
-        "attempted_steps": 0, "retained_steps": 0,
+        "attempted_steps": 0, "retained_steps": 0, "stopped": False,
     }
     board.state.update(
         visits=0, retained_visits=0, attempted_steps=0, retained_steps=0,
-        _rate_sample_eligible=True)
+        _rate_sample_eligible=True, _bamf_rate_elapsed_seconds=None)
 
 
 def bamf_command_accounting_active(board) -> bool:
@@ -66,6 +66,16 @@ def _terminal_payload(event: dict):
         how.get("retained_steps"))
 
 
+def _record_stop(board, visits, accepted, elapsed):
+    accounting = board._bamf_command_accounting
+    accounting.update(visits=visits, retained_visits=accepted, stopped=True)
+    board.state.update(
+        visits=visits, retained_visits=accepted,
+        attempted_steps=accounting["attempted_steps"], _rate_sample_eligible=True)
+    if isinstance(elapsed, (int, float)) and elapsed > 0:
+        board.state["_bamf_rate_elapsed_seconds"] = elapsed
+
+
 def _apply_stop_receipt(board, event: dict) -> bool:
     receipt = event.get("run_stop_receipt")
     if not isinstance(receipt, dict):
@@ -74,11 +84,7 @@ def _apply_stop_receipt(board, event: dict) -> bool:
     accepted = receipt.get("accepted_visits")
     if type(visits) is not int or visits < 0 or type(accepted) is not int or accepted < 0:
         return False
-    accounting = board._bamf_command_accounting
-    accounting["visits"] = visits
-    accounting["retained_visits"] = accepted
-    board.state.update(
-        visits=visits, retained_visits=accepted, _rate_sample_eligible=True)
+    _record_stop(board, visits, accepted, receipt.get("elapsed_seconds"))
     return True
 
 
@@ -103,7 +109,12 @@ def ingest_bamf_command_event(board, event: dict) -> bool:
     accounting["retained_steps"] += retained
     from .source import _durable_visit
     growth = board._bamf_reference_growth
-    growth.observe(_durable_visit(event, getattr(board, "_bamf_terminal_observed_run_id", "")))
+    terminal = _durable_visit(event, getattr(board, "_bamf_terminal_observed_run_id", ""))
+    live = accounting.get("live_visit")
+    if (live is not None and live[1] is not None and terminal is not None
+            and live[1] == terminal.get("visit_id")):
+        accounting["closed_observation"] = live[0]
+    growth.observe(terminal)
     growth.publish(board)
     board.state.update(
         visits=accounting["visits"],
@@ -123,11 +134,7 @@ def finalize_bamf_command_accounting(board, result: dict) -> None:
     accepted = result.get("accepted")
     if type(visits) is not int or visits < 0 or type(accepted) is not int or accepted < 0:
         return
-    accounting = board._bamf_command_accounting
-    accounting["visits"] = visits
-    accounting["retained_visits"] = accepted
-    board.state.update(
-        visits=visits, retained_visits=accepted, _rate_sample_eligible=True)
+    _record_stop(board, visits, accepted, result.get("elapsed_seconds"))
 
 
 def transfer_bamf_command_accounting(source, target) -> None:
@@ -137,12 +144,14 @@ def transfer_bamf_command_accounting(source, target) -> None:
         return
     target._bamf_command_accounting = {
         "active": True,
+        "stopped": accounting.get("stopped", False),
         "seen": set(accounting.get("seen", ())),
         **{field: _nonnegative_int(accounting.get(field)) for field in _COUNTER_FIELDS},
     }
     for field in _COUNTER_FIELDS:
         target.state[field] = target._bamf_command_accounting[field]
     target.state["_rate_sample_eligible"] = True
+    target.state["_bamf_rate_elapsed_seconds"] = source.state.get("_bamf_rate_elapsed_seconds")
     if hasattr(source, "_bamf_reference_growth"):
         target._bamf_reference_growth = source._bamf_reference_growth
         target._bamf_reference_growth.publish(target)

@@ -265,3 +265,40 @@ def test_command_accounting_survives_bounded_display_history(tmp_path):
     assert board.state["visits"] == 71
     assert board.state["retained_visits"] == 8
     assert board.state["attempted_steps"] == 840
+
+
+def test_command_rate_discards_running_snapshots_missed_at_terminal_boundary(tmp_path):
+    (tmp_path / "bamf-state.json").write_text(json.dumps({"run_id": "aspirant"}))
+    events = tmp_path / "events.jsonl"
+    events.touch()
+    clock = [1000.0]
+    board = Dashboard(stream=io.StringIO(), clock=lambda: clock[0],
+                      tables=LETTER_TABLES, compact_header=True, show_all_panels=True)
+    board.school_telemetry = SchoolTelemetry(board, active_grades=("A",))
+    board.log_hint = str(events)
+    begin_bamf_command_accounting(board)
+    board.draw()
+    for index in range(1, 4):
+        live = _live_visit("A.MAPS", index, index * 12)
+        live.update(outcome="RUNNING", phase="TRAINING", candidate_step=12,
+                    visit_id=f"visit-{index}")
+        (tmp_path / "trainer-observed.json").write_text(json.dumps({
+            "schema": "bilqis.bamf.trainer-observed/v7", "visits": [live]}))
+        clock[0] += 20
+        board.draw()
+        assert board.state["attempted_steps"] == index * 12
+        event = _terminal_event(index)
+        event["evidence"]["visit_id"] = live["visit_id"]
+        with events.open("a") as stream:
+            stream.write(json.dumps(event) + "\n")
+        ingest(board, event)
+        board.draw()
+        assert board.state["attempted_steps"] == index * 12
+        # No completed telemetry snapshot: the next visit overwrites it.
+    from bilqis_mlx.presentation.bamf_terminal.accounting import finalize_bamf_command_accounting
+    finalize_bamf_command_accounting(board, {
+        "visits": 3, "accepted": 0, "elapsed_seconds": 60.0})
+    clock[0] += 30
+    board.draw()
+    assert board.state["attempted_steps"] == 36
+    assert board._steps_per_min == 36

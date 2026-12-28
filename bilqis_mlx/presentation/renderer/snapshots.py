@@ -10,7 +10,9 @@ class SnapshotsView:
         now=self.clock()
         if type(step) is not int:
             return
-        elapsed=now-self.started
+        elapsed=self.state.get("_bamf_rate_elapsed_seconds")
+        if not isinstance(elapsed,(int,float)) or elapsed<=0:
+            elapsed=now-self.started
         if elapsed>0:
             self._steps_per_min=step/elapsed*60
             self._rate_step,self._rate_time=step,now
