@@ -267,3 +267,13 @@ remain in force. It does not disable retention, change question counts, or
 introduce a generalization gate. Omit the switch to restore the default.
 The legacy `--retention-mature-max-loss` option is not the live BAMF
 resume utility threshold.
+
+### Shared semantic-head stabilization trial
+
+Set `BILQIS_FROZEN_SEMANTIC_HEAD=1` when resuming an existing student to
+suppress direct output gradients into tied Boolean/operator semantic identity
+rows. Their current vectors still score responses; gradients continue to
+flow through the readout and backbone, and source-visible identity rows remain
+eligible for their input-side updates. Output-only rows are not marked as
+optimizer participants, avoiding stale-momentum updates. The default is
+`0` (ordinary trainable shared readout); no retention thresholds change.

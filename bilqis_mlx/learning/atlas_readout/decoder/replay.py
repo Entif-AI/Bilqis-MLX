@@ -28,7 +28,7 @@ def predict_typed_replay(
             or replay_output.execution_mode is not ExecutionMode.INFERENCE):
         invalid()
 
-    prepared = prepare_memory(memory, readout_params, active_semantics)
+    prepared = prepare_memory(memory, readout_params, active_semantics, route_only=answer_plan.route_only)
     state = start_decoding(answer_plan)
     records = []
     trajectory = replay_output.committed

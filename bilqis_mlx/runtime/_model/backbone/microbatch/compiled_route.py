@@ -11,6 +11,7 @@ import mlx.core as mx
 
 from ..atlas_model_contracts import _invalid
 from .route_kernel import route_microbatch_loss_and_trajectory
+from bilqis_mlx.learning.atlas_readout.semantic_candidates import semantic_head_frozen
 
 
 _CACHE_LIMIT = 8
@@ -81,6 +82,7 @@ def stable_route_compile_key(backend, row_batches, answer_plans, targets, masks,
         tuple(kernel.lengths.shape),
         tuple(tuple(value.shape) for value in kernel.candidate_vectors),
         bool(kernel.has_salience),
+        semantic_head_frozen(),
     )
     return StableRouteCompileKey(
         semantic_release=first.compiled.features.semantic_release,

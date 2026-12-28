@@ -68,14 +68,15 @@ def _loss_participation(output, targets, mask, record):
                 relevant.add(parent)
                 pending.append(parent)
 
-    from bilqis_mlx.learning.atlas_readout.semantic_candidates import semantic_candidate_rows
+    from bilqis_mlx.learning.atlas_readout.semantic_candidates import semantic_candidate_rows, semantic_head_frozen
     semantic = set()
     role_denominator = set()
     for item in output.decisions:
         if item.decision_id not in supervised:
             continue
-        semantic.update(row for row in semantic_candidate_rows(
-            specs[item.decision_id], output.plan.snapshot, item.candidates) if row is not None)
+        if not semantic_head_frozen():
+            semantic.update(row for row in semantic_candidate_rows(
+                specs[item.decision_id], output.plan.snapshot, item.candidates) if row is not None)
         if item.kind is DecisionKind.VALUE and type(item.candidates[0]) is ConceptRef:
             semantic.update(
                 divmod(value.abi_index, ModelTopologySpecV2.semantic_bank_rows)

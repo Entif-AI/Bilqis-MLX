@@ -2,6 +2,7 @@
 from collections import OrderedDict
 from functools import lru_cache
 import math
+import os
 
 import mlx.core as mx
 import numpy as np
@@ -105,3 +106,8 @@ def semantic_candidate_rows(decision, snapshot, values=None):
                 symbol = "cogal.operator." + value
         result.append(lookup.get(symbol))
     return tuple(result)
+
+
+def semantic_head_frozen():
+    """Opt-in diagnostic: suppress output-only updates to shared semantic rows."""
+    return os.environ.get("BILQIS_FROZEN_SEMANTIC_HEAD", "0") == "1"

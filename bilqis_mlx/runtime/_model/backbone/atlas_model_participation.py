@@ -112,10 +112,11 @@ def _learning_first_parameter_names(parameters, row_batches, answer_plans):
         for abi_index in tuple(source.source_row.get("tokens", ()))[:row.visible_end]:
             entry = snapshot.abi(abi_index)
             names.add(f"identity.bank.{entry.bank}")
-        from bilqis_mlx.learning.atlas_readout.semantic_candidates import semantic_candidate_rows
+        from bilqis_mlx.learning.atlas_readout.semantic_candidates import semantic_candidate_rows, semantic_head_frozen
         for decision in plan.decisions:
-            names.update(f"identity.bank.{row[0]}" for row in
-                         semantic_candidate_rows(decision, snapshot) if row is not None)
+            if not semantic_head_frozen():
+                names.update(f"identity.bank.{row[0]}" for row in
+                             semantic_candidate_rows(decision, snapshot) if row is not None)
             for value in decision.legal_values:
                 if type(value) is ConceptRef:
                     bank, _row = divmod(

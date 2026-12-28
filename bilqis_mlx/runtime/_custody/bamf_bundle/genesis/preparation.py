@@ -13,7 +13,7 @@ from bilqis_mlx.learning.atlas_engram_transaction import MotifAllocationSnapshot
 from bilqis_mlx.learning.atlas_plasticity import PlasticityPolicy
 from bilqis_mlx.learning.champions import Checkpoint
 from bilqis_mlx.runtime.atlas_optimizer import (
-    AdamWHyperparameters, _create_unbound_bamf_optimizer,
+    AdamWHyperparameters,
 )
 from bilqis_mlx.runtime.model_topology_v2 import (
     B01GenerationAuthority, GenerationProvenance, b01_generation_extents,
@@ -23,6 +23,7 @@ from bilqis_mlx.runtime.model_topology_v2 import (
 from ..records import BamfBundleCandidate, invalid, sidecar_records
 from .foundation import (
     InitialFoundationFeatureAuthority, initial_foundation_row_ages,
+    initialize_foundation_optimizer,
     initial_foundation_sidecars,
 )
 from .origin import InitialFactoryFoundationAuthority
@@ -52,8 +53,8 @@ def _build_initial_candidate(
             model_authority, extents)
     except (TypeError, ValueError, KeyError):
         invalid("BAMF_INITIAL_GENERATION_MODEL_AUTHORITY_DRIFT")
-    optimizer, _decay, _initialization = _create_unbound_bamf_optimizer(
-        topology, extents, run_seed=run_seed)
+    optimizer = initialize_foundation_optimizer(
+        topology, extents, run_seed=run_seed, authority=foundation_features)
     state = CandidateState(
         optimizer, PlasticityPolicy(
             "FOUNDATION", 0, initial_foundation_row_ages(foundation_features)),

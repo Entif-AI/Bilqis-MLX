@@ -4603,3 +4603,25 @@ operator defaults. A confirmed replacement uses a new immutable run ID while
 retaining the directory name; refuse active writers and restore the previous
 directory if initialization fails. Never delete protected data-plane authority
 tips to reuse a name.
+
+### 2026-12-28 — Initialize active foundation semantic identities at genesis
+
+The generation-zero publisher must initialize every active semantic ABI row
+using the existing source-qualified type/graph factor and seeded B01 identity
+row initializer used during vocabulary growth. Unallocated rows and optimizer
+moments/counts remain zero. The genesis authority replay uses the identical
+initialization. This corrects the publication of zero-filled active identities;
+existing accepted checkpoints are not rewritten. No retention or graduation
+criteria change.
+
+### 2026-12-28 — Source-relative route readout
+
+The route-only decision head uses the visible-prefix mean as its common-mode
+reference, independently for every source. Its anchor is centered and its
+attention keys and values are projected from RMS-normalized centered states.
+Padding is excluded, and a one-position prefix retains its original anchor.
+Training, inference and scalar replay share the same equations. This preserves
+full embedding width and requires no extra parameters, specimens, retention
+conditions, or cross-question information. The former uncentered readout mixed
+a normalized query with unnormalized, high-amplitude backbone memory, and
+specimen-specific candidate hashes masked the resulting prediction collapse.

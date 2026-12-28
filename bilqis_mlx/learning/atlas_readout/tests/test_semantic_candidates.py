@@ -68,3 +68,28 @@ class SemanticCandidateTests(unittest.TestCase):
         self.assertTrue(np.all(actual[1] != 0))
         self.assertTrue(np.all(actual[2] != 0))
         self.assertTrue(np.all(actual[[0, 3]] == 0))
+
+def test_frozen_semantic_head_preserves_representation_gradient():
+    from unittest.mock import patch
+    import os
+    weights = mx.stack((mx.ones((768,)) * 0.001, mx.ones((768,)) * -0.001))
+    kernel = SimpleNamespace(
+        candidate_vectors=(mx.zeros((1, 2, 768)),),
+        candidate_bank_groups=(((0, mx.array([[0, 1]]),
+                                  mx.array([[True, True]])),),))
+    hidden = mx.ones((1, 768)) * 0.1
+
+    def loss(bank, state):
+        candidates, _ = _live_candidates({"identity.bank.0": bank}, kernel, 0)
+        logits = mx.sum(state[:, None, :] * candidates, axis=-1)
+        return mx.sum(mx.logsumexp(logits, axis=-1) - logits[:, 0])
+
+    with patch.dict(os.environ, {"BILQIS_FROZEN_SEMANTIC_HEAD": "0"}):
+        baseline = loss(weights, hidden)
+    with patch.dict(os.environ, {"BILQIS_FROZEN_SEMANTIC_HEAD": "1"}):
+        frozen = loss(weights, hidden)
+        bank_grad, state_grad = mx.grad(loss, argnums=(0, 1))(weights, hidden)
+        mx.eval(baseline, frozen, bank_grad, state_grad)
+    assert bool(mx.allclose(baseline, frozen))
+    assert not bool(mx.any(bank_grad))
+    assert bool(mx.any(state_grad != 0))

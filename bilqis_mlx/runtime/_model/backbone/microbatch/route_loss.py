@@ -6,6 +6,8 @@ from types import SimpleNamespace
 import mlx.core as mx
 
 from bilqis_mlx.learning.atlas_readout.decoder.feedback import role_id_vector
+from bilqis_mlx.learning.atlas_readout.decoder.route_memory import route_memory
+from bilqis_mlx.learning.atlas_readout.semantic_candidates import semantic_head_frozen
 from bilqis_mlx.learning.atlas_salience import project_salience_heads
 from bilqis_mlx.runtime.model_topology_v2 import ModelTopologySpecV2
 from bilqis_mlx.runtime.training_objective import REFINEMENT_ROUTING_WEIGHT
@@ -49,7 +51,10 @@ def _live_candidates(params, kernel, index):
     tied = None
     if kernel.candidate_bank_groups:
         for bank, rows, mask in kernel.candidate_bank_groups[index]:
-            candidates = mx.where(mask[..., None], params[f"identity.bank.{bank}"][rows], candidates)
+            vectors = params[f"identity.bank.{bank}"][rows]
+            if semantic_head_frozen():
+                vectors = mx.stop_gradient(vectors)
+            candidates = mx.where(mask[..., None], vectors, candidates)
             tied = mask if tied is None else tied | mask
     return candidates, tied
 
@@ -123,9 +128,10 @@ def route_microbatch_trajectory(
         _invalid("B11_MICROBATCH_ROUTE_DEPENDENCY_REQUIRED")
     position_mask = mx.arange(hidden.shape[1])[None, :] < kernel.lengths[:, None]
     rows = mx.arange(hidden.shape[0])
-    anchors = hidden[rows, kernel.lengths - 1]
-    keys = hidden @ params["readout.key"].T
-    values = hidden @ params["readout.value"].T
+    centered, memory = route_memory(hidden, position_mask)
+    anchors = centered[rows, kernel.lengths - 1]
+    keys = memory @ params["readout.key"].T
+    values = memory @ params["readout.value"].T
     role = role_id_vector("NONE", SimpleNamespace(features=kernel.features), params)
     model_values, trajectory, route_logits = [], [], []
     for index, (occurrence, dependency_mask, candidate_mask) in enumerate(zip(
@@ -166,9 +172,10 @@ def route_microbatch_mean_loss(
     """Return the exact row-mean route loss with row math batched on device."""
     position_mask = mx.arange(hidden.shape[1])[None, :] < kernel.lengths[:, None]
     rows = mx.arange(hidden.shape[0])
-    anchors = hidden[rows, kernel.lengths - 1]
-    keys = hidden @ params["readout.key"].T
-    values = hidden @ params["readout.value"].T
+    centered, memory = route_memory(hidden, position_mask)
+    anchors = centered[rows, kernel.lengths - 1]
+    keys = memory @ params["readout.key"].T
+    values = memory @ params["readout.value"].T
     role = role_id_vector("NONE", SimpleNamespace(features=kernel.features), params)
     operator = mx.zeros((hidden.shape[0],), dtype=mx.float32)
     operand = mx.zeros((hidden.shape[0],), dtype=mx.float32)

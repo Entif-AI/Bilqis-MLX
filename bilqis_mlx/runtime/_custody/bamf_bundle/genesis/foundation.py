@@ -164,6 +164,43 @@ def initial_foundation_sidecars(
     return semantic, compiler, correction, teacher, evaluation
 
 
+def initialize_foundation_optimizer(topology, extents, *, run_seed, authority):
+    """Populate admitted foundation identities using the same B01 row initializer as growth."""
+    from dataclasses import replace
+    import mlx.core as mx
+    import numpy as np
+    from bilqis_mlx.learning.frame_embeddings import FactorGate, _released_factor_terms
+    from bilqis_mlx.runtime.atlas_optimizer import _create_unbound_bamf_optimizer
+    from bilqis_mlx.runtime.model_topology_v2 import (
+        Initializer, expected_bamf_shapes, initialize_bamf_row,
+    )
+
+    optimizer, _, _ = _create_unbound_bamf_optimizer(
+        topology, extents, run_seed=run_seed)
+    parameters = dict(optimizer.parameters)
+    specs = {item.name: item for item in expected_bamf_shapes(topology, extents)
+             if item.initializer is Initializer.IDENTITY_BANK}
+    if not specs:
+        return optimizer
+    banks = {}
+    for entry in authority.snapshot.abi_entries:
+        if not entry.active:
+            continue
+        name = f"identity.bank.{entry.bank}"
+        if name not in specs:
+            invalid("BAMF_INITIAL_GENERATION_MODEL_AUTHORITY_DRIFT")
+        if name not in banks:
+            banks[name] = np.array(parameters[name], copy=True)
+        feature = authority.features.features_for(entry.semantic_id, "NONE", "NONE", "FOUNDATION")
+        terms = _released_factor_terms(parameters, feature)
+        factor = np.asarray(terms[FactorGate.TYPE] + terms[FactorGate.GRAPH])
+        banks[name][entry.row] = initialize_bamf_row(
+            specs[name], run_seed=run_seed, row_id=entry.semantic_id, factor=factor)
+    parameters.update({name: mx.array(bank) for name, bank in banks.items()})
+    mx.eval(parameters)
+    return replace(optimizer, parameters=parameters)
+
+
 def initial_foundation_row_ages(
         feature_authority: InitialFoundationFeatureAuthority) -> tuple:
     """Derive fresh FOUNDATION membership from active A01 ABI rows at age zero."""
