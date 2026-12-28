@@ -92,6 +92,19 @@ charged Python object storage, with no tensors or disk writes. A full cache
 computes uncached. Owner or authority changes clear it; grade-boundary
 certification resets it. Unset the flag to return to the original cohort cache.
 
+### Experimental reduced learning rate (#1750)
+
+Set `BILQIS_REDUCED_LEARNING_RATE=1` on the ordinary training launch command to
+apply one third of the selected teacher learning rate at learning-first optimizer
+admission (e.g. 0.0003 becomes 0.0001). Off by default; strict mode is unaffected.
+The selected policy identity, other optimizer hyperparameters, teaching specimens,
+retention criteria and assessments are unchanged. Policy/displayed learning rates
+remain nominal; record the flag alongside experimental run results. Unset it to
+restore ordinary rates without resetting the checkpoint. This is an experimental
+intervention, not an established long-run improvement: the exact generation-350
+replay preserved its target gain and reduced protected losses from four to one
+point. Compare sustained competency growth, delayed recall and retention throughput.
+
 ### Optional performance sampling
 
 Add `--profile-sampling` to an ordinary human training command only when

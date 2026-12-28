@@ -1,6 +1,8 @@
 """Candidate neural execution and optimizer admission."""
 from __future__ import annotations
 
+from dataclasses import replace
+import os
 from pathlib import Path
 import time
 from bilqis_mlx.profiling import diagnostic_clock
@@ -56,6 +58,9 @@ def _learning_first_admit(parent, cache, candidate, gradient, teacher_hparams,
                 or not metadata.episode_id):
             _invalid("FACTORY_LEARNING_FIRST_SOURCE_COORDINATES_REQUIRED")
         coordinates.append((capability, metadata.source_family_id, metadata.episode_id))
+    if os.environ.get("BILQIS_REDUCED_LEARNING_RATE") == "1":
+        teacher_hparams = replace(
+            teacher_hparams, learning_rate=teacher_hparams.learning_rate / 3)
     return learning_first_candidate_step(
         candidate, gradient.gradients, loss_executions, group_eligible,
         teacher_hparams, training_source_coordinates=tuple(sorted(set(coordinates))),
