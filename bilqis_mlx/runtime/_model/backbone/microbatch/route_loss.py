@@ -6,13 +6,13 @@ from types import SimpleNamespace
 import mlx.core as mx
 
 from bilqis_mlx.learning.atlas_readout.decoder.feedback import role_id_vector
-from bilqis_mlx.learning.atlas_readout.decoder.route_memory import route_memory
 from bilqis_mlx.learning.atlas_readout.semantic_candidates import semantic_head_frozen
 from bilqis_mlx.learning.atlas_salience import project_salience_heads
 from bilqis_mlx.runtime.model_topology_v2 import ModelTopologySpecV2
 from bilqis_mlx.runtime.training_objective import REFINEMENT_ROUTING_WEIGHT
 
 from ..atlas_model_contracts import _invalid
+from .boolean_contrast import add_boolean_contrast
 
 
 _INNER = 192
@@ -27,7 +27,7 @@ def _norm(value, gamma):
 
 
 def _decision_logits(params, anchors, keys, values, position_mask, role,
-                     occurrence, feedback, candidates, candidate_mask, tied_mask=None):
+                     occurrence, feedback, candidates, candidate_mask):
     combined = anchors + role[None, :] + occurrence + feedback @ params["readout.feedback"].T
     normalized = combined * mx.rsqrt(
         mx.mean(combined * combined, axis=-1, keepdims=True)
@@ -41,8 +41,6 @@ def _decision_logits(params, anchors, keys, values, position_mask, role,
     state = _norm(normalized + attended, params["readout.output_norm"])
     raw = mx.sum(state[:, None, :] * candidates, axis=-1)
     logits = raw / (_WIDTH ** .5)
-    if tied_mask is not None:
-        logits = mx.where(tied_mask, raw, logits)
     return mx.where(candidate_mask, logits, -mx.inf)
 
 
@@ -86,10 +84,12 @@ def route_microbatch_loss_and_trajectory(
     trajectory, route_logits = route_microbatch_trajectory(params, hidden, kernel)
     operator = mx.zeros((hidden.shape[0],), dtype=mx.float32)
     operand = mx.zeros((hidden.shape[0],), dtype=mx.float32)
-    for operator_mask, operand_mask, targets, logits in zip(
+    for index, (operator_mask, operand_mask, targets, logits) in enumerate(zip(
             kernel.operator_masks, kernel.operand_masks,
-            kernel.target_indices, route_logits):
+            kernel.target_indices, route_logits)):
         loss = _decision_loss(logits, targets)
+        if index == 0 and getattr(kernel, "boolean_pairs", ()):
+            loss = add_boolean_contrast(loss, logits, targets, kernel.boolean_pairs)
         operator = operator + mx.where(
             operator_mask, loss, mx.zeros_like(loss))
         operand = operand + mx.where(
@@ -128,19 +128,18 @@ def route_microbatch_trajectory(
         _invalid("B11_MICROBATCH_ROUTE_DEPENDENCY_REQUIRED")
     position_mask = mx.arange(hidden.shape[1])[None, :] < kernel.lengths[:, None]
     rows = mx.arange(hidden.shape[0])
-    centered, memory = route_memory(hidden, position_mask)
-    anchors = centered[rows, kernel.lengths - 1]
-    keys = memory @ params["readout.key"].T
-    values = memory @ params["readout.value"].T
+    anchors = hidden[rows, kernel.lengths - 1]
+    keys = hidden @ params["readout.key"].T
+    values = hidden @ params["readout.value"].T
     role = role_id_vector("NONE", SimpleNamespace(features=kernel.features), params)
     model_values, trajectory, route_logits = [], [], []
     for index, (occurrence, dependency_mask, candidate_mask) in enumerate(zip(
             kernel.occurrences, kernel.dependency_masks, kernel.candidate_masks)):
-        candidates, tied = _live_candidates(params, kernel, index)
+        candidates, _ = _live_candidates(params, kernel, index)
         feedback = _model_feedback(model_values, dependency_mask, hidden.shape[0])
         logits = _decision_logits(
             params, anchors, keys, values, position_mask, role, occurrence, feedback,
-            candidates, candidate_mask, tied)
+            candidates, candidate_mask)
         model_indices = mx.argmax(logits, axis=-1)
         selected = mx.sum(
             candidates * (mx.arange(candidates.shape[1])[None, :]
@@ -172,10 +171,9 @@ def route_microbatch_mean_loss(
     """Return the exact row-mean route loss with row math batched on device."""
     position_mask = mx.arange(hidden.shape[1])[None, :] < kernel.lengths[:, None]
     rows = mx.arange(hidden.shape[0])
-    centered, memory = route_memory(hidden, position_mask)
-    anchors = centered[rows, kernel.lengths - 1]
-    keys = memory @ params["readout.key"].T
-    values = memory @ params["readout.value"].T
+    anchors = hidden[rows, kernel.lengths - 1]
+    keys = hidden @ params["readout.key"].T
+    values = hidden @ params["readout.value"].T
     role = role_id_vector("NONE", SimpleNamespace(features=kernel.features), params)
     operator = mx.zeros((hidden.shape[0],), dtype=mx.float32)
     operand = mx.zeros((hidden.shape[0],), dtype=mx.float32)
@@ -184,11 +182,13 @@ def route_microbatch_mean_loss(
                 kernel.operator_masks, kernel.operand_masks,
                 kernel.occurrences, kernel.feedback,
                 kernel.candidate_masks, kernel.target_indices)):
-        candidates, tied = _live_candidates(params, kernel, index)
+        candidates, _ = _live_candidates(params, kernel, index)
         logits = _decision_logits(
             params, anchors, keys, values, position_mask, role, occurrence, feedback,
-            candidates, candidate_mask, tied)
+            candidates, candidate_mask)
         loss = _decision_loss(logits, targets)
+        if index == 0 and getattr(kernel, "boolean_pairs", ()):
+            loss = add_boolean_contrast(loss, logits, targets, kernel.boolean_pairs)
         operator = operator + mx.where(
             operator_mask, loss, mx.zeros_like(loss))
         operand = operand + mx.where(

@@ -165,14 +165,14 @@ def initial_foundation_sidecars(
 
 
 def initialize_foundation_optimizer(topology, extents, *, run_seed, authority):
-    """Populate admitted foundation identities using the same B01 row initializer as growth."""
+    """Give each active foundation identity an independent, expected unit-norm vector."""
     from dataclasses import replace
     import mlx.core as mx
     import numpy as np
-    from bilqis_mlx.learning.frame_embeddings import FactorGate, _released_factor_terms
+    from bilqis_mlx.runtime.topology_v2.spec import initializer_seed
     from bilqis_mlx.runtime.atlas_optimizer import _create_unbound_bamf_optimizer
     from bilqis_mlx.runtime.model_topology_v2 import (
-        Initializer, expected_bamf_shapes, initialize_bamf_row,
+        Initializer, expected_bamf_shapes,
     )
 
     optimizer, _, _ = _create_unbound_bamf_optimizer(
@@ -191,11 +191,12 @@ def initialize_foundation_optimizer(topology, extents, *, run_seed, authority):
             invalid("BAMF_INITIAL_GENERATION_MODEL_AUTHORITY_DRIFT")
         if name not in banks:
             banks[name] = np.array(parameters[name], copy=True)
-        feature = authority.features.features_for(entry.semantic_id, "NONE", "NONE", "FOUNDATION")
-        terms = _released_factor_terms(parameters, feature)
-        factor = np.asarray(terms[FactorGate.TYPE] + terms[FactorGate.GRAPH])
-        banks[name][entry.row] = initialize_bamf_row(
-            specs[name], run_seed=run_seed, row_id=entry.semantic_id, factor=factor)
+        # The encoder adds structural terms once. Keep identity independent
+        # of those terms and stable across iteration order within a bank.
+        seed = initializer_seed(run_seed, name, entry.semantic_id)
+        rng = np.random.Generator(np.random.PCG64(seed))
+        width = specs[name].shape[1]
+        banks[name][entry.row] = rng.standard_normal(width) / np.sqrt(width)
     parameters.update({name: mx.array(bank) for name, bank in banks.items()})
     mx.eval(parameters)
     return replace(optimizer, parameters=parameters)

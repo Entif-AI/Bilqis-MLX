@@ -35,6 +35,7 @@ class RouteMicrobatchKernel:
     extents: object
     dependency_masks: tuple[mx.array, ...] = ()
     candidate_bank_groups: tuple = ()
+    boolean_pairs: tuple = ()
 
 
 def _ordered(plan):

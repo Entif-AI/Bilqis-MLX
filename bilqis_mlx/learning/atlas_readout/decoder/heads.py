@@ -42,6 +42,4 @@ def decision_logits(z,decision,state,semantics,parameters):
         tied = mx.array([row is not None for row in rows])
         vectors = mx.where(tied[:, None], mx.stop_gradient(vectors), vectors)
     raw = z @ vectors.T
-    if any(row is not None for row in rows):
-        return values, mx.where(mx.array([row is not None for row in rows]), raw, raw / (768**.5))
     return values, raw / (768**.5)

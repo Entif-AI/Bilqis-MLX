@@ -83,6 +83,7 @@ def stable_route_compile_key(backend, row_batches, answer_plans, targets, masks,
         tuple(tuple(value.shape) for value in kernel.candidate_vectors),
         bool(kernel.has_salience),
         semantic_head_frozen(),
+        getattr(kernel, "boolean_pairs", ()),
     )
     return StableRouteCompileKey(
         semantic_release=first.compiled.features.semantic_release,

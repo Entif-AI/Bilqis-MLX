@@ -277,3 +277,15 @@ flow through the readout and backbone, and source-visible identity rows remain
 eligible for their input-side updates. Output-only rows are not marked as
 optimizer participants, avoiding stale-momentum updates. The default is
 `0` (ordinary trainable shared readout); no retention thresholds change.
+
+### Boolean contrast trial
+
+Set `BILQIS_BOOLEAN_CONTRAST=1` to add an auxiliary ranking loss in ordinary
+vector training without salience supervision. Default off. Within each physical
+microbatch, pair single-decision Boolean rows of the same capability with
+opposite supervised answers, in encounter order, without reuse. Each paired
+row keeps its ordinary loss and adds softplus of the negative difference
+between the positive and negative specimens’ TRUE-minus-FALSE logits.
+Unpaired rows retain ordinary loss. No extra rows, held-out labels, inference
+changes or retention gates. This objective changes the loss scale. Disable
+`BILQIS_FROZEN_SEMANTIC_HEAD` for the initial trial.

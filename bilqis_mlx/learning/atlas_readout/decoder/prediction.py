@@ -150,7 +150,7 @@ def predict_typed(memory,eligible_context,answer_plan,active_semantics,readout_p
                   teacher_targets=None,*,trace=False):
     validate_decoder_inputs(memory,eligible_context,answer_plan,active_semantics,readout_params)
     targets=_targets(teacher_targets,answer_plan)
-    prepared=prepare_memory(memory, readout_params, active_semantics, route_only=answer_plan.route_only)
+    prepared=prepare_memory(memory,readout_params,active_semantics)
     state=start_decoding(answer_plan)
     records=[]
     while state.status is DecodeStatus.ACTIVE:

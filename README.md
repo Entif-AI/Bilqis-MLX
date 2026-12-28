@@ -69,6 +69,10 @@ Initialization creates generation zero; it does not start training. If the
 student already exists, confirm replacement with Y (or N to keep it). Active
 students cannot be replaced.
 
+Fresh students initialize active semantic identities independently with expected
+unit norm. The encoder adds structural features once. Resuming preserves the
+existing learned identity rows.
+
 Resume without a name to choose an initialized student interactively:
 
 ```sh

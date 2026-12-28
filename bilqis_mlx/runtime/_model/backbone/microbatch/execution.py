@@ -117,6 +117,11 @@ def _learning_first_microbatch_value_and_grad_impl(
         row_batches, answer_plans, targets, masks, None, salience_labels)
     compiled_route = None
     if salience_supervision is None:
+        from dataclasses import replace
+        from .boolean_contrast import boolean_pairs
+        pairs = boolean_pairs(row_batches, answer_plans, targets)
+        if pairs:
+            route_kernel = replace(route_kernel, boolean_pairs=pairs)
         compiled_route, _compile_state = learning_first_compiled_route(
             backend, row_batches, answer_plans, targets, masks, route_kernel)
     holder = {}
