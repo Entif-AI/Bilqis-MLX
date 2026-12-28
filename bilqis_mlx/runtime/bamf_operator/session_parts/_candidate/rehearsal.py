@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
+from typing import Mapping
 
 from bilqis_mlx.errors import ErrorBus, SCHOOL
 from bilqis_mlx.factory._model.weakness import WeaknessClassId, classify_weakness
@@ -13,6 +14,7 @@ from bilqis_mlx.runtime.priority_rejection_replay import (
 )
 from bilqis_mlx.semantic_sampling import DEFAULT_BINARY_BALANCE
 from bilqis_mlx.semantics.domains import contract_digest
+from .reference_rehearsal import compile_reference_support, reference_support_row
 
 
 _SOURCE_DRAW_EACH = DEFAULT_BINARY_BALANCE.minimum_total
@@ -40,6 +42,7 @@ class RehearsalPlan:
     support_misses: tuple[tuple[str, tuple[int, ...]], ...] = ()
     exact_replay_unavailable_reason: str | None = None
     taught_reference: tuple | None = None
+    reference_support: Mapping | None = None
 
 
 @dataclass(frozen=True)
@@ -173,7 +176,9 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection, *,
         active.activation_sha256, contract_digest(payload), exact_miss=exact_miss,
         enrolled_support=enrolled, support_misses=support_misses,
         exact_replay_unavailable_reason=exact_replay_unavailable_reason,
-        taught_reference=taught_reference)
+        taught_reference=taught_reference,
+        reference_support=compile_reference_support(
+            source_context, parent, cache, capability, support, _binding))
 
 
 def _binding(source_context, row, authority, *, role, capability, seed, each):
@@ -200,6 +205,9 @@ def _binding(source_context, row, authority, *, role, capability, seed, each):
 
 
 def _draw_one(source_context, plan, role, capability, ordinal):
+    reference = reference_support_row(plan, role, capability, ordinal)
+    if reference is not None:
+        return reference
     each = dict(plan.enrolled_support).get(capability) if role == "retention_support" else None
     if each is None:
         each = _SOURCE_DRAW_EACH

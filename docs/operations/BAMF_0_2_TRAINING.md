@@ -90,6 +90,18 @@ charged Python object storage, with no tensors or disk writes. A full cache
 computes uncached. Owner or authority changes clear it; grade-boundary
 certification resets it. Set `BILQIS_PARENT_QUESTION_CACHE=0` to return to the original cohort cache. Both caches can be independently disabled; unset their variables or set them to `1` to enable the default behavior.
 
+### Experimental reference preservation rehearsal (#1750)
+
+Set `BILQIS_REFERENCE_REHEARSAL=1` to replace each existing protected-capability
+retention-support specimen with a rotating, already-correct fixed-reference
+specimen from the accepted parent. Off by default and inactive in strict mode.
+The visit precomputes reference answers and binds correct specimens once; no
+additional training rows, retention criteria, or assessment questions are added.
+Target and prior rehearsal and graduation policy are unchanged. When no correct specimen
+or current source authority is available, ordinary rehearsal continues. Reference
+preparation may add visit overhead; evaluate net competency growth and throughput
+before adopting this experiment. Unset the flag or set it to `0` to opt out.
+
 ### Experimental reduced learning rate (#1750)
 
 Set `BILQIS_REDUCED_LEARNING_RATE=1` on the ordinary training launch command to
