@@ -302,3 +302,21 @@ def test_ordinary_exact_miss_index_decodes_only_new_rows_and_resets():
     projection.evidence_rows.append({"attempted": (), "misses": (miss,)})
     assert projection.exact_misses_view("target", decode) == (miss,)
     assert len(calls) == 3
+
+
+def test_metadata_only_drift_does_not_invalidate_authenticated_append(
+        monkeypatch, tmp_path):
+    plane = CountingPlane(tmp_path)
+    monkeypatch.setattr(rejection_replay, "data_plane", lambda: plane)
+    journal = tmp_path / "events.jsonl"
+    parent, cache = _parent(), _cache()
+    _record(tmp_path, _rejection(plane, 1, journal_ordinal=1))
+    assert len(rejection_replay.current_rejections(tmp_path, parent, cache)) == 1
+    before = journal.stat()
+    os.utime(journal, ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000_000))
+    # A trusted writer must survive metadata-only drift, not a rewritten prefix.
+    _record(tmp_path, _rejection(plane, 2, journal_ordinal=2))
+    assert len(rejection_replay.current_rejections(tmp_path, parent, cache)) == 2
+    before = journal.stat()
+    os.utime(journal, ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000_000))
+    assert len(rejection_replay.current_rejections(tmp_path, parent, cache)) == 2
