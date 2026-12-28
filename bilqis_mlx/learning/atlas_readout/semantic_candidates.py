@@ -10,6 +10,7 @@ import numpy as np
 from bilqis_mlx.runtime.model_topology_v2 import ModelTopologySpecV2
 
 _WIDTH = ModelTopologySpecV2.width
+_SYMBOL_CACHE_LIMIT = 4
 _BOOLEAN_OPERATORS = ("NOT", "AND", "OR", "XOR", "IMPLIES", "IFF")
 
 
@@ -86,7 +87,7 @@ def semantic_candidate_rows(decision, snapshot, values=None):
                 for symbol in (entry.symbol, entry.semantic_id.removeprefix("legacy:")):
                     if symbol in wanted:
                         found[symbol] = (entry.bank, entry.row)
-        if len(_symbol_cache) >= 4:
+        if len(_symbol_cache) >= _SYMBOL_CACHE_LIMIT:
             _symbol_cache.popitem(last=False)
         _symbol_cache[release] = found
     _symbol_cache.move_to_end(release)

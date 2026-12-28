@@ -16,6 +16,9 @@ MAX_DECISIONS = 64
 MAX_POSITIONS = ModelTopologySpecV2.context
 
 
+_SEMANTIC_CANDIDATE_KEY_ARITY = 2
+
+
 class DecisionKind(str, Enum):
     VALUE = 'VALUE'
     ROLE = 'ROLE'
@@ -63,7 +66,7 @@ class DecisionSpec:
                     self.kind not in (DecisionKind.OPERATOR, DecisionKind.OPERAND)
                     or len(self.semantic_candidates) != len(self.legal_values)
                     or any(item is not None and (
-                        type(item) is not tuple or len(item) != 2
+                        type(item) is not tuple or len(item) != _SEMANTIC_CANDIDATE_KEY_ARITY
                         or any(type(part) is not str for part in item))
                         for item in self.semantic_candidates)))):
             invalid()

@@ -12,6 +12,7 @@ import sys
 import uuid
 
 from bilqis_mlx.paths import REPO_ROOT
+from bilqis_mlx.errors import BilqisError, ErrorBus, SCHOOL
 from bilqis_mlx.runtime.bamf_operator.locking import bamf_operator_lock, bamf_operator_lock_held
 
 DEFAULT_ROOT = Path.home() / "Code" / "bilqis-mlx-runs"
@@ -24,12 +25,16 @@ CREATE_DEFAULTS = (
 )
 
 
+def _invalid_run(reason):
+    ErrorBus.Raise(SCHOOL.BAMF_RUN_AUTHORITY.INVALID, reason=reason)
+
+
 def _run_dir(root: Path, name: str) -> Path:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", name):
-        raise ValueError("Run name must be a single directory name.")
+        _invalid_run("Run name must be a single directory name.")
     path = root / name
     if path.is_symlink():
-        raise ValueError("Refusing to operate on a symlinked run directory.")
+        _invalid_run("Refusing to operate on a symlinked run directory.")
     return path
 
 
@@ -69,12 +74,12 @@ def initialize_student(root: Path, name: str) -> int:
     if path.exists():
         if not path.is_dir() or (_pointer(path) is None
                 and not (path / ".bamf-staging").is_dir() and any(path.iterdir())):
-            raise ValueError(f"Not an identifiable BAMF run: {path}")
+            _invalid_run(f"Not an identifiable BAMF run: {path}")
         if input(f"Delete and replace student at {path}? [y/N] ").strip().lower() not in ("y", "yes"):
             print("Cancelled; existing student unchanged.")
             return 0
         if bamf_operator_lock_held(path) is not False:
-            raise ValueError("Run is active or its writer lock is unsafe; stop it first.")
+            _invalid_run("Run is active or its writer lock is unsafe; stop it first.")
         # Preserve the old directory until creation succeeds; refuse an active writer.
         with bamf_operator_lock(path):
             backup = root / f".{name}.replaced-{uuid.uuid4().hex}"
@@ -111,14 +116,14 @@ def choose_student(root: Path) -> str:
                if not path.name.startswith(".") and path.is_dir() and not path.is_symlink()
                and (pointer := _pointer(path)) is not None] if root.is_dir() else []
     if not choices:
-        raise ValueError(f"No initialized students in {root}")
+        _invalid_run(f"No initialized students in {root}")
     for index, (name, pointer) in enumerate(choices, 1):
         print(f"{index}. {name} (generation {pointer['generation']})")
     selection = input("Resume student (number, Enter to cancel): ").strip()
     if not selection:
         return ""
     if not selection.isdecimal() or not 1 <= int(selection) <= len(choices):
-        raise ValueError("Invalid run selection.")
+        _invalid_run("Invalid run selection.")
     return choices[int(selection) - 1][0]
 
 
@@ -128,7 +133,7 @@ def resume_student(root: Path, args) -> int:
         return 0
     path = _run_dir(root, name)
     if _pointer(path) is None:
-        raise ValueError(f"No accepted student at {path}; initialize it first.")
+        _invalid_run(f"No accepted student at {path}; initialize it first.")
     env = os.environ.copy()
     for key, value in (
             ("BILQIS_REDUCED_LEARNING_RATE", "1"),
@@ -174,6 +179,9 @@ def main(argv=None) -> int:
             name = args.name or input("New student name (Enter to cancel): ").strip()
             return initialize_student(root, name) if name else 0
         return resume_student(root, args)
+    except BilqisError as exc:
+        print(exc.context.get("reason", exc.code), file=sys.stderr)
+        return 1
     except (ValueError, OSError, EOFError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
