@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import os
 
 from bilqis_mlx.errors import BilqisError, ErrorBus, SCHOOL
 from .grade_certification_contracts import (
@@ -217,7 +216,8 @@ def run_grade_boundary_certification(
         return None
     # A new certified question-set epoch cannot inherit cached assessments.
     from bilqis_mlx.runtime._factory_parent_assessment_cache import clear_parent_assessment_cache
-    if os.environ.get("BILQIS_PARENT_QUESTION_CACHE") == "1":
+    from bilqis_mlx.runtime.retention.parent_question_cache import configured
+    if configured():
         clear_parent_assessment_cache()
     from .grade_certification_execution import execute_grade_certification
     from .grade_certification_measurement import (

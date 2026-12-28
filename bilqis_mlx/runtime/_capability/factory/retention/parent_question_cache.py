@@ -15,9 +15,13 @@ _MAX_BYTES = 512 * 1024
 _COHORT_ONLY_FIELDS = frozenset(("fixed_cohort_sha256", "policy_sha256"))
 
 
+def configured():
+    return os.environ.get(FLAG, "1") == "1"
+
+
 def enabled():
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import strict_evidence_enabled
-    return os.environ.get(FLAG) == "1" and not strict_evidence_enabled()
+    return configured() and not strict_evidence_enabled()
 
 
 def _bounded_size(value, limit):

@@ -61,36 +61,34 @@ production disk floor and must not be reduced merely to make a run continue.
 policy. The human may later choose a different finite visit bound while preserving
 the same disk reserve and accepted custody.
 
-### Experimental frame-factor memoization (#1715)
+### Frame-factor memoization (#1715)
 
-Set `BILQIS_FRAME_FACTOR_MEMO=1` on the ordinary launch command to opt into
-invocation-local reuse of source-qualified child, schema-query and summary
+Enabled by default: invocation-local reuse of source-qualified child, schema-query and summary
 projections inside the compiled frame encoder:
 
 ```sh
-BILQIS_FRAME_FACTOR_MEMO=1 python3 -m bilqis_mlx.cli train --human-run --resume \
+BILQIS_FRAME_FACTOR_MEMO=0 python3 -m bilqis_mlx.cli train --human-run --resume \
   --run-dir /absolute/path/to/bamf-run --minutes 5 --reserve-gib 100
 ```
 
-Off by default. Source validation and gradient tracking remain in place. The
+The example opts out for regression testing; source validation and gradient tracking remain in place. The
 cache is capped at 256 entries, scoped to the current encoder invocation and
 discarded on return or error. A full cache computes uncached rather than failing.
-No checkpoint format, disk cache, or cross-visit cache is introduced. Unset the
-variable to return to the baseline; this experiment does not change retention
+No checkpoint format, disk cache, or cross-visit cache is introduced. Set the
+variable to `0` to return to uncached execution; this experiment does not change retention
 or scheduler policy. Compare the same batch/steps and checkpoint on both arms;
 whole-trainer gains are not established by a kernel benchmark.
 
-### Experimental accepted-parent question cache (#1722)
+### Accepted-parent question cache (#1722)
 
-Set `BILQIS_PARENT_QUESTION_CACHE=1` on the ordinary launch command.
-Off by default; inactive under strict mode. Reuses immutable individual
+Enabled by default; inactive under strict mode. Reuses immutable individual
 fixed-school parent solve results when the accepted checkpoint, plan, question,
 source and evaluator identities are unchanged. Candidate and fresh target
 evaluations still run; current scoring and cohort checks are rebuilt.
 The cache is process-local, capped at 256 entries and 512 KiB of conservatively
 charged Python object storage, with no tensors or disk writes. A full cache
 computes uncached. Owner or authority changes clear it; grade-boundary
-certification resets it. Unset the flag to return to the original cohort cache.
+certification resets it. Set `BILQIS_PARENT_QUESTION_CACHE=0` to return to the original cohort cache. Both caches can be independently disabled; unset their variables or set them to `1` to enable the default behavior.
 
 ### Experimental reduced learning rate (#1750)
 

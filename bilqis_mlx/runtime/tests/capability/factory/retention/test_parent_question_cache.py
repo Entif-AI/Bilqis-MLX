@@ -93,15 +93,20 @@ def test_capacity_and_weak_scope_release():
     assert reference() is None and not cache.values and cache.bytes == 0
 
 
-def test_flag_is_off_under_strict_evidence():
-    with patch.dict("os.environ", {"BILQIS_PARENT_QUESTION_CACHE": "1"}):
+def test_default_opt_out_and_strict_evidence(monkeypatch):
+    for value, expected in ((None, True), ("1", True), ("0", False)):
+        if value is None:
+            monkeypatch.delenv("BILQIS_PARENT_QUESTION_CACHE", raising=False)
+        else:
+            monkeypatch.setenv("BILQIS_PARENT_QUESTION_CACHE", value)
         with patch("bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode.strict_evidence_enabled", return_value=True):
             assert not enabled()
         with patch("bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode.strict_evidence_enabled", return_value=False):
-            assert enabled()
+            assert enabled() == expected
 
 
-def test_grade_certification_resets_before_measurement(tmp_path):
+def test_grade_certification_resets_before_measurement(tmp_path, monkeypatch):
+    monkeypatch.delenv("BILQIS_PARENT_QUESTION_CACHE", raising=False)
     from bilqis_mlx.runtime.grade_certification import run_grade_boundary_certification
     from bilqis_mlx.runtime.retention.parent_question_cache import _CACHE
 
@@ -116,7 +121,6 @@ def test_grade_certification_resets_before_measurement(tmp_path):
 
     try:
         with (
-            patch.dict("os.environ", {"BILQIS_PARENT_QUESTION_CACHE": "1"}),
             patch("bilqis_mlx.runtime.grade_certification.issue_grade_certification_request",
                   return_value=object()),
             patch("bilqis_mlx.runtime.grade_certification_measurement.GradeCertificationMeasurementBackend",

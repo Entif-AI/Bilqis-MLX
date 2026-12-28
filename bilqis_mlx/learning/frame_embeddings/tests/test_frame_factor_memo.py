@@ -1,11 +1,11 @@
 """Memoization is bounded and lives only inside a single encoder invocation."""
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import mlx.core as mx
 
-from bilqis_mlx.learning.frame_embeddings.memo import active_memo, frame_factor_memo
+from bilqis_mlx.learning.frame_embeddings.memo import active_memo, enabled, frame_factor_memo
 
 
 def features():
@@ -14,6 +14,13 @@ def features():
 
 
 class FrameFactorMemoTests(unittest.TestCase):
+    def test_enabled_by_default_with_explicit_opt_out(self):
+        for value, expected in ((None, True), ("1", True), ("0", False)):
+            with self.subTest(value=value), patch.dict(
+                    "os.environ", {} if value is None else {"BILQIS_FRAME_FACTOR_MEMO": value},
+                    clear=True):
+                self.assertEqual(enabled(), expected)
+
     def test_scope_identity_bound_and_exception_cleanup(self):
         p, f = {}, features()
         with self.assertRaisesRegex(RuntimeError, "trial"):

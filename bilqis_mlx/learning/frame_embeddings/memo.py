@@ -11,7 +11,7 @@ _ACTIVE = ContextVar("frame_factor_memo", default=None)
 
 
 def enabled():
-    return os.environ.get(FLAG) == "1"
+    return os.environ.get(FLAG, "1") == "1"
 
 
 def active_memo(parameters, features=None):
