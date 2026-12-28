@@ -41,6 +41,20 @@ def _stats():
     return {"trials": 0, "reward_sum": 0.0, "reward_ema": 0.0, "latest": None}
 
 
+
+def initial_teacher():
+    """The original four seed policies, with no historical outcomes."""
+    policies = (
+        dict(old=12, preview=2, depth=2, contrast=.5, lr=.00013, distill=.15),
+        dict(old=20, preview=0, depth=2, contrast=1., lr=.00008, distill=.65),
+        dict(old=8, preview=4, depth=3, contrast=1., lr=.00020, distill=.15),
+        dict(old=16, preview=2, depth=1, contrast=.0, lr=.00008, distill=.35),
+    )
+    strategies = {_policy_key(policy): policy for policy in policies}
+    return {"strategies": strategies,
+            "global_stats": {key: _stats() for key in strategies},
+            "grade_stats": {}, "events": 0, "mutations": 0}
+
 def _normalize_stats(entry):
     """Upgrade historical stat rows without changing their accumulated values."""
     if not isinstance(entry, dict):

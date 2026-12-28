@@ -10,6 +10,7 @@ from bilqis_mlx.errors import ErrorBus, SCHOOL
 
 LINEAGE_SCHEMA = "bilqis.bamf.c03-teacher-lineage/v1"
 ADAPTATION_SCHEMA = "bilqis.bamf.teacher-adaptation-authority-ref/v1"
+NATIVE_ADAPTATION_SCHEMA = "bilqis.bamf.teacher-native-initialization/v1"
 TEACHER_STATE_SCHEMA = "bilqis.mlx.bamf-teacher-state/v1"
 HISTORICAL_REPLAY_HEAD = "d21797e72365bf93ea7cad3a4ef9020ec9817f23"
 IDENTITY_SCHEMA = "bilqis.bamf.c03-teacher-lineage-identity/v1"
@@ -56,7 +57,18 @@ def adaptation_authority_ref(
     }
 
 
+def native_adaptation_ref() -> dict:
+    """Identify the packaged initializer, rather than inventing a legacy receipt."""
+    from bilqis_mlx.compatibility.historical_teacher_policy import initial_teacher
+    return {"schema": NATIVE_ADAPTATION_SCHEMA,
+            "authority_sha256": digest(initial_teacher())}
+
+
 def adaptation_ref(record: object) -> dict:
+    if isinstance(record, Mapping) and record.get("schema") == NATIVE_ADAPTATION_SCHEMA:
+        if dict(record) != native_adaptation_ref():
+            invalid("ADAPTATION_AUTHORITY_INVALID")
+        return dict(record)
     expected = {"schema", "authority_sha256", "source_branch", "observed_source_head"}
     if (not isinstance(record, Mapping) or set(record) != expected
             or record.get("schema") != ADAPTATION_SCHEMA

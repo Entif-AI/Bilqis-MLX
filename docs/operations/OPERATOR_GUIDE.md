@@ -387,6 +387,42 @@ If those checks are clean, resume through Model Forensics or the human CLI comma
 
 If a fresh generation-zero create was interrupted before its accepted pointer was installed, do not switch to ordinary resume. The CLI reports BAMF_OPERATOR_INTERRUPTED_GENESIS_REQUIRES_CREATE_RETRY. Repeat the original create command with exactly the same identity, topology, manifest, and optimizer inputs. The generation-zero custody owner decides whether that exact retry can converge safely.
 
+## Short student commands
+
+From the checkout root:
+
+```sh
+npm run student:init -- ascendant
+npm run student:resume -- ascendant
+npm run student:resume
+```
+
+The default run root is `$HOME/Code/bilqis-mlx-runs`. Set `RUN_DIR` or use
+`--run-dir /absolute/parent/directory` to choose another root. Resume without
+a name lists initialized runs and prompts for a selection. Initialization creates
+generation zero only. If the named directory is an existing student, it prompts
+before replacement, refuses active writers, and restores the old directory if
+creation fails. Each replacement has a new immutable internal run ID; the
+directory name stays the same.
+
+Creation defaults: BAMF-0.2 topology, seed 543, AdamW learning rate 0.0007,
+betas 0.88/0.97, epsilon 1e-7, weight decay 0.03, two source-prefetch workers.
+Fresh teacher initialization uses four packaged seed policies with zero trials
+and requires no external legacy trainer or historical teacher evidence.
+Existing accepted teacher lineages remain unchanged.
+
+Resume defaults: five minutes, 16 steps per visit, batch 32, reserve 100 GiB,
+memory ceiling 12 GiB, two prefetch workers, profiling enabled, and the
+current experimental recovery settings (reduced learning rate, taught reference
+panel, reference rehearsal disabled, mastery-debt minimum utility 0).
+These are convenience-command defaults, not changes to the underlying trainer
+or retention policy. Override the corresponding BILQIS environment variables
+or resume CLI options explicitly. For example:
+
+```sh
+npm run student:resume -- ascendant --minutes 90 --no-profile-sampling
+```
+
 ## Creating a new BAMF lineage
 
 Only use this section on a host whose production source-authority store has been provisioned. The normal path uses the source seed and Atlas artifact packaged in the repository.

@@ -4585,3 +4585,21 @@ dot product. The optimizer includes the exact supervised denominator rows.
 Only addresses, not checkpoint tensors, are cached. Preserve the existing
 typed features for modalities without an active canonical identity.
 No retention-policy, parameter-shape, or checkpoint-format change.
+
+
+## ADR-167 | 2026-12-28 | Self-contained fresh teacher and student commands
+
+**Status:** Accepted.
+
+Fresh BAMF lineages initialize the four packaged seed teaching policies with
+zero historical statistics. They no longer require a live external legacy
+trainer, its state DAG, or its Git worktree. Record native initializer
+provenance distinctly from historical adaptation and preserve existing accepted
+teacher lineages. This changes the teacher initialization for new students,
+not the retention policy or established checkpoint weights.
+
+Expose `npm run student:init` and `npm run student:resume` with documented
+operator defaults. A confirmed replacement uses a new immutable run ID while
+retaining the directory name; refuse active writers and restore the previous
+directory if initialization fails. Never delete protected data-plane authority
+tips to reuse a name.

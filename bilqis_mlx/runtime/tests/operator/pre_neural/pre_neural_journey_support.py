@@ -265,9 +265,8 @@ class PreNeuralJourneySupport(MixedWitnessSupport):
             "resolve_atlas_artifact_selection",
             return_value=selection))
         stack.enter_context(patch(
-            "bilqis_mlx.runtime.foundation_teacher_owner.live_authority",
-            return_value=(_teacher_authority(), "d" * 40,
-                          {"teacher": selection_teacher()})))
+            "bilqis_mlx.compatibility.historical_teacher_policy.initial_teacher",
+            side_effect=selection_teacher))
         stack.enter_context(patch(
             "bilqis_mlx.runtime.bamf_bundle._darwin_salience_signer."
             "read_host_system_source_authority_signer",
