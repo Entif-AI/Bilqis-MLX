@@ -59,6 +59,7 @@ def _route_digest(answer_plans, targets, masks) -> str:
     for plan, row_targets, mask in zip(answer_plans, targets, masks):
         payload.append({
             "execution_order": tuple(plan.execution_order),
+            "active_semantics": getattr(getattr(plan, "snapshot", None), "active_set_sha256", None),
             "decisions": tuple(_decision_signature(item) for item in plan.decisions),
             "targets": tuple(
                 (item.decision_id, item.value) for item in row_targets),

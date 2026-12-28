@@ -4576,3 +4576,12 @@ specimen seed. Existing checkpoints resume without rewriting weights or optimize
 state and can adapt to the corrected readout. The operator may explicitly lower
 `--retention-mastery-debt-min-utility` for recovery; its default, remaining
 retention safeguards, and non-gating generalization measurements are unchanged.
+
+
+**Amendment (2026-12-28):** Boolean and recognized Boolean-operator readouts
+reuse the active Atlas identity-bank rows as learned full-width semantic
+candidates in scalar and vectorized execution, with the existing semantic-head
+dot product. The optimizer includes the exact supervised denominator rows.
+Only addresses, not checkpoint tensors, are cached. Preserve the existing
+typed features for modalities without an active canonical identity.
+No retention-policy, parameter-shape, or checkpoint-format change.

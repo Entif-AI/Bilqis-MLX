@@ -114,16 +114,18 @@ def encode_feedback_value(value, *, snapshot=None, banks=()) -> mx.array:
 def encode_decision_values(decision, values, *, snapshot=None, banks=()):
     """Align typed features once, retaining original route choices."""
     if decision.semantic_candidates:
-        from .semantic_candidates import semantic_candidate_vector
+        from .semantic_candidates import semantic_candidate_vector, semantic_candidate_rows
         if values == decision.legal_values:
             keys = decision.semantic_candidates
         else:
             lookup = dict(zip(decision.legal_values, decision.semantic_candidates))
             keys = tuple(lookup[value] for value in values)
         # The normal full-domain path needs no map or repeated searches.
-        return tuple(semantic_candidate_vector(key) if key is not None else
+        rows = semantic_candidate_rows(decision, snapshot, values) if banks else (None,) * len(values)
+        return tuple(banks[row[0]].weights[row[1]] if row is not None else
+                     semantic_candidate_vector(key) if key is not None else
                      encode_feedback_value(value, snapshot=snapshot, banks=banks)
-                     for value, key in zip(values, keys, strict=True))
+                     for value, key, row in zip(values, keys, rows, strict=True))
     return tuple(encode_feedback_value(value, snapshot=snapshot, banks=banks)
                  for value in values)
 

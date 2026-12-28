@@ -250,6 +250,11 @@ and numbers use stable non-hashed representations in both scalar and vectorized
 training/assessment. Episode-duration choices preserve actor/temporal role and
 duration without encoding the specimen seed. No additional rows or parameters
 are allocated; the bounded host feature cache holds at most 192 KiB of vectors.
+Boolean and recognized Boolean-operator choices with active canonical Atlas
+identities now use the existing trainable full-width identity-bank rows rather
+than fixed coordinate blocks. Scalar inference and batched loss use the same
+semantic dot product; optimizer participation includes both answer rows.
+No new switch or checkpoint migration is required.
 Existing checkpoints may initially score differently because their weights
 were trained against specimen-specific readout directions. Resume normally and
 allow learning and teacher policy to adapt; no checkpoint rewrite is required.

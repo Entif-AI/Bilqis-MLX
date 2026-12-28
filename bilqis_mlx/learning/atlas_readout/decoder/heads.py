@@ -9,6 +9,7 @@ from ..plan import DecisionKind
 from ..roles import role_logits
 from .feedback import encode_value
 from ..causal_training import encode_decision_values
+from ..semantic_candidates import semantic_candidate_rows
 
 
 def decision_logits(z,decision,state,semantics,parameters):
@@ -36,4 +37,8 @@ def decision_logits(z,decision,state,semantics,parameters):
         encode_decision_values(decision,values,snapshot=state.plan.snapshot,banks=semantics.banks)
         if decision.semantic_candidates else
         tuple(encode_value(value,semantics,state.plan,parameters) for value in values))
-    return values,(z@vectors.T)/(768**.5)
+    raw = z @ vectors.T
+    rows = semantic_candidate_rows(decision, state.plan.snapshot, values)
+    if any(row is not None for row in rows):
+        return values, mx.where(mx.array([row is not None for row in rows]), raw, raw / (768**.5))
+    return values, raw / (768**.5)
