@@ -47,7 +47,7 @@ def _observe(cache, target, assessment):
     cases = assessment.cohort.cases
     gold = [_boolean(case.gold) for case in cases]
     answers = {_boolean(result.answer) for result in assessment.results}
-    if (not gold or None in gold or gold.count(True) * 2 != len(gold)
+    if (not gold or None in gold or gold.count(True) != gold.count(False)
             or len(assessment.results) != len(gold) or None in answers or len(answers) != 1):
         _session.streak = None
         return
