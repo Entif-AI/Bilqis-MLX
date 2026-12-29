@@ -117,6 +117,10 @@ case "${1:-}" in
     ;;
   native-witness)
     test_python -m unittest scripts.tests.bamf.test_checked_witness
+    test_python -m pytest -q \
+      bilqis_mlx/runtime/tests/custody/bamf_bundle/contracts/genesis/test_foundation_initialization.py \
+      bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py
+    test_python -m scripts.quality.learning.safety
     ;;
   readiness)
     if [[ "${BILQIS_LOCAL_CI:-0}" == 1 ]]; then

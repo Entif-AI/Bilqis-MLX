@@ -289,3 +289,36 @@ between the positive and negative specimens’ TRUE-minus-FALSE logits.
 Unpaired rows retain ordinary loss. No extra rows, held-out labels, inference
 changes or retention gates. This objective changes the loss scale. Disable
 `BILQIS_FROZEN_SEMANTIC_HEAD` for the initial trial.
+
+### Boolean learning safety
+
+The native pre-push and macOS verification step runs
+`bash scripts/quality/ci_checks.sh native-witness`. It checks 16 active
+identity vectors for scale, independence and alignment with a common graph
+factor. In a temporary run and data plane, seed 543 must retain distinct
+signals across six questions each for A.EDGE, A.IDENTITY and A.LINK.
+The measured quantity is the Frobenius norm after subtracting the batch
+mean divided by the original norm, over the common visible prefix. The
+fixed fixture floors are 10% at encoding, 2% at each of three backbone
+boundaries and 1% at readout. The regression measured under 2% at encoding
+and under 0.5% at readout.
+
+The acquisition check uses the real decision logits and cross entropy.
+It updates only a disposable copy of the readout output weights on 12
+A.EDGE and A.IDENTITY questions for 256 gradient steps, then applies four
+updates on A.LINK. Both immediate and delayed scores must reach 8/12 and
+improve by at least two over the initial score. Both must lower mean cross
+entropy by at least 0.0001 to rule out near-tie flips. This isolates readout
+learnability from teacher choices. It does not test full optimizer
+updates, long-term retention or generalization.
+
+During local target assessment, eight consecutive balanced Boolean
+candidate panels with one unchanged answer trigger a stderr warning
+and a single `boolean-collapse.json` in the run directory. This bounded
+snapshot records the run, candidate digests, parent generations,
+capabilities, case IDs, gold labels and common answer. A new warning
+replaces the previous snapshot. Diversity, a change of answer, a change
+of run or an ineligible panel resets the streak. Counts are process-local.
+The warning uses already-scored answers even with profiling off.
+It adds no inference or training steps and never changes retention or
+graduation. Capture failure is advisory.

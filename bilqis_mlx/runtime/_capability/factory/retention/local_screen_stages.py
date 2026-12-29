@@ -1,5 +1,6 @@
 """Target and protected stages for local FOUNDATION retention."""
 from bilqis_mlx.profiling import diagnostic_clock
+from .boolean_collapse import observe_boolean_collapse
 
 from bilqis_mlx.learning._atlas_candidate.identity_binding import (
     candidate_identity_for_canonical_consumer,
@@ -174,6 +175,7 @@ def target_stage(
     candidate_assessment = observed_assessment(
         candidate_solver, target_cohort, candidate_generation, observer, 1,
         total_assessments, target, "candidate", evaluator=evaluate_capabilities)
+    observe_boolean_collapse(cache, target, candidate_assessment)
     elapsed(observer, "retention_target_candidate_wall_seconds", started)
     solver_profile(observer, "retention_target", parent_solver, candidate_solver)
     target_pair = AssessmentPair(parent_assessment, candidate_assessment)
