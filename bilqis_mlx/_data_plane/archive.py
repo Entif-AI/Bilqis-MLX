@@ -15,6 +15,22 @@ from .contracts import DataPlaneError
 _MAGIC = b"BQPK1"
 _HEADER = struct.Struct(">5s32sQQ")
 _METADATA_UPDATE_BATCH_RECORDS = 1000
+_METADATA_COMPRESSED_ALLOWANCE_BYTES = 64 * 1024
+
+
+def _bounded_decompress(payload: bytes, expected_bytes: int, maximum_bytes: int) -> bytes:
+    """Decode exactly one bounded metadata record, even if its contents are corrupt."""
+    if type(expected_bytes) is not int or not 0 <= expected_bytes <= maximum_bytes:
+        raise ValueError(DataPlaneError.ARCHIVE_CONTENT_DRIFT.value)
+    decoder = zlib.decompressobj()
+    try:
+        raw = decoder.decompress(payload, expected_bytes + 1)
+    except zlib.error as error:
+        raise ValueError(DataPlaneError.ARCHIVE_CONTENT_DRIFT.value) from error
+    if (len(raw) != expected_bytes or not decoder.eof or decoder.unconsumed_tail
+            or decoder.unused_data):
+        raise ValueError(DataPlaneError.ARCHIVE_CONTENT_DRIFT.value)
+    return raw
 
 
 class DataPlaneArchiveMixin:
@@ -108,7 +124,11 @@ class DataPlaneArchiveMixin:
         self._archive_dirty_paths.clear()
 
     def _archive_read(self, kind: str, pack_id: str, offset: int,
-                      digest: str, raw_bytes: int, compressed_bytes: int) -> bytes:
+                      digest: str, raw_bytes: int, compressed_bytes: int, *,
+                      max_raw_bytes: int | None = None) -> bytes:
+        if max_raw_bytes is not None and (not 0 <= raw_bytes <= max_raw_bytes
+                or not 0 <= compressed_bytes <= max_raw_bytes + _METADATA_COMPRESSED_ALLOWANCE_BYTES):
+            raise ValueError(DataPlaneError.ARCHIVE_CONTENT_DRIFT.value)
         path = self.path.with_name(self.path.name + ".archive") / kind / f"{pack_id}.pack"
         with self._archive_lock(kind, exclusive=False):
             with path.open("rb") as stream:
@@ -123,7 +143,8 @@ class DataPlaneArchiveMixin:
                 compressed = stream.read(compressed_bytes)
         if len(compressed) != compressed_bytes:
             raise ValueError(DataPlaneError.ARCHIVE_TRUNCATED.value)
-        raw = zlib.decompress(compressed)
+        raw = (zlib.decompress(compressed) if max_raw_bytes is None else
+               _bounded_decompress(compressed, raw_bytes, max_raw_bytes))
         if len(raw) != raw_bytes or hashlib.sha256(raw).hexdigest() != digest:
             raise ValueError(DataPlaneError.ARCHIVE_CONTENT_DRIFT.value)
         return raw
