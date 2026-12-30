@@ -2,6 +2,13 @@
 
 All new releases use [Semantic Versioning](https://semver.org/) and Conventional Commit subjects. Dates refer to the tagged source release, not to any claim that a neural student has qualified new capabilities.
 
+## [1.6.3](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.2...v1.6.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **custody:** protect independent host and bounded run-volume budgets ([#1760](https://github.com/Entif-AI/Bilqis-MLX/issues/1760)) ([5fd159b](https://github.com/Entif-AI/Bilqis-MLX/commit/5fd159bcacdecae0101485ee65b9c929b5567429))
+
 ## [1.6.2](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.1...v1.6.2) (2026-12-30)
 
 
