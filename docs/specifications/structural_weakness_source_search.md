@@ -54,6 +54,36 @@ the semantic class is absent from the admitted source. Unrelated eligible
 rehearsal rows remain materialized. The trainer's existing launch flags and
 accepted checkpoint format remain unchanged.
 
+## Ordinary rejection delivery custody
+
+[Issue #1770](https://github.com/Entif-AI/Bilqis-MLX/issues/1770) distinguishes
+source specimens selected by the teacher from specimens actually delivered in
+completed optimizer steps. The selected primary offer may be replaced by a
+stable taught reference panel, later source draws, or the existing delivery
+budget. In ordinary mode, the candidate learning trace now retains the unique
+selected-option source rows that occur in actual completed delivery, using the
+same selected-option role intersection as strict evidence. A repeated row is
+represented once for the horizon; merely offered rows, support-only rows and
+other capabilities do not create selected-target history.
+
+A rejected ordinary horizon derives its structural classes and
+`historical_source_ids` from this realized selected-option union through the
+existing source provider validation and classification, rather than the initial
+raw offer. A horizon with no delivered selected-option rows creates no inferred
+weakness class. Strict candidate evidence retains its existing authenticated
+receipt-based path. The ordinary row union is attempt-local and is not another
+persisted source ledger; the existing weakness record format and its fresh
+resolution requirement are unchanged.
+
+This corrects the provenance of structural preservation history and subsequent
+fresh-versus-historical search. It does not change the batch budget, optimizer,
+source variation, protection cohort, retention criteria or fixed-panel scoring.
+An already-reserved or exhausted optional specimen does not establish the cause
+of an all-TRUE/FALSE prediction pattern. Existing ordinary records produced
+before this change may describe the original offer and are not retroactively
+rewritten. Per-case numeric margins and exact per-role delivered source
+identity require their own actual evidence; aggregate counts do not provide them.
+
 ## Acceptance
 
 - Source-only replay of seven width-three compositions reported in #1757
