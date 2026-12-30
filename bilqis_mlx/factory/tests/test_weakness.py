@@ -123,3 +123,13 @@ def test_sealed_classifier_digest_participates_in_weakness_identity():
     assert first.classifier_sha256 == "c" * 64
     assert second.classifier_sha256 == "d" * 64
     assert first.class_sha256 != second.class_sha256
+
+
+def test_advisory_search_requires_callable_and_declared_classifier():
+    adapter = _adapter()
+    SourceAdapterRegistry((replace(adapter, weakness_draw_hint=lambda *_: ()),))
+    with pytest.raises(ValueError, match="CONSTRUCTOR_AND_CHECKER_REQUIRED"):
+        SourceAdapterRegistry((replace(adapter, weakness_draw_hint=42),))
+    with pytest.raises(ValueError, match="CONSTRUCTOR_AND_CHECKER_REQUIRED"):
+        SourceAdapterRegistry((replace(
+            _adapter(classifier=False), weakness_draw_hint=lambda *_: ()),))
