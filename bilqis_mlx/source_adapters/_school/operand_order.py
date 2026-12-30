@@ -1,6 +1,7 @@
 """Equivalent Boolean presentations for ordinary training only."""
 from random import Random
 
+_BINARY_ARITY = 2
 _COMMUTATIVE = frozenset(("AND", "OR", "XOR", "IFF"))
 
 
@@ -8,7 +9,7 @@ def _permute(node, rng):
     if node.get("kind") != "apply":
         return node
     args = [_permute(child, rng) for child in node["args"]]
-    if node["operator"] in _COMMUTATIVE and len(args) == 2 and rng.getrandbits(1):
+    if node["operator"] in _COMMUTATIVE and len(args) == _BINARY_ARITY and rng.getrandbits(1):
         args.reverse()
     return node if args == node["args"] else dict(node, args=args)
 
