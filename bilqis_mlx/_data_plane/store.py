@@ -26,8 +26,12 @@ class DataPlaneStoreMixin:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._archive_dirty_paths: set[Path] = set()
+        before_open = self.database_file_identity()
         self._db = sqlite3.connect(
             self.path, timeout=30.0, isolation_level=None, check_same_thread=False)
+        after_open = self.database_file_identity()
+        self._opened_database_identity = (after_open if before_open is None
+                                          or before_open == after_open else None)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=FULL")
         self._db.execute(f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}")
@@ -50,6 +54,14 @@ class DataPlaneStoreMixin:
                 (str(SCHEMA_VERSION),))
         elif int(row[0]) != SCHEMA_VERSION:
             raise ValueError(DataPlaneError.SCHEMA_UNSUPPORTED.value)
+
+    def database_file_identity(self) -> tuple[int, int] | None:
+        """File identity, not a substitute for database/authority validation."""
+        try:
+            detail = self.path.stat()
+        except OSError:
+            return None
+        return detail.st_dev, detail.st_ino
 
     def close(self) -> None:
         with self._lock:
