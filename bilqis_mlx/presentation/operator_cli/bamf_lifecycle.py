@@ -323,7 +323,7 @@ def bamf_lifecycle(args, topology):
         )
         config = BamfFoundationConfig(
             str(source), args.run_id, args.run_seed, graph, atlas, hp)
-        receipt = preflight_bamf_foundation(config, release, target)
+        receipt = preflight_bamf_foundation(config, release, target, reserve_gib=getattr(args, "reserve_gib", 100.0))
         identity = receipt.run_identity
         manifest_sha256 = receipt.manifest_sha256
         persisted_atlas = receipt.atlas_artifact

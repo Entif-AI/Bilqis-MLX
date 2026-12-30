@@ -124,11 +124,24 @@ def preview_bamf_foundation_run_identity(
     return prepared.candidate.run_identity
 
 
+def _publish_foundation_at_reserve(target, prepared, reserve_gib):
+    # Preserve the established default writer call; an explicitly higher
+    # protected host reserve must reach the real publication boundary.
+    if reserve_gib > 100.0:
+        return publish_initial_generation(target, prepared, reserve_gib=reserve_gib)
+    return publish_initial_generation(target, prepared)
+
+
 def preflight_bamf_foundation(
         config: BamfFoundationConfig,
         admitted_release: ExecutableFactoryRelease,
-        new_run_dir) -> LaunchReceipt:
+        new_run_dir, *, reserve_gib: float = 100.0) -> LaunchReceipt:
     """Publish one owner-derived generation zero without performing a neural update."""
+    from bilqis_mlx.runtime.disk_budget import bounded_disk_configured
+    from bilqis_mlx.runtime.disk import assert_headroom, validate_bounded_runtime_paths
+    validate_bounded_runtime_paths(new_run_dir, reserve_gib=reserve_gib)
+    if bounded_disk_configured():
+        assert_headroom(new_run_dir, reserve_gib=reserve_gib)
     canonical_target, prepared = _prepare_bamf_foundation(
         config, admitted_release, new_run_dir)
     target = _canonical_run_dir_shape(new_run_dir)
@@ -161,9 +174,9 @@ def preflight_bamf_foundation(
                 _invalid("BAMF_FIRST_STUDENT_RUN_DIRECTORY_OCCUPIED")
         elif target_state == "empty":
             _fresh_run_dir(target)
-            pointer = publish_initial_generation(target, prepared)
+            pointer = _publish_foundation_at_reserve(target, prepared, reserve_gib)
         elif target_state == "lock-only":
-            pointer = publish_initial_generation(target, prepared)
+            pointer = _publish_foundation_at_reserve(target, prepared, reserve_gib)
         else:
             _invalid("BAMF_FIRST_STUDENT_RUN_DIRECTORY_OCCUPIED")
     projection = load_bamf_foundation_dashboard_projection(target)
