@@ -191,6 +191,41 @@ def initial_generation_trust_sha256(run_id: str) -> str:
     return payload_sha256
 
 
+def read_clone_genesis_trust(checkpoint) -> bytes:
+    """Select an existing exact run-scoped genesis witness, never mint trust."""
+    from .accepted_authority_checkpoint import AcceptedAuthorityCheckpoint
+
+    if type(checkpoint) is not AcceptedAuthorityCheckpoint or checkpoint.kind != "GENESIS":
+        invalid("BAMF_INITIAL_GENERATION_TRUST_ROOT_INVALID")
+    stored = _stored_trust(checkpoint.run_id)
+    if stored is None:
+        invalid("BAMF_INITIAL_GENERATION_TRUST_ROOT_REQUIRED")
+    generation, manifest, digest, raw = stored
+    if (generation != 0 or manifest != checkpoint.manifest_sha256
+            or digest != checkpoint.genesis_trust_sha256 or sha(raw) != digest):
+        invalid("BAMF_INITIAL_GENERATION_TRUST_ROOT_DRIFT")
+    try:
+        record = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        invalid("BAMF_INITIAL_GENERATION_TRUST_ROOT_INVALID")
+    expected = {
+        "schema": GENESIS_TRUST_SCHEMA, "run_id": checkpoint.run_id,
+        "generation": 0, "manifest_sha256": checkpoint.manifest_sha256,
+        "acceptance_sha256": checkpoint.acceptance_sha256,
+        "run_identity_sha256": checkpoint.run_identity_sha256,
+        # The genesis trust identifies the original prepared canonical candidate;
+        # B13 checkpoint candidate identity binds the acceptance-side state.
+        "topology_digest": checkpoint.topology_sha256,
+        "extents_digest": checkpoint.extents_sha256,
+        "implementation_sha256": checkpoint.implementation_sha256,
+        "factory_release_sha256": checkpoint.factory_release_sha256,
+    }
+    if (not isinstance(record, dict) or canonical(record) != raw
+            or any(record.get(key) != value for key, value in expected.items())):
+        invalid("BAMF_INITIAL_GENERATION_TRUST_ROOT_DRIFT")
+    return raw
+
+
 __all__ = (
     "initial_generation_trust_sha256", "publish_initial_generation_trust_root",
     "require_initial_generation_trust_root",

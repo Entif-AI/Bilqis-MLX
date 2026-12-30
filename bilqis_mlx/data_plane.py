@@ -1,6 +1,8 @@
 """Shared workstation data plane for immutable state and integrity cache."""
 from __future__ import annotations
 import hashlib
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 import threading
 
@@ -19,6 +21,8 @@ from ._data_plane.cache import DataPlaneCacheMixin
 
 _CONNECTIONS: dict[str, "DataPlane"] = dict()
 _CONNECTIONS_LOCK = threading.Lock()
+_EXISTING_SOURCE_PLANE: ContextVar["DataPlane | None"] = ContextVar(
+    "bilqis_existing_source_plane", default=None)
 
 class DataPlane(DataPlaneStoreMixin, DataPlaneAcceptedAuthorityMixin,
                 DataPlaneEventMixin, DataPlaneFileObjectMixin,
@@ -26,6 +30,9 @@ class DataPlane(DataPlaneStoreMixin, DataPlaneAcceptedAuthorityMixin,
     pass
 
 def data_plane() -> DataPlane:
+    scoped = _EXISTING_SOURCE_PLANE.get()
+    if scoped is not None:
+        return scoped
     path = str(default_path())
     with _CONNECTIONS_LOCK:
         plane = _CONNECTIONS.get(path)
@@ -40,6 +47,31 @@ def data_plane() -> DataPlane:
             plane = DataPlane(Path(path))
             _CONNECTIONS[path] = plane
         return plane
+
+@contextmanager
+def bind_existing_source_data_plane(plane: DataPlane):
+    """Pin an already opened current source; do not create or upgrade a database."""
+    path = default_path()
+    prior = _EXISTING_SOURCE_PLANE.get()
+
+    def require_current_identity():
+        with _CONNECTIONS_LOCK:
+            if (type(plane) is not DataPlane or plane.path != path or path.resolve() != path
+                    or path.is_symlink() or not path.is_file()
+                    or _CONNECTIONS.get(str(path)) is not plane
+                    or plane._opened_database_identity is None
+                    or plane.database_file_identity() != plane._opened_database_identity
+                    or (prior is not None and prior is not plane)):
+                raise ValueError("BAMF_CLONE_EXISTING_SOURCE_DATA_PLANE_REQUIRED")
+
+    require_current_identity()
+    token = _EXISTING_SOURCE_PLANE.set(plane)
+    try:
+        yield plane
+        require_current_identity()
+    finally:
+        _EXISTING_SOURCE_PLANE.reset(token)
+
 
 def close_data_planes() -> None:
     with _CONNECTIONS_LOCK:
