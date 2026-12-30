@@ -21,6 +21,7 @@ BAMF_READINESS_TARGETS = (
     'bilqis_mlx/factory/tests/lifecycle/test_executable_consumers.py',
     'bilqis_mlx/runtime/tests/admission/test_jit_adoption.py',
     'bilqis_mlx/runtime/tests/operator/pre_neural/test_pre_neural_journey.py',
+    'bilqis_mlx/runtime/tests/operator/session/admission/test_certified_successor_lease_stop.py',
     'bilqis_mlx/runtime/tests/model/training_objective/test_contract.py',
     'bilqis_mlx/runtime/tests/model/training_objective/test_identity_bindings.py',
 )

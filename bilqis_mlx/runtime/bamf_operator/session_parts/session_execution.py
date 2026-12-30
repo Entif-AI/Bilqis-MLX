@@ -45,6 +45,7 @@ def _terminal_visit_status(outcome):
         "HELD": "PRIORITY_HOLD",
         "RESOURCE_HOLD": "RESOURCE_HOLD",
         "ACTION_REQUIRED": "ACTION_REQUIRED",
+        "ADMISSION_LEASE_REQUIRED": "ADMISSION_LEASE_REQUIRED",
         "OPERATOR_RESTART_REQUIRED": "OPERATOR_RESTART_REQUIRED",
         "CERTIFICATION_FAILED": "CERTIFICATION_FAILED",
         "CERTIFICATION_SUPERSEDED": "CERTIFICATION_SUPERSEDED",
@@ -147,6 +148,8 @@ def _run_visits(
         stop_status = _terminal_visit_status(outcome)
         if stop_status is not None:
             status = stop_status
+            if status == "ADMISSION_LEASE_REQUIRED":
+                admission_status = "LEASE_REQUIRED"
             break
         if outcome == "ACQUISITION_REARMED":
             continue
