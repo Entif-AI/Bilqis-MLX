@@ -2,7 +2,7 @@
 import hashlib
 import json
 from types import SimpleNamespace as Record
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -194,7 +194,7 @@ def test_visit_receipt_only_after_native_record(tmp_path, strict, publish_fails)
     def record(*_args):
         assert not diagnostic_dir.exists()
         if publish_fails:
-            raise RuntimeError("native publication failed")
+            Mock(side_effect=RuntimeError("native publication failed"))()
         return "REJECTED"
 
     def visit():
