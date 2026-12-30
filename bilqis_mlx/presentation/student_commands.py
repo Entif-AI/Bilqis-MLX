@@ -70,6 +70,8 @@ def _run_cli(arguments, *, env=None):
 
 def initialize_student(root: Path, name: str) -> int:
     path = _run_dir(root, name)
+    from bilqis_mlx.runtime.disk import validate_bounded_runtime_paths
+    validate_bounded_runtime_paths(path, reserve_gib=100.0)
     backup = None
     if path.exists():
         if not path.is_dir() or (_pointer(path) is None

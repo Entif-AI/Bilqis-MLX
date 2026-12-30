@@ -30,6 +30,13 @@ def data_plane() -> DataPlane:
     with _CONNECTIONS_LOCK:
         plane = _CONNECTIONS.get(path)
         if plane is None:
+            from bilqis_mlx.runtime.disk_budget import bounded_disk_configured, bounded_disk_location
+            if bounded_disk_configured():
+                # Resolve before SQLite creates a database, WAL, or CAS directory.
+                bounded_disk_location(Path(path))
+                if not Path(path).exists():
+                    from bilqis_mlx.runtime.disk import assert_headroom
+                    assert_headroom(Path(path))
             plane = DataPlane(Path(path))
             _CONNECTIONS[path] = plane
         return plane

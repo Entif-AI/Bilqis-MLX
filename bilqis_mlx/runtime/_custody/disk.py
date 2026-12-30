@@ -5,10 +5,13 @@ from pathlib import Path
 import shutil
 
 from bilqis_mlx.errors import ErrorBus, SCHOOL
+from bilqis_mlx.runtime.disk_budget import bounded_disk_location
 
 BUNDLE_BUDGET_SCHEMA = "bilqis.c08.next-bundle-budget/v1"
 RETAINED_DISK_RESERVE_BYTES = 100 * 1024**3
 ADAMW_MOMENT_COPIES = 2
+# A persisted file and the data-plane database/WAL may coexist during publication.
+FILE_AND_DATABASE_WRITE_COPIES = 3
 
 
 def _bundle_invalid(reason: str) -> None:
@@ -85,11 +88,44 @@ def headroom_snapshot(path: Path, *, required_bytes: int = 0,
         if location.parent == location:
             raise ValueError("NO_EXISTING_DISK_PARENT")
         location = location.parent
-    available = shutil.disk_usage(location).free
+    binding = bounded_disk_location(location)
     reserve = int(reserve_gib * 1024**3)
+    if binding is not None:
+        if reserve < RETAINED_DISK_RESERVE_BYTES:
+            _bundle_invalid("BAMF_BOUNDED_DISK_RESERVE_BELOW_FLOOR")
+        if type(required_bytes) is not int:
+            _bundle_invalid("BAMF_BOUNDED_DISK_WRITE_ESTIMATE_INVALID")
+        host_free = shutil.disk_usage(binding.backing_image).free
+        run_free = shutil.disk_usage(binding.write_location).free
+        intermediate_free = {str(mount): shutil.disk_usage(location).free
+                             for mount, location in binding.intermediate_locations}
+        binding.verify_current()
+        host_sufficient = host_free >= reserve + required_bytes
+        run_sufficient = run_free >= required_bytes
+        intermediate_sufficient = all(free >= required_bytes for free in intermediate_free.values())
+        return {
+            "free_bytes": host_free, "reserve_bytes": reserve,
+            "estimated_write_bytes": required_bytes,
+            "sufficient": host_sufficient and run_sufficient and intermediate_sufficient,
+            "host_free_bytes": host_free, "run_free_bytes": run_free,
+            "host_reserve_sufficient": host_sufficient,
+            "run_capacity_sufficient": run_sufficient,
+            "intermediate_volume_free_bytes": intermediate_free,
+            "intermediate_capacity_sufficient": intermediate_sufficient,
+            "image_chain": [str(image) for image in binding.image_chain],
+            "backing_image": str(binding.backing_image),
+            "run_volume": str(binding.mount_point),
+        }
+    available = shutil.disk_usage(location).free
     return {"free_bytes": available, "reserve_bytes": reserve,
             "estimated_write_bytes": required_bytes,
             "sufficient": available >= required_bytes + reserve}
+
+
+class DiskBudgetExhausted(RuntimeError):
+    def __init__(self, report: dict):
+        super().__init__("DISK_BUDGET_EXHAUSTED")
+        self.report = dict(report)
 
 
 def assert_headroom(path: Path, *, required_bytes: int = 0,
@@ -97,9 +133,41 @@ def assert_headroom(path: Path, *, required_bytes: int = 0,
     report = headroom_snapshot(path, required_bytes=required_bytes,
                                reserve_gib=reserve_gib)
     if not report["sufficient"]:
-        raise RuntimeError("DISK_BUDGET_EXHAUSTED")
-    return {key: report[key] for key in
-            ("free_bytes", "reserve_bytes", "estimated_write_bytes")}
+        raise DiskBudgetExhausted(report)
+    return {key: value for key, value in report.items() if key != "sufficient"}
+
+
+
+def assert_bounded_payload_headroom(
+        path: Path, payload_sizes, *, reserve_gib: float, copies: int) -> None:
+    """Check serialized write sizes at filesystem allocation-block granularity."""
+    from bilqis_mlx.runtime.disk_budget import bounded_disk_configured
+    if not bounded_disk_configured():
+        return
+    sizes = tuple(payload_sizes)
+    if (type(copies) is not int or copies < 1
+            or any(type(size) is not int or size < 0 for size in sizes)):
+        _bundle_invalid("BAMF_BOUNDED_DISK_WRITE_ESTIMATE_INVALID")
+    binding = bounded_disk_location(path)
+    locations = (binding.write_location, binding.backing_image,
+                 *(location for _, location in binding.intermediate_locations))
+    block = max(os.statvfs(location).f_frsize for location in locations)
+    if block <= 0:
+        _bundle_invalid("BAMF_BOUNDED_DISK_WRITE_ESTIMATE_INVALID")
+    required = copies * sum(((size + block - 1) // block) * block for size in sizes)
+    assert_headroom(path, required_bytes=required, reserve_gib=reserve_gib)
+
+
+def validate_bounded_runtime_paths(run_dir: Path, *, reserve_gib: float) -> None:
+    """Resolve both write roots before launch can mutate run or shared custody."""
+    from bilqis_mlx.runtime.disk_budget import bounded_disk_configured
+    if not bounded_disk_configured():
+        return
+    from bilqis_mlx.data_plane import default_path
+    # These read-only checks also reject a caller-requested reserve below the
+    # protected floor. Actual writes independently check their exact budgets.
+    headroom_snapshot(run_dir, reserve_gib=reserve_gib)
+    headroom_snapshot(default_path(), reserve_gib=reserve_gib)
 
 
 def atomic_text(path: Path, content: str):
