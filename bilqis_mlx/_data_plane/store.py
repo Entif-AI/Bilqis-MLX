@@ -183,6 +183,19 @@ class DataPlaneStoreMixin:
                     "VALUES(?,?,?,?,?,?,?)",
                     (digest, pack_id, offset, len(raw), len(payload), generation, parent_sha256))
 
+    def require_node_lineage(self, digest: str, generation: int,
+                             parent_sha256: str | None) -> None:
+        """Verify every existing node index against authenticated node lineage."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT generation,parent_sha256 FROM archived_nodes WHERE sha256=? UNION ALL "
+                "SELECT generation,parent_sha256 FROM nodes WHERE sha256=?", (digest, digest)
+            ).fetchall()
+        if not rows:
+            raise ValueError(_error(DataPlaneError.NODE_MISSING, digest))
+        if any(row != (generation, parent_sha256) for row in rows):
+            raise ValueError(_error(DataPlaneError.NODE_CORRUPTED, digest))
+
     def get_node(self, digest: str) -> bytes:
         with self._lock:
             archived = self._db.execute(

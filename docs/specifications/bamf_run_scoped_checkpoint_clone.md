@@ -99,14 +99,52 @@ caller requested at least 100 GiB; actual local host witness separately executes
 the native staging path with the real 100 GiB reserve. No real learner training,
 external learner clone or extra assessment is part of structural qualification.
 
+## Advanced source-only accepted history profile
+
+`publication.clone.historical_payload.capture_historical_clone_payload`
+authenticates every genesis-rooted B13 checkpoint against native tensor-thin
+historical acceptance, lineage, release and the B12 node index. It selects
+exact historical manifests, sidecars, acceptance files, node and checkpoint
+objects and genesis trust; only the current accepted detached tensor is
+selected. An obsolete ancestor tensor may be absent. A foreign or contradictory
+node index, unsafe path, acceptance mismatch or payload drift is refused.
+
+`publication.clone.c09_history.capture_current_correction_history` authenticates
+the canonical signed correction event family under the existing source C09
+ledger lock and independent, identical same-host registry for every accepted
+checkpoint. It checks each exact path-bound committed history and refuses a
+prepared transaction without recovering it. Other C09 families remain outside
+this source profile. No history reference is written to the source or reissued
+at a destination.
+
+`publication.clone.event_lineage.capture_accepted_journal_lineage` composes
+these source-only proofs under live B13 operator and existing pointer/C09
+locks. The exact ledger includes every native accepted outbox byte in generation
+and event order and every exact signed C09 correction at a complete accepted
+outbox boundary for its generation. Journal order, identities, bytes and
+authority are rechecked; one cumulative byte bound includes selected history
+and journal. Missing, duplicate, noncanonical, out-of-order, unknown and
+nonaccepted terminal rows fail closed. The scope qualifies accepted outbox and
+signed correction history only; it does not establish full C03 teacher,
+cadence, human/trainer rejection, feature/factory or destination custody. It
+never creates a destination stage or launches a learner.
+
+Synthetic proof uses a real native accepted genesis, native signed correction,
+and native accepted successor; old fixture tensor omission, source index drift,
+missing existing lock, prepared correction transaction, foreign/duplicate/
+uncommitted or unsigned records, unsafe historical acceptance and malformed
+journal chronology are refused. The source journal is unchanged by a successful
+census. No actual learner data is used.
+
 ## Remaining clone qualification
 
 Live external learner clone/import requires an independently owner-authorized
 staging allocation capability before any writes, exact bounded destination and
 export rights, and a supported final publication/ordinary resume contract.
-Incremental accepted history, signed/historical C09 dependency closure, path-bound
-correction/cadence/teacher/event authority and explicit shared source reference
-selection need their own canonical owner proof. A source beyond the qualified
+Incremental accepted history and signed correction source witnesses have the
+limited scope above; path-bound destination correction reissue, remaining
+C09/event families, cadence/teacher/rejection, feature/factory and explicit
+shared reference selection still need canonical owner proof. A source beyond the qualified
 first profile is refused, not truncated to genesis or an incomplete dependency
 graph. Issue #1773 remains open for the advanced accepted-current-tip path; this
 private synthetic slice does not make the #1770 current learner A/B runnable.

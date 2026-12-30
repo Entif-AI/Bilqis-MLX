@@ -7,6 +7,7 @@ import fcntl
 import hashlib
 import json
 import os
+import stat
 from pathlib import Path
 from threading import RLock
 
@@ -118,6 +119,41 @@ def ledger_lock(run_dir: Path):
             os.close(descriptor)
 
 
+@contextlib.contextmanager
+def existing_readonly_ledger_lock(run_dir: Path):
+    """Hold an existing C09 lock without creating it or recovering source state."""
+    root = Path(run_dir)
+    path = root / ".c09-events.lock"
+    if root.resolve() != root or not root.is_dir() or path.is_symlink():
+        _invalid("BAMF_C09_CORRECTION_LEDGER_UNSAFE")
+    if not _PROCESS_LEDGER_LOCK.acquire(blocking=False):
+        _invalid("BAMF_C09_CORRECTION_CLONE_SOURCE_BUSY")
+    descriptor = None
+    try:
+        try:
+            before = path.lstat()
+            if not stat.S_ISREG(before.st_mode) or before.st_dev != root.stat().st_dev:
+                _invalid("BAMF_C09_CORRECTION_LEDGER_UNSAFE")
+            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            opened = os.fstat(descriptor)
+            if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
+                _invalid("BAMF_C09_CORRECTION_LEDGER_UNSAFE")
+            fcntl.flock(descriptor, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            _invalid("BAMF_C09_CORRECTION_CLONE_SOURCE_BUSY")
+        except OSError:
+            _invalid("BAMF_C09_CORRECTION_CLONE_EXISTING_LOCK_REQUIRED")
+        yield
+        after = path.lstat()
+        if (not stat.S_ISREG(after.st_mode) or (after.st_dev, after.st_ino) != (before.st_dev, before.st_ino)):
+            _invalid("BAMF_C09_CORRECTION_LEDGER_UNSAFE")
+    finally:
+        if descriptor is not None:
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
+            os.close(descriptor)
+        _PROCESS_LEDGER_LOCK.release()
+
+
 def write_all(descriptor: int, payload: bytes) -> None:
     offset = 0
     while offset < len(payload):
@@ -189,6 +225,6 @@ def commit_history_and_clear(
 __all__ = (
     "HISTORY_COMMITMENT_SCHEMA", "HISTORY_TRANSACTION_SCHEMA", "clear_transaction",
     "commit_history", "commit_history_and_clear", "committed_history", "history_state",
-    "idle_transaction", "ledger_lock", "ledger_path", "read_transaction",
+    "existing_readonly_ledger_lock", "idle_transaction", "ledger_lock", "ledger_path", "read_transaction",
     "verify_committed_history", "write_all", "write_transaction",
 )
