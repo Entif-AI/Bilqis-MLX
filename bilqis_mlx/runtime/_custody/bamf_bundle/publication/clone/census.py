@@ -19,6 +19,7 @@ from ..accepted_authority_checkpoint import (
 from ..genesis_trust import read_clone_genesis_trust
 from ..inspection import inspect_accepted_generation
 from ..storage import _pointer_read_lock, _read_pointer
+from .source_paths import preflight_current_bundle_source, require_source_file
 
 
 _MAX_CHECKPOINTS = 4096
@@ -54,11 +55,14 @@ def _checkpoint_chain(tip: AcceptedAuthorityCheckpoint, limit: int):
     return tuple(reversed(chain))
 
 
-def _require_tip_identity(run_dir: Path, pointer: dict, tip: AcceptedAuthorityCheckpoint) -> None:
+def _require_tip_identity(run_dir: Path, pointer: dict, tip: AcceptedAuthorityCheckpoint,
+                          source_plane: DataPlane) -> None:
     acceptance = run_dir / "bamf-acceptance" / f"{tip.manifest_sha256}.json"
     if (acceptance.parent.is_symlink() or acceptance.parent.resolve() != acceptance.parent
             or acceptance.is_symlink() or not acceptance.is_file()):
         invalid("BAMF_ACCEPTED_AUTHORITY_CLONE_SOURCE_PATH_INVALID")
+    require_source_file(acceptance, run_dir)
+    preflight_current_bundle_source(run_dir, tip, source_plane)
     inspection = inspect_accepted_generation(run_dir / "bamf-state.json")
     if (inspection.run_id != tip.run_id
             or inspection.run_identity_sha256 != tip.run_identity_sha256
@@ -94,6 +98,7 @@ def capture_current_run_authority(
         invalid("BAMF_ACCEPTED_AUTHORITY_CLONE_CENSUS_LIMIT")
     pointer_path = run_dir / "bamf-state.json"
     with bind_existing_source_data_plane(source_plane), _pointer_read_lock(run_dir):
+        require_source_file(pointer_path, run_dir)
         pointer = _read_pointer(pointer_path)
         if (pointer is None or pointer.get("schema") != BAMF_POINTER_SCHEMA
                 or pointer.get("manifest_sha256") != expected_manifest_sha256):
@@ -103,10 +108,10 @@ def capture_current_run_authority(
             invalid("BAMF_ACCEPTED_AUTHORITY_CLONE_CURRENT_TIP_REQUIRED")
         if tip.generation + 1 > max_checkpoints:
             invalid("BAMF_ACCEPTED_AUTHORITY_CLONE_CENSUS_LIMIT")
-        _require_tip_identity(run_dir, pointer, tip)
+        _require_tip_identity(run_dir, pointer, tip, source_plane)
         chain = _checkpoint_chain(tip, max_checkpoints)
         trust_sha = sha(read_clone_genesis_trust(chain[0]))
-        _require_tip_identity(run_dir, pointer, tip)
+        _require_tip_identity(run_dir, pointer, tip, source_plane)
         if (not bamf_operator_lock_covers(operator_custody, run_dir)
                 or _read_pointer(pointer_path) != pointer
                 or read_protected_accepted_authority_tip(tip.run_id) != tip
