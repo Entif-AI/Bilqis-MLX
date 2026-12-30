@@ -125,7 +125,10 @@ case "${1:-}" in
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_c09_history \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_historical_feature_factory \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_rejection_history \
-      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_cadence_history
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_cadence_history \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_checkpoint_chain_stage \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_c09_clone_reissue \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_advanced_stage
     test_python -m pytest -q \
       bilqis_mlx/runtime/tests/custody/bamf_bundle/contracts/genesis/test_foundation_initialization.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py

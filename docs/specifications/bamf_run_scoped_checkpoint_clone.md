@@ -161,13 +161,69 @@ uncommitted or unsigned records, unsafe historical acceptance and malformed
 journal chronology are refused. The source journal is unchanged by a successful
 census. No actual learner data is used.
 
+## Private advanced destination stage and cold qualification
+
+`publication.clone.destination.allocation.bounded_clone_allocation` issues a
+one-use process/thread-bound **native** destination capability only on the
+actual configured attached disk-image mount, with independently verified image
+chain, root/device identity, real capacity, stage ceiling, and native physical
+host reserve of at least 100 GiB. It never creates files or establishes an
+operator's aggregate workspace/ownership permission. An enclosing operator
+must independently approve and hard-bound the particular destination before
+calling this owner; a directory or caller-reported capacity is insufficient.
+
+`destination.staging.prepare_advanced_clone_stage` selects the exact supported
+current source under live operator, existing pointer/C09 locks and an already
+opened exact data plane, then consumes that bounded destination capability before
+creating a private stage on a different owned mounted device. The stage refuses
+any nonempty cadence that lacks independently qualified initial authority, and
+all unsupported source profiles. It uses the selected-file and current CAS
+owner methods, exact historical B12 node generation/parent metadata, independent
+inodes, cumulative per-write envelopes, actual native disk checks and final size
+and source recensus. It never copies a broad DB/archive or unrelated run.
+
+Within the exact private destination custody, native B13 transfers the existing
+authenticated genesis trust and every exact immutable B13 checkpoint, advancing
+the protected tip by native parent-checked CAS in a single transaction. A
+separate native C09 owner reissues the exact logical source commitments at the
+new stable destination run path only after complete B13 transfer and exact copied
+journal validation, with an independently written IDLE transaction and existing
+canonical source registry. It cannot copy source reference keys or invent a
+new correction. A failure leaves no successful private result; only the
+positively identified private stage may be removed. The private pointer is
+installed last. The stage remains at its original absolute path because C09 and
+other native references depend on that location; renaming or promoting the
+stage without owner rebinding is forbidden.
+
+`destination.qualification.qualify_private_advanced_clone_stage` runs in an
+independent process bound to the exact stage database and stable run path. It
+reconstructs the selected native source-profile digest, ordinary cold loads the
+exact B13 student/optimizer and independently rebuilds only destination-derived
+cadence/event projections with strict replay. It checks the exact ordinary
+current C03 HOW fold when present and rechecks the private profile. A cold
+witness is not a published external clone, experiment approval or trainer
+launch permit.
+
+The synthetic native fixture stages two independently writable destinations
+with exact accepted generation-one student, optimizer, B12 lineage, signed
+C09 correction and native portable C03 rejection/HOW. Independent cold
+processes agree on the selected profile and retained-state/teacher digests;
+source, two destinations' database, journal and current model tensor inodes
+are independent. Old tensor/unrelated run absent; destination history
+reissued at the destination path, source unchanged. Native fixture tests mock
+only physical mount/allocation boundaries; owner authentication, staging,
+reissue, actual file copies and ordinary cold qualification execute normally.
+An enclosing actual-host guard witness separately verifies the native attached
+image and real physical host reserve before operator use. No actual learner
+training or external learner data is used.
+
 ## Remaining clone qualification
 
 Live external learner clone/import requires an independently owner-authorized
-staging allocation capability before any writes, exact bounded destination and
-export rights, and a supported final publication/ordinary resume contract.
+operator allocation and export right before any writes, a qualified exact
+source and stable destination, and supported final publication/launch admission.
 Incremental accepted history and signed correction source witnesses have the
-limited scope above; path-bound destination correction reissue, remaining
+limited scope above, including private path-bound correction reissue. Remaining
 C09/event families, cadence initial owner root/context, bootstrap and additional teacher/rejection
 dependencies, external source/Factory adoption and explicit
 shared reference selection still need canonical owner proof. A source beyond the qualified
