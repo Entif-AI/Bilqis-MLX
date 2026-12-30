@@ -9,6 +9,7 @@ from pathlib import Path
 
 
 SCHEMA = "bilqis.bamf.readout-regime/v1"
+_SHA256_HEX_LENGTH = hashlib.sha256().digest_size * 2
 # Change the declared regime whenever candidate encoding or readout equations
 # change. This is the current ADR-166/167 semantic, source-relative regime.
 VERSION = "atlas-semantic-source-relative/v1"
@@ -76,6 +77,11 @@ def current_readout_regime() -> dict | None:
     return {**body, "regime_sha256": _digest(body)}
 
 
+def is_sha256(value) -> bool:
+    return (isinstance(value, str) and len(value) == _SHA256_HEX_LENGTH
+            and all(char in "0123456789abcdef" for char in value))
+
+
 def readout_regime_id(record) -> str | None:
     """Historical absence or malformed identity is unknown, never backfilled."""
     if (not isinstance(record, dict)
@@ -83,9 +89,7 @@ def readout_regime_id(record) -> str | None:
             or record["schema"] != SCHEMA
             or not isinstance(record["version"], str) or not record["version"]
             or type(record["semantic_head_frozen"]) is not bool
-            or not isinstance(record["source_sha256"], str)
-            or len(record["source_sha256"]) != 64
-            or any(char not in "0123456789abcdef" for char in record["source_sha256"])):
+            or not is_sha256(record["source_sha256"])):
         return None
     body = {key: value for key, value in record.items() if key != "regime_sha256"}
     expected = _digest(body)

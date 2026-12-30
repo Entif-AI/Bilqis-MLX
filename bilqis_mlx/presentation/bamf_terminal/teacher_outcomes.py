@@ -1,7 +1,7 @@
 """Bounded, regime-qualified target-gain and retention observations."""
 from types import MappingProxyType
 
-from bilqis_mlx.learning.readout_regime import readout_regime_id
+from bilqis_mlx.learning.readout_regime import is_sha256, readout_regime_id
 
 
 _HISTORY_HEALTH = MappingProxyType({
@@ -32,8 +32,7 @@ def outcome_scope(how, capability, target):
     }
     if any(not isinstance(value, str) or not value for value in scope.values()):
         return None
-    if any(len(scope[key]) != 64 or any(char not in "0123456789abcdef" for char in scope[key])
-           for key in ("factory_release", "rubric")):
+    if any(not is_sha256(scope[key]) for key in ("factory_release", "rubric")):
         return None
     return {**scope, "target": target}
 
