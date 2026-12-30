@@ -6,7 +6,7 @@ import sys
 import tempfile
 from unittest.mock import patch
 
-from .fixture import fixture_account, provision_fixture_account
+from .fixture import FIXTURE_RESERVE_GIB, fixture_account, provision_fixture_account
 
 
 def verify_geometry(cap, trace):
@@ -158,6 +158,9 @@ if __name__ == "__main__":
                           BILQIS_REDUCED_LEARNING_RATE="1", BILQIS_TAUGHT_REFERENCE_PANEL="1",
                           BILQIS_REFERENCE_REHEARSAL="0", BILQIS_FRESH_PRIMARY_PER_STEP="0",
                           BILQIS_FROZEN_SEMANTIC_HEAD="0", BILQIS_BOOLEAN_CONTRAST="0")
+        from bilqis_mlx.runtime.disk import headroom_snapshot
+        print("FIXTURE_DISK_BUDGET", headroom_snapshot(root, reserve_gib=FIXTURE_RESERVE_GIB),
+              flush=True)
         provision_fixture_account(root)
         command(root, "--run-id", "learning-safety-543", *CREATE_DEFAULTS)
         with fixture_account(root):

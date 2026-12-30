@@ -20,6 +20,9 @@ from scripts.authority_store import io as authority_io
 from scripts.authority_store.lifecycle import AuthorityStoreOperator
 
 
+FIXTURE_RESERVE_GIB = 2.0
+
+
 def fixture_root(root: Path) -> Path:
     """Confine the witness to its private, disposable student directory."""
     root = Path(root)
@@ -70,6 +73,23 @@ def provision_fixture_account(root: Path) -> str:
     return registry.digest
 
 
+def fixture_publication_budget(root: Path):
+    """Retain real write-byte checks with a disposable-run disk reserve."""
+    from bilqis_mlx.runtime import bamf_first_student as foundation
+
+    fixture_root(root)
+    publish = foundation.publish_initial_generation
+
+    def publish_fixture(target, prepared):
+        if Path(target).resolve() != root.resolve():
+            raise ValueError("Learning-safety publication escaped its fixture")
+        return publish(target, prepared, reserve_gib=FIXTURE_RESERVE_GIB)
+
+    # The workstation reserve is independent of the disposable CI witness.
+    # Only the fixture genesis call is rebound; publication and its guards run.
+    return patch.object(foundation, "publish_initial_generation", publish_fixture)
+
+
 def checked_create_args(root: Path, args: list[str]):
     from bilqis_mlx.presentation.operator_cli.parser import parse_args
 
@@ -88,7 +108,7 @@ def create_student(root: Path, args: list[str]) -> int:
     if not governor_active():
         raise RuntimeError("Learning-safety fixture requires its resource governor")
     argv, _ = checked_create_args(root, args)
-    with fixture_account(root):
+    with fixture_account(root), fixture_publication_budget(root):
         return main(argv)
 
 

@@ -2,15 +2,18 @@
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from bilqis_mlx.errors import BilqisError
 from bilqis_mlx.runtime.bamf_bundle import _darwin_source_authority as boundary
 from bilqis_mlx.runtime.bamf_bundle.source_authority_custody import (
     read_host_system_source_authority_registry,
 )
-from scripts.quality.learning.fixture import fixture_account, provision_fixture_account
+from scripts.quality.learning.fixture import (
+    FIXTURE_RESERVE_GIB, fixture_account, fixture_publication_budget, provision_fixture_account,
+)
 
 
 class LearningSafetyAuthorityTests(unittest.TestCase):
@@ -37,6 +40,34 @@ class LearningSafetyAuthorityTests(unittest.TestCase):
                                   / "source-authority-signer.json").exists())
                 with self.assertRaises(BilqisError):
                     read_host_system_source_authority_registry()
+
+    def test_fixture_publication_preserves_real_guard_with_explicit_budget(self):
+        from bilqis_mlx.runtime import bamf_first_student as foundation
+        from bilqis_mlx.runtime.disk import assert_headroom
+
+        with TemporaryDirectory(prefix="bilqis-learning-safety-") as directory:
+            root = Path(directory) / "student"
+            required = 256 * 1024**2
+            # Model a smaller hosted volume, not an unlimited or disabled guard.
+            available = 4 * 1024**3
+            usage = SimpleNamespace(free=available)
+
+            def publish(target, prepared, *, reserve_gib):
+                return assert_headroom(target, required_bytes=required, reserve_gib=reserve_gib)
+
+            with patch("shutil.disk_usage", return_value=usage):
+                with self.assertRaisesRegex(RuntimeError, "DISK_BUDGET_EXHAUSTED"):
+                    assert_headroom(root, required_bytes=required)
+                with patch.object(foundation, "publish_initial_generation", Mock(side_effect=publish)) as real:
+                    with fixture_publication_budget(root):
+                        result = foundation.publish_initial_generation(root, object())
+                        self.assertEqual(result["reserve_bytes"], int(FIXTURE_RESERVE_GIB * 1024**3))
+                        with self.assertRaises(ValueError):
+                            foundation.publish_initial_generation(root.parent / "other", object())
+                    real.assert_called_once()
+                with patch("shutil.disk_usage", return_value=SimpleNamespace(free=required)):
+                    with self.assertRaisesRegex(RuntimeError, "DISK_BUDGET_EXHAUSTED"):
+                        assert_headroom(root, required_bytes=required, reserve_gib=FIXTURE_RESERVE_GIB)
 
     def test_fixture_refuses_unscoped_student_root(self):
         with TemporaryDirectory() as directory:
