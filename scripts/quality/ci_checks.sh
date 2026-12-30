@@ -84,6 +84,7 @@ case "${1:-}" in
       bilqis_mlx/runtime/tests/model/parity/test_model_topology.py \
       bilqis_mlx/runtime/tests/model/test_topology_lifecycle.py \
       bilqis_mlx/runtime/tests/custody/test_state_archive.py \
+      bilqis_mlx/runtime/tests/custody/data_plane/inspection/test_quiescent_reader.py \
       bilqis_mlx/learning/_retention/tests/test_whole_student_retention.py \
       scripts/tests/test_release_version.py \
       scripts/tests/test_docs.py \

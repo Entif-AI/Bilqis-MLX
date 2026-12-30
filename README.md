@@ -231,6 +231,8 @@ npm run train -- --human-run --resume --run-dir "$RUN_DIR" \
 
 The current CLI requires `--human-run` as an explicit operator confirmation before mutating training. It is not authentication or a security boundary. `--max-visits 1` is a useful first-session bound, not a permanent training policy. Do not lower the 100 GiB reserve simply to keep a run alive.
 
+Before authorizing a new Atlas source scope, use the [read-only accepted enrollment proposal](docs/specifications/atlas_enrollment_proposal.md) to inspect exact lineage, signer eligibility and existing lease without starting training.
+
 A terminal-launched run stops through its normal interrupt path with Ctrl-C. A run launched through Model Forensics should use **Stop** in Operate so the control plane can bind the interrupt to the exact accepted operation.
 
 ## What a clean clone supplies

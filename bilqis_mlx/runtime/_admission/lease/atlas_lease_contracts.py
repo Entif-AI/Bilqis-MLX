@@ -114,6 +114,16 @@ class AtlasSourceApproval:
             _invalid('BAMF_ATLAS_SOURCE_OR_RIGHTS_HELD')
 
 
+def atlas_approval_scope_matches(registry: SourceAuthorityRegistry, approval_id: str):
+    """Project the exact dependency used by AtlasSourceApproval.verify_signature."""
+    if not isinstance(registry, SourceAuthorityRegistry):
+        _invalid('BAMF_ATLAS_SOURCE_REGISTRY_REQUIRED')
+    if not _name(approval_id):
+        _invalid('BAMF_ATLAS_SOURCE_APPROVAL_INVALID')
+    dependency = DependencyRef(DependencyKind.ARTIFACT, 'atlas-approval:' + approval_id)
+    return dependency, registry.public_scope_matches(dependency)
+
+
 @dataclass(frozen=True)
 class ResourceCeiling:
     max_semantic_banks: int

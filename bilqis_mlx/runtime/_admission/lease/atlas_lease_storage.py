@@ -165,9 +165,19 @@ def _lease_from_json(payload):
         _invalid('BAMF_ATLAS_LEASE_PAYLOAD_INVALID')
 
 
+def _read_lease_json(path: Path, max_bytes=None):
+    if max_bytes is None:
+        return json.loads(path.read_text(encoding='utf-8'))
+    with path.open('rb') as stream:
+        raw = stream.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        _invalid('BAMF_ATLAS_LEASE_READ_FAILED')
+    return json.loads(raw)
+
+
 def _read_atlas_lease(
         run_dir, independently_loaded_run, *, registry, current_authority=True,
-        fixture_authority=True):
+        fixture_authority=True, max_bytes=None):
     directory = _store(run_dir, fixture_authority=fixture_authority)
     reference = directory / 'current.json'
     if reference.is_symlink():
@@ -175,7 +185,7 @@ def _read_atlas_lease(
     if not reference.exists():
         return None
     try:
-        payload = json.loads(reference.read_text(encoding='utf-8'))
+        payload = _read_lease_json(reference, max_bytes)
         if (set(payload) != {'schema', 'run_identity_digest', 'lease_sha256', 'lease_file'}
                 or payload['schema'] != 'bilqis.c07.atlas-lease-reference/v1'
                 or not _sha(payload['lease_sha256'])
@@ -187,7 +197,7 @@ def _read_atlas_lease(
         path = Path(run_dir) / relative
         if path.is_symlink() or not path.is_file():
             _invalid('BAMF_ATLAS_LEASE_REFERENCED_FILE_MISSING')
-        lease = _lease_from_json(json.loads(path.read_text(encoding='utf-8')))
+        lease = _lease_from_json(_read_lease_json(path, max_bytes))
     except (OSError, ValueError, TypeError):
         _invalid('BAMF_ATLAS_LEASE_READ_FAILED')
     if lease.digest() != payload['lease_sha256'] or lease.run_identity != independently_loaded_run:
