@@ -51,8 +51,12 @@ def outcome(panel):
             "teacher_visit":{"visit_id":"v", "run_identity_sha256":"r",
                              "accepted_manifest_sha256":"a"*64, "generation":81,
                              "selection_seed":624, "capability_id":"B.NOT"},
-            "target_panel":{"case_ids":[c.case_id for c in panel.cases]},
-            "decision":{"decision":"REJECT","reason":"NO_MEASURABLE_TARGET_GAIN"},
+            "target_panel":{"case_ids":[c.case_id for c in panel.cases],
+                            "cohort_sha256":panel.expected_case_digest},
+            "context":{"rubric_sha256":"b"*64},
+            "decision":{"decision":"REJECT","reason":"NO_MEASURABLE_TARGET_GAIN",
+                        "parent_generation":"1"*64,
+                        "candidate_generation":"2"*64},
             "attempted_steps":1, "retained_steps":0}
 
 
@@ -84,6 +88,12 @@ def test_exact_semantic_order_paired_margin_and_effective_rate(tmp_path):
         {"case_id":"second", "gold":False, "parent_answer":False, "candidate_answer":False,
          "parent_margin":None, "candidate_margin":None}]
     assert receipt["outcome_sha256"] == "e"*64
+    assert receipt["pair"]["parent_execution_generation"] == "parent"
+    assert receipt["pair"]["candidate_execution_generation"] == "candidate"
+    assert receipt["pair"]["assessment_rubric_sha256"] == "d"*64
+    assert receipt["retention_decision"]["parent_generation"] == "1"*64
+    assert receipt["retention_decision"]["candidate_generation"] == "2"*64
+    assert receipt["teacher_rubric_sha256"] == "b"*64
     digest=receipt.pop("receipt_sha256")
     assert digest==hashlib.sha256(json.dumps(receipt,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
 
@@ -222,3 +232,42 @@ def test_cli_explicit_recording_flag(tmp_path, monkeypatch, flag, strict, expect
     with patch.object(command,"_main",side_effect=fake_main):
         assert command.main(args)==0
     assert not (tmp_path/".trainer-learning-diagnostics").exists()
+
+
+@pytest.mark.parametrize("drift", ["cases", "cohort", "missing", "assessment_rubric"])
+def test_no_paired_margin_without_exact_common_native_panel(tmp_path, drift):
+    item, binding = case(False, "first")
+    panel = cohort(item)
+    native = outcome(panel)
+    parent = assessment(panel, "parent", [False])
+    candidate_result = assessment(panel, "candidate", [False])
+    if drift == "cases":
+        native["target_panel"]["case_ids"] = ["different-case"]
+    elif drift == "cohort":
+        native["target_panel"]["cohort_sha256"] = "f"*64
+    elif drift == "missing":
+        native["target_panel"] = None
+    else:
+        candidate_result.cohort = Record(cases=panel.cases, expected_case_digest=panel.expected_case_digest,
+                                         rubric_sha256="f"*64)
+    with diag.session(tmp_path/"student", enabled=True), diag.candidate():
+        with diag.target("parent", panel, "parent"):
+            diag.observe_output(item.goal, "parent", output(item.goal, binding, "parent", 0.))
+        diag.observe_target_pair(parent, candidate_result)
+        diag.finish(native)
+    receipt, = readback(tmp_path)
+    assert receipt["pair"] is None
+
+
+def test_observed_equal_logits_are_genuine_zero(tmp_path):
+    item, binding = case(False, "first")
+    panel = cohort(item)
+    with diag.session(tmp_path/"student", enabled=True), diag.candidate():
+        with diag.target("parent", panel, "parent"):
+            diag.observe_output(item.goal, "parent", output(item.goal, binding, "parent", 0.))
+        diag.observe_target_pair(assessment(panel, "parent", [False]),
+                                 assessment(panel, "candidate", [False]))
+        diag.finish(outcome(panel))
+    receipt, = readback(tmp_path)
+    assert receipt["pair"]["cases"][0]["parent_margin"] == 0.
+    assert receipt["pair"]["cases"][0]["candidate_margin"] is None

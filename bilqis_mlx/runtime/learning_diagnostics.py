@@ -211,10 +211,11 @@ def observe_target_pair(parent, candidate_assessment):
                                                    case.case_id, terminal),
             })
         attempt.pair = {
-            "cohort_sha256": cohort.expected_case_digest, "rubric_sha256": cohort.rubric_sha256,
+            "cohort_sha256": cohort.expected_case_digest,
+            "assessment_rubric_sha256": cohort.rubric_sha256,
             "case_ids": [case.case_id for case in cohort.cases],
-            "parent_generation": parent.generation_digest,
-            "candidate_generation": candidate_assessment.generation_digest,
+            "parent_execution_generation": parent.generation_digest,
+            "candidate_execution_generation": candidate_assessment.generation_digest,
             "cases": cases,
         }
     except _ERRORS:
@@ -232,19 +233,18 @@ def finish(how):
         pair = attempt.pair
         decision = how["decision"]
         context = how.get("context") or {}
+        # Native HOW candidate identities are not C04 execution generations;
+        # its teacher rubric is not the C05 protection-plan assessment rubric.
+        # Only the native panel census is the common identity domain.
         if pair is not None and (
-                (panel is not None and pair["case_ids"] != panel.get("case_ids"))
-                or (decision.get("parent_generation") is not None
-                    and decision["parent_generation"] != pair["parent_generation"])
-                or (decision.get("candidate_generation") is not None
-                    and decision["candidate_generation"] != pair["candidate_generation"])
-                or (context.get("rubric_sha256") is not None
-                    and context["rubric_sha256"] != pair["rubric_sha256"])):
+                panel is None or pair["case_ids"] != panel.get("case_ids")
+                or pair["cohort_sha256"] != panel.get("cohort_sha256")):
             pair = None
         owner.write({
             "schema": "bilqis.trainer.candidate-learning-diagnostics/v1",
             "outcome_sha256": how["outcome_sha256"], "attempt_id": how["attempt_id"],
             "teacher_visit": how["teacher_visit"], "retention_decision": decision,
+            "teacher_rubric_sha256": context.get("rubric_sha256"),
             "attempted_steps": how["attempted_steps"], "retained_steps": how["retained_steps"],
             "applied_rates": attempt.rates, "pair": pair,
             "margin_semantics": "direct_select_boolean_true_logit_minus_false_logit",

@@ -43,8 +43,12 @@ missing. No extra diagnostic output is written when the flag is off.
   candidate-local step number and actual effective learning rate passed to
   optimizer admission, including the existing optional divide-by-three
   reduction. No rate is invented for an uncompleted update.
-- `pair`: exact target cohort, rubric, case IDs, and both evaluated generation
-  identities. A Boolean question has gold, observed parent/candidate answer,
+- `pair`: exact target cohort, assessment rubric, case IDs, and both C04
+  execution-generation identities. The native HOW target-panel case IDs and
+  exact cohort census digest bind the diagnostic pair. The native decision
+  separately carries native candidate identities and the receipt separately
+  carries the teacher rubric from HOW; neither is in the execution-generation
+  or C05 assessment-rubric identity domain. A Boolean question has gold, observed parent/candidate answer,
   and parent/candidate `TRUE logit − FALSE logit`. Candidate identity is
   established by the existing source-owned direct single `SELECT_BOOLEAN`
   route; semantic labels are mapped through the actual authorized candidate
@@ -54,8 +58,10 @@ missing. No extra diagnostic output is written when the flag is off.
   evaluations. Their numerical margins are captured only from the actual
   live one-decision Boolean output used by the solver. Exact replayed
   cached/non-neural results, missing evidence, non-finite or incompatible
-  outputs produce JSON `null`, never synthetic zero. Paired case, rubric, or
-  generation drift cannot manufacture a paired margin. A zero from two equal
+  outputs produce JSON `null`, never synthetic zero. Paired case census,
+  assessment rubric, or scoped execution-generation drift cannot manufacture
+  a paired margin; if the native panel census is absent or mismatched the whole
+  optional pair is null. A zero from two equal
   observed logits is a valid measurement. A missing pair does not mean no
   learning. Delivered source coordinates establish coverage, not that the
   answer decision received positive unmasked supervision weight. This receipt
