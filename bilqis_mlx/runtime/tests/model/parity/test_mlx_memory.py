@@ -37,7 +37,7 @@ class FakeMlx:
 
     def set_wired_limit(self, value):
         if value > self.working_set or value >= self.total_memory:
-            raise ValueError("wired limit exceeds device working set")
+            Mock(side_effect=ValueError("wired limit exceeds device working set"))()
         previous = self.wired_limit
         self.wired_limit = value
         self.calls.append(("set_wired_limit", value))
