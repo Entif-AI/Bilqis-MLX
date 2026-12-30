@@ -7,7 +7,7 @@ migrate; they are not consulted by generic control flow through grade identity.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, Iterable
 
 from .autonomy import SupplementalEvidenceSpec
 from .model import ProviderDimensionError, ProviderDimensionPolicy, SourceAdapter
@@ -22,6 +22,7 @@ Witness = Callable[..., bool]
 Dependencies = Callable[..., tuple[SupplementalEvidenceSpec, ...]]
 SemanticFootprint = Callable[[dict], tuple[str, ...]]
 WeaknessClassifier = Callable[[dict], object]
+WeaknessDrawHint = Callable[..., Iterable[tuple[int, int]]]
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ class RegisteredSourceAdapter:
     semantic_footprint: SemanticFootprint | None = None
     weakness_classifier: WeaknessClassifier | None = None
     dimension_policies: tuple[ProviderDimensionPolicy, ...] = ()
+    weakness_draw_hint: WeaknessDrawHint | None = None
 
 
 def validate_instructional_constituents(row, *, curriculum, plan,
@@ -81,7 +83,10 @@ class SourceAdapterRegistry:
                 ((adapter.descriptor.weakness_classifier_id is None)
                  != (adapter.weakness_classifier is None)) or
                 (adapter.weakness_classifier is not None
-                 and not callable(adapter.weakness_classifier))):
+                 and not callable(adapter.weakness_classifier)) or
+                (adapter.weakness_draw_hint is not None and
+                 (adapter.weakness_classifier is None or
+                  not callable(adapter.weakness_draw_hint)))):
             raise ValueError("FACTORY_SOURCE_CONSTRUCTOR_AND_CHECKER_REQUIRED")
         policies = adapter.dimension_policies
         if (len({item.dimension_id for item in policies}) != len(policies) or

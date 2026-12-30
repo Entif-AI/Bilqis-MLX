@@ -17,6 +17,7 @@ from bilqis_mlx.runtime.priority_rejection_replay import (
 from bilqis_mlx.semantic_sampling import DEFAULT_BINARY_BALANCE
 from bilqis_mlx.semantics.domains import contract_digest
 from .reference_rehearsal import compile_reference_support, reference_support_row
+from .weakness_search import preservation_draw_candidates
 
 
 _SOURCE_DRAW_EACH = DEFAULT_BINARY_BALANCE.minimum_total
@@ -257,7 +258,7 @@ def _materialize_exact_replay(source_context, plan, reserved_ids):
 @lru_cache(maxsize=64)
 def _warn_missing(capability, signature):
     logging.getLogger(__name__).warning(
-        "BAMF_REHEARSAL_WEAKNESS_SPECIMEN_UNAVAILABLE: %s %.12s, skipping optional row",
+        "BAMF_REHEARSAL_WEAKNESS_SPECIMEN_UNAVAILABLE: %s %.12s, bounded source search exhausted, skipping optional row",
         capability, signature)
 
 
@@ -269,16 +270,17 @@ def _materialize_preservation(source_context, plan, ordinal, reserved):
     preservation, bindings, authorities = [], [], []
     for record in plan.weakness_records:
         weakness = WeaknessClassId.from_record(record["weakness_class"])
-        for attempt in range(16):
-            seed = _seed(plan, "preservation", weakness.class_sha256, ordinal * 16 + attempt)
+        historical = set(record.get("historical_source_ids") or ())
+        for seed, each in preservation_draw_candidates(
+                plan, weakness, ordinal, execution, adapter, _seed, _SOURCE_DRAW_EACH):
             drawn, parent = source_context.draw_bound_rows(
-                seed=seed, capability=plan.target_capability_id, each=_SOURCE_DRAW_EACH)
+                seed=seed, capability=plan.target_capability_id, each=each)
             candidates = tuple(drawn)
-            if (len(candidates) != _SOURCE_DRAW_EACH
+            if (len(candidates) != each
                     or any(row.get("capability") != plan.target_capability_id for row in candidates)):
                 _invalid("BAMF_REHEARSAL_SOURCE_DRAW_INVALID")
             for row in candidates:
-                if row["id"] in reserved:
+                if row["id"] in reserved or row["id"] in historical:
                     continue
                 classified = classify_weakness(adapter, execution, row, provider_descriptor=admitted)
                 if classified is None or classified.class_sha256 != weakness.class_sha256:

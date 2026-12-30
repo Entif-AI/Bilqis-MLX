@@ -97,7 +97,9 @@ workers. Resume defaults: five minutes, 16 steps per visit, batch 32, reserve
 100 GiB, memory ceiling 12 GiB, two source-prefetch workers, sampling on,
 reduced learning rate and taught reference panel on, reference rehearsal off,
 and mastery-debt minimum utility 0. See the operator guide for details and
-overrides.
+overrides. Structural weakness rehearsal uses [bounded, provider-directed source
+search](docs/specifications/structural_weakness_source_search.md) automatically;
+no new launch flags or checkpoint migration are required.
 
 ## Requirements
 
