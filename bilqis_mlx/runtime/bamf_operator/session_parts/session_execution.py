@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from bilqis_mlx.errors import BilqisError, SCHOOL, SEMANTIC_FRAME
 from bilqis_mlx.runtime.logical_batch import BamfLogicalBatchContract
+from bilqis_mlx.runtime.disk import DiskBudgetExhausted
 
 from .session_visit import ResourceRejectedVisit
 from .candidate_execution import candidate_horizon_execution, execute_horizon
@@ -79,6 +80,9 @@ def _observed_visit_attempt(
                 run_authority_binding=run_authority_binding,
                 **({"resource_holds": frozenset(resource_holds)}
                    if resource_holds else {}))
+        except DiskBudgetExhausted:
+            observer.finish("INTERRUPTED")
+            raise
         except BilqisError as error:
             if (error.spec is SEMANTIC_FRAME.BINDING.INVALID
                     and error.context.get("reason") == "BAMF_OPERATOR_IMPLEMENTATION_DRIFT"):
@@ -123,15 +127,19 @@ def _run_visits(
                 break
         attempts += 1
         emit_progress(progress, f"starting visit {attempts}")
-        outcome, resource_rejected, stale_retry_armed = _observed_visit_attempt(
-            run_dir, attempts, reserve_gib=reserve_gib,
-            steps_per_visit=steps_per_visit, batch_size=batch_size,
-            source_prefetch_workers=source_prefetch_workers, progress=progress,
-            source_prefetch_executor=source_prefetch_executor, metrics=metrics,
-            run_authority_binding=run_authority_binding,
-            resource_holds=resource_holds, observer_type=observer_type,
-            emit_progress=emit_progress, visit_fn=visit_fn,
-            stale_retry_armed=stale_retry_armed)
+        try:
+            outcome, resource_rejected, stale_retry_armed = _observed_visit_attempt(
+                run_dir, attempts, reserve_gib=reserve_gib,
+                steps_per_visit=steps_per_visit, batch_size=batch_size,
+                source_prefetch_workers=source_prefetch_workers, progress=progress,
+                source_prefetch_executor=source_prefetch_executor, metrics=metrics,
+                run_authority_binding=run_authority_binding,
+                resource_holds=resource_holds, observer_type=observer_type,
+                emit_progress=emit_progress, visit_fn=visit_fn,
+                stale_retry_armed=stale_retry_armed)
+        except DiskBudgetExhausted as error:
+            status, resource_witness = "DISK_RESERVE_REACHED", error.report
+            break
         if outcome is None:
             emit_progress(
                 progress,
@@ -217,23 +225,31 @@ def operate(
     with (source_pool as source_prefetch_executor, operator_lock(run_dir),
           training_memory_context() if training_memory_context else null_context()):
         _assert_current(run_authority_binding)
-        if before_visits is not None:
-            before_visits(run_dir)
-        (
-            status, visits, accepted, rejected, admission_status,
-            admission_advances, resource_witness, skipped,
-        ) = _run_visits(
-            run_dir, deadline=deadline, max_visits=max_visits,
-            steps_per_visit=steps_per_visit, batch_size=batch_size, reserve_gib=reserve_gib,
-            source_prefetch_workers=source_prefetch_workers, progress=progress,
-            source_prefetch_executor=source_prefetch_executor, metrics=metrics,
-            run_authority_binding=run_authority_binding,
-            resource_snapshot=resource_snapshot, monotonic=monotonic,
-            visit_fn=visit_fn, observer_type=observer_type,
-            emit_progress=emit_progress)
-        if before_stop is not None and status not in {
-                "DISK_RESERVE_REACHED", "OPERATOR_RESTART_REQUIRED"}:
-            before_stop()
+        try:
+            if before_visits is not None:
+                before_visits(run_dir)
+            (
+                status, visits, accepted, rejected, admission_status,
+                admission_advances, resource_witness, skipped,
+            ) = _run_visits(
+                run_dir, deadline=deadline, max_visits=max_visits,
+                steps_per_visit=steps_per_visit, batch_size=batch_size, reserve_gib=reserve_gib,
+                source_prefetch_workers=source_prefetch_workers, progress=progress,
+                source_prefetch_executor=source_prefetch_executor, metrics=metrics,
+                run_authority_binding=run_authority_binding,
+                resource_snapshot=resource_snapshot, monotonic=monotonic,
+                visit_fn=visit_fn, observer_type=observer_type,
+                emit_progress=emit_progress)
+        except DiskBudgetExhausted as error:
+            status, resource_witness = "DISK_RESERVE_REACHED", error.report
+            visits = accepted = rejected = skipped = admission_advances = 0
+            admission_status = None
+        try:
+            if before_stop is not None and status not in {
+                    "DISK_RESERVE_REACHED", "OPERATOR_RESTART_REQUIRED"}:
+                before_stop()
+        except DiskBudgetExhausted as error:
+            status, resource_witness = "DISK_RESERVE_REACHED", error.report
         current, elapsed_seconds, stop_receipt_sha256 = _finalize_stop(
             run_dir, status=status, minutes=minutes, max_visits=max_visits,
             steps_per_visit=steps_per_visit, batch_size=batch_size,

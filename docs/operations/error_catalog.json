@@ -1,6 +1,6 @@
 {
   "legacy_raw_file_count": 303,
-  "legacy_raw_raise_count": 2093,
+  "legacy_raw_raise_count": 2092,
   "legacy_raw_raise_groups": [
     {
       "code_hint": "BOOLEAN_ASSOCIATION_B_GRADE_OWNERSHIP_DRIFT",
@@ -9689,13 +9689,6 @@
       "exception": "ValueError",
       "expression": "'WHOLE_STUDENT_PEAK_SCHEMA_DRIFT'",
       "path": "bilqis_mlx/runtime/_custody/checkpoint_retention.py"
-    },
-    {
-      "code_hint": "DISK_BUDGET_EXHAUSTED",
-      "count": 1,
-      "exception": "RuntimeError",
-      "expression": "'DISK_BUDGET_EXHAUSTED'",
-      "path": "bilqis_mlx/runtime/_custody/disk.py"
     },
     {
       "code_hint": "INVALID_DISK_BUDGET",
