@@ -18,6 +18,9 @@ from bilqis_mlx.runtime.operator_session import MAX_CANDIDATE_HORIZON
 
 MAX_VISITS = 64
 MAX_CASES = 64
+# Prospective parent, fallback parent, and terminal candidate target scopes.
+MAX_TARGET_EVALUATIONS_PER_ATTEMPT = 3
+MAX_MARGIN_OBSERVATIONS = MAX_CASES * MAX_TARGET_EVALUATIONS_PER_ATTEMPT
 MAX_RECORD_BYTES = 32_768
 FLAG = "BILQIS_LEARNING_DIAGNOSTICS"
 _BOOLEAN = frozenset((("Boolean", "TRUE"), ("Boolean", "FALSE")))
@@ -149,12 +152,12 @@ def _boolean_margin(goal, output):
     spec, record, committed = output.plan.decisions[0], output.decisions[0], output.committed[0]
     labels = dict(zip(spec.legal_values, spec.semantic_candidates, strict=True))
     if (record.decision_id != spec.decision_id or committed.decision_id != spec.decision_id
-            or len(labels) != 2 or set(labels.values()) != _BOOLEAN
-            or len(record.candidates) != 2 or set(record.candidates) != set(labels)
+            or len(labels) != len(_BOOLEAN) or set(labels.values()) != _BOOLEAN
+            or len(record.candidates) != len(_BOOLEAN) or set(record.candidates) != set(labels)
             or committed.value not in labels):
         return None
     scores = record.logits.tolist()
-    if len(scores) != 2 or any(type(x) not in (float, int) or not math.isfinite(x) for x in scores):
+    if len(scores) != len(_BOOLEAN) or any(type(x) not in (float, int) or not math.isfinite(x) for x in scores):
         return None
     logits = {labels[value]: score for value, score in zip(record.candidates, scores, strict=True)}
     margin = logits[("Boolean", "TRUE")] - logits[("Boolean", "FALSE")]
@@ -174,7 +177,7 @@ def observe_output(goal, generation, output):
                 or output.plan.generation_binding != expected):
             return
         key = (role, digest, expected, case.case_id)
-        if len(attempt.margins) >= MAX_CASES * 3 or key in attempt.margins:
+        if len(attempt.margins) >= MAX_MARGIN_OBSERVATIONS or key in attempt.margins:
             return
         attempt.margins[key] = _boolean_margin(goal, output)
     except _ERRORS:
