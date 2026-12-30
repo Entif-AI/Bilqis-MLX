@@ -132,7 +132,7 @@ def _refresh_graduation_metadata(board, run_dir):
         return
     lifetime = (*progression, count)
     baseline = getattr(board, "_bamf_grad_baseline", None)
-    if not isinstance(baseline, tuple) or len(baseline) != 3:
+    if not isinstance(baseline, tuple) or len(baseline) != len(lifetime):
         baseline = board._bamf_grad_baseline = lifetime
     current = tuple(max(0, n - old) for n, old in zip(lifetime, baseline))
     board.state["graduations"] = ".".join(map(str, current)) + " / " + ".".join(map(str, lifetime))

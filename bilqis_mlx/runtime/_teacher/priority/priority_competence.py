@@ -235,7 +235,8 @@ def current_competence(parent, cache, release, program, members, rejections):
             prior = reference.get(cap)
             if prior is not None and prior.total != score.total:
                 from bilqis_mlx.runtime.retention.semantic_panel import SIZES
-                if {prior.total, score.total} == {6, SIZES.get(cap)}:
+                from bilqis_mlx.runtime._factory_retention_support import C05_PROBE_EACH
+                if {prior.total, score.total} == {C05_PROBE_EACH, SIZES.get(cap)}:
                     if prior.total == SIZES.get(cap):
                         continue
                     conflicts.discard(cap)

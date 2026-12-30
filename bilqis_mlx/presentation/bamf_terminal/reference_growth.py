@@ -68,7 +68,7 @@ class ReferenceGrowth:
         promotion = panel.get("promotion")
         if promotion and isinstance(panel.get("parent_baseline"), (list, tuple)):
             for entry in panel["parent_baseline"]:
-                if not isinstance(entry, (list, tuple)) or len(entry) != 3:
+                if not isinstance(entry, (list, tuple)) or len(entry) != len(("capability", "correct", "total")):
                     continue
                 cap, correct, total = entry
                 if not (isinstance(cap, str) and type(correct) is int
@@ -112,7 +112,7 @@ class ReferenceGrowth:
             old = self.scores.get(cap)
             current = (after if accepted else before, denominator)
             previous_generation = self.generation - int(accepted and not initial)
-            if old is not None and old.contract[:2] == contract[:2] and old.latest[1] != denominator:
+            if old is not None and old.contract[:-1] == contract[:-1] and old.latest[1] != denominator:
                 # A new panel size starts a new comparison, never a gain or loss.
                 old.start = current if initial else (before, denominator)
                 old.contract = contract
