@@ -7,7 +7,11 @@ proposal surface supporting the separate progression/enrollment work in
 ## Operator command
 
 Use an existing accepted BAMF learner and the exact existing data-plane database
-that owns its protected B13 accepted tip. Stop at a normal operator boundary and
+that owns its protected B13 accepted tip. Pass the canonical absolute database
+path, with no symbolic-link ancestors; for macOS temporary paths use the actual
+`/private/var/...` path rather than its `/var/...` alias. Resolution is the
+operator's explicit path selection; the inspection never follows an alias on the
+operator's behalf. Stop at a normal operator boundary and
 ensure all users of that data plane have closed their ordinary SQLite connections.
 The command requires a quiescent database; it refuses an existing `-wal`, `-shm`
 or `-journal`, a missing database or schema, an unsafe path, or an observed change

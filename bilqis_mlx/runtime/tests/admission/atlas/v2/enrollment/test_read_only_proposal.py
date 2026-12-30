@@ -47,8 +47,9 @@ class ReadOnlyAtlasProposalTests(DataPlaneCase):
         return report
 
     def test_real_genesis_absent_and_valid_lease_readback_without_writes(self):
-        run = self.root / 'run'
-        path = self.root / 'plane.sqlite3'
+        root = self.root.resolve(strict=True)
+        run = root / 'run'
+        path = root / 'plane.sqlite3'
         with shape_patch(), patch.object(mlx_checkpoint, 'assert_headroom'):
             pointer = publish_genesis(run, run_seed=543, source_authority_registry=_REGISTRY)
         close_data_planes()

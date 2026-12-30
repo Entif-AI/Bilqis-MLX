@@ -17,7 +17,7 @@ def _fingerprint(root):
 class QuiescentReaderTests(unittest.TestCase):
     def test_reads_real_archive_objects_and_nodes_without_mutation(self):
         with TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve(strict=True)
             path = root / 'plane.sqlite3'
             plane = DataPlane(path)
             node, obj = b'accepted-manifest-fixture', b'correction-frontier-fixture'
@@ -34,7 +34,7 @@ class QuiescentReaderTests(unittest.TestCase):
 
     def test_live_wal_or_missing_db_refuses_without_creating_files(self):
         with TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve(strict=True)
             path = root / 'plane.sqlite3'
             with self.assertRaisesRegex(ValueError, 'READ_ONLY_INSPECTION_INVALID'):
                 with open_quiescent_data_plane(path):
@@ -50,9 +50,26 @@ class QuiescentReaderTests(unittest.TestCase):
             finally:
                 writer.close()
 
+    def test_ancestor_alias_is_refused_but_exact_existing_path_is_readable(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve(strict=True)
+            real = root / 'physical'
+            real.mkdir()
+            path = real / 'plane.sqlite3'
+            DataPlane(path).close()
+            alias = root / 'alias'
+            alias.symlink_to(real, target_is_directory=True)
+            before = _fingerprint(real)
+            with self.assertRaisesRegex(ValueError, 'EXISTING_FILE_REQUIRED'):
+                with open_quiescent_data_plane(alias / path.name):
+                    self.fail('aliased data plane must not be opened')
+            with open_quiescent_data_plane(path):
+                pass
+            self.assertEqual(_fingerprint(real), before)
+
     def test_missing_archive_lock_is_not_created_by_read(self):
         with TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve(strict=True)
             path = root / 'plane.sqlite3'
             plane = DataPlane(path)
             raw = b'fixture object'
@@ -79,7 +96,7 @@ class QuiescentReaderTests(unittest.TestCase):
 
     def test_live_writer_arrival_invalidates_proposal_snapshot(self):
         with TemporaryDirectory() as directory:
-            path = Path(directory) / 'plane.sqlite3'
+            path = Path(directory).resolve(strict=True) / 'plane.sqlite3'
             DataPlane(path).close()
             writer = None
             try:
