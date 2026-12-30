@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from bilqis_mlx.runtime import learning_diagnostics
 
 
 @dataclass(frozen=True)
@@ -156,64 +157,69 @@ def visit(
         record_cadence_attempt=None, resource_holds=frozenset()):
     from .evidence_mode import strict_mode_enabled
     strict = strict_mode_enabled()
-    prepared = prepare_visit(
-        run_dir, steps_per_visit=steps_per_visit, batch_size=batch_size,
-        reserve_gib=reserve_gib,
-        progress=progress,
-        source_prefetch_workers=source_prefetch_workers,
-        source_prefetch_executor=source_prefetch_executor,
-        source_prefetch_metrics=source_prefetch_metrics,
-        **({"observer": observer} if observer is not None else {}),
-        **({"resource_holds": resource_holds} if resource_holds else {}))
-    if prepared.status in _TERMINAL_PREPARED_STATUSES:
-        return prepared.status
-    from bilqis_mlx.runtime.bamf_bundle.publication.preflight import (
-        PERFECT_TARGET_SKIPPED, record_perfect_target_skip,
-    )
-    if prepared.status == PERFECT_TARGET_SKIPPED:
-        _assert_current(run_authority_binding)
-        record_perfect_target_skip(run_dir, prepared.parent, prepared.preflight)
-        cadence = _cadence(prepared.selection)
-        if cadence is not None and record_cadence_attempt is not None:
-            record_cadence_attempt(run_dir, cadence, prepared.capability,
-                                   PERFECT_TARGET_SKIPPED)
-        if observer is not None:
-            correct, total = prepared.preflight.assessment.score(prepared.capability)
-            observer.update(
-                capability_id=prepared.capability, candidate_step=0,
-                candidate_optimizer_step=prepared.parent.retained_state.optimizer_step,
-                retention_target={"state": "MEASURED", "before": correct,
-                                  "after": None, "total": total},
-                retention_reason=PERFECT_TARGET_SKIPPED)
-        return PERFECT_TARGET_SKIPPED
-    if prepared.status == "RESOURCE_REJECTED":
-        if observer is not None:
-            stage = getattr(observer, "stage", None)
-            (stage if callable(stage) else observer.update)(phase="REJECTING")
-        if strict:
-            with measure_phase(observer, "rejection_wall_seconds"):
+    with learning_diagnostics.candidate(enabled=not strict):
+        prepared = prepare_visit(
+            run_dir, steps_per_visit=steps_per_visit, batch_size=batch_size,
+            reserve_gib=reserve_gib,
+            progress=progress,
+            source_prefetch_workers=source_prefetch_workers,
+            source_prefetch_executor=source_prefetch_executor,
+            source_prefetch_metrics=source_prefetch_metrics,
+            **({"observer": observer} if observer is not None else {}),
+            **({"resource_holds": resource_holds} if resource_holds else {}))
+        if prepared.status in _TERMINAL_PREPARED_STATUSES:
+            return prepared.status
+        from bilqis_mlx.runtime.bamf_bundle.publication.preflight import (
+            PERFECT_TARGET_SKIPPED, record_perfect_target_skip,
+        )
+        if prepared.status == PERFECT_TARGET_SKIPPED:
+            _assert_current(run_authority_binding)
+            record_perfect_target_skip(run_dir, prepared.parent, prepared.preflight)
+            cadence = _cadence(prepared.selection)
+            if cadence is not None and record_cadence_attempt is not None:
+                record_cadence_attempt(run_dir, cadence, prepared.capability,
+                                       PERFECT_TARGET_SKIPPED)
+            if observer is not None:
+                correct, total = prepared.preflight.assessment.score(prepared.capability)
+                observer.update(
+                    capability_id=prepared.capability, candidate_step=0,
+                    candidate_optimizer_step=prepared.parent.retained_state.optimizer_step,
+                    retention_target={"state": "MEASURED", "before": correct,
+                                      "after": None, "total": total},
+                    retention_reason=PERFECT_TARGET_SKIPPED)
+            return PERFECT_TARGET_SKIPPED
+        if prepared.status == "RESOURCE_REJECTED":
+            if observer is not None:
+                stage = getattr(observer, "stage", None)
+                (stage if callable(stage) else observer.update)(phase="REJECTING")
+            if strict:
+                with measure_phase(observer, "rejection_wall_seconds"):
+                    return _record_resource_rejection(
+                        run_dir, prepared, record_rejection, run_authority_binding)
+            else:
                 return _record_resource_rejection(
                     run_dir, prepared, record_rejection, run_authority_binding)
-        else:
-            return _record_resource_rejection(
-                run_dir, prepared, record_rejection, run_authority_binding)
-    if not prepared.decision.accepted:
-        if observer is not None:
-            stage = getattr(observer, "stage", None)
-            (stage if callable(stage) else observer.update)(phase="REJECTING")
-        if strict:
-            with measure_phase(observer, "rejection_wall_seconds"):
-                return _record_candidate_rejection(
+        if not prepared.decision.accepted:
+            if observer is not None:
+                stage = getattr(observer, "stage", None)
+                (stage if callable(stage) else observer.update)(phase="REJECTING")
+            if strict:
+                with measure_phase(observer, "rejection_wall_seconds"):
+                    outcome = _record_candidate_rejection(
+                        run_dir, prepared, record_rejection, record_cadence_attempt)
+            else:
+                outcome = _record_candidate_rejection(
                     run_dir, prepared, record_rejection, record_cadence_attempt)
         else:
-            return _record_candidate_rejection(
-                run_dir, prepared, record_rejection, record_cadence_attempt)
-    return _publish_accepted(
-        run_dir, reserve_gib, prepared, progress=progress, observer=observer,
-        run_authority_binding=run_authority_binding, accept_publish=accept_publish,
-        measure_phase=measure_phase, emit_progress=emit_progress,
-        record_cadence_attempt=record_cadence_attempt,
-        load_generation=load_generation)
+            outcome = _publish_accepted(
+                run_dir, reserve_gib, prepared, progress=progress, observer=observer,
+                run_authority_binding=run_authority_binding, accept_publish=accept_publish,
+                measure_phase=measure_phase, emit_progress=emit_progress,
+                record_cadence_attempt=record_cadence_attempt,
+                load_generation=load_generation)
+        if learning_diagnostics.active():
+            learning_diagnostics.finish(prepared.how_outcome)
+        return outcome
 
 
 __all__ = ("visit",)

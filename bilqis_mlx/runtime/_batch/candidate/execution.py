@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import time
 from bilqis_mlx.profiling import diagnostic_clock
+from bilqis_mlx.runtime import learning_diagnostics
 
 from bilqis_mlx.runtime.bamf_bundle import is_authenticated_generation_feature_context
 from bilqis_mlx.runtime.bamf_bundle.admission import (
@@ -67,12 +68,16 @@ def _learning_first_admit(parent, cache, candidate, gradient, teacher_hparams,
     if os.environ.get("BILQIS_REDUCED_LEARNING_RATE") == "1":
         teacher_hparams = replace(
             teacher_hparams, learning_rate=teacher_hparams.learning_rate / 3)
-    return learning_first_candidate_step(
+    result = learning_first_candidate_step(
         candidate, gradient.gradients, loss_executions, group_eligible,
         teacher_hparams, primary_delivery=tuple(primary),
         training_source_coordinates=tuple(sorted(set(coordinates))),
         spec=parent.topology, extents=parent.extents,
         max_norm=max_norm, numeric_observation=numeric_observation)
+    if learning_diagnostics.active():
+        learning_diagnostics.observe_applied_rate(
+            teacher_hparams.learning_rate, candidate.update_steps, result.update_steps)
+    return result
 
 
 def _realized_candidate_cost(*args, **kwargs):

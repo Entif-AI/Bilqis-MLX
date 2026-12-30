@@ -91,6 +91,13 @@ RUN_DIR="$HOME/Code/bilqis-mlx-runs/ascendant" npm run student:resume -- ascenda
 npm run student:resume -- ascendant --minutes 90 --no-profile-sampling
 ```
 
+For bounded learning diagnosis, enable
+`BILQIS_LEARNING_DIAGNOSTICS=1 npm run student:resume -- ascendant --minutes 5`
+to capture actual applied learning rates and signed Boolean target margins
+from existing inference. The flag defaults off and is disabled in strict mode.
+See [candidate learning diagnostics](docs/specifications/candidate_learning_diagnostics.md)
+for receipt location, bounds, and interpretation.
+
 Initialization defaults: BAMF-0.2 topology, seed 543, AdamW learning rate
 0.0007, betas 0.88/0.97, epsilon 1e-7, weight decay 0.03, and two source-prefetch
 workers. Resume defaults: five minutes, 16 steps per visit, batch 32, reserve
