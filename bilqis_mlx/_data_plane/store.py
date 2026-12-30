@@ -54,6 +54,20 @@ class DataPlaneStoreMixin:
                 (str(SCHEMA_VERSION),))
         elif int(row[0]) != SCHEMA_VERSION:
             raise ValueError(DataPlaneError.SCHEMA_UNSUPPORTED.value)
+        self._ensure_event_count_column()
+
+    def _ensure_event_count_column(self):
+        # Additive nullable state keeps an old writer compatible: its six-field
+        # frontier replacement resets the count for one-time rehydration.
+        def missing():
+            return "indexed_events" not in {row[1] for row in
+                    self._db.execute("PRAGMA table_info(event_ledgers)")}
+        if missing():
+            with self.transaction():
+                # A concurrent opener may have migrated before our write lock.
+                if missing():
+                    self._db.execute("ALTER TABLE event_ledgers ADD COLUMN "
+                                     "indexed_events INTEGER CHECK(indexed_events >= 0)")
 
     def database_file_identity(self) -> tuple[int, int] | None:
         """File identity, not a substitute for database/authority validation."""
