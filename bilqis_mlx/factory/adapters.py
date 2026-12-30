@@ -281,3 +281,9 @@ class SourceAdapterRegistry:
         if len(set(identities)) != len(identities):
             raise ValueError("FACTORY_EVIDENCE_DEPENDENCY_DUPLICATE")
         return tuple(result)
+
+
+# Source-owned coverage stays outside generic planning and retention.
+from bilqis_mlx.source_adapters._school.panels import (
+    SIZES as instructional_panel_sizes, covers as covers_instruction,
+)

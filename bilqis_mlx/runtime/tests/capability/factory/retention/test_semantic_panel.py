@@ -2,7 +2,8 @@
 from itertools import product
 from types import SimpleNamespace
 
-from bilqis_mlx.runtime.retention.semantic_panel import OPS, SIZES, covers, reference_draw
+from bilqis_mlx.source_adapters._school.panels import OPS
+from bilqis_mlx.runtime.retention.semantic_panel import SIZES, covers, reference_draw
 
 
 def test_all_foundation_panels_are_complete_and_replayable():
