@@ -105,7 +105,9 @@ def measure(root):
         a = np.asarray(tensor)
         return float(np.linalg.norm(a - a.mean(0)) / max(np.linalg.norm(a), 1e-12))
 
-    with training_memory_policy(mx, ceiling_bytes=12 * 2**30), evidence_mode(strict=False):
+    with training_memory_policy(mx, ceiling_bytes=12 * 2**30) as memory_policy, evidence_mode(strict=False):
+        print("FIXTURE_MEMORY_POLICY", {key: memory_policy[key] for key in (
+            "memory_ceiling_bytes", "wired_limit_bytes", "device_working_set_bytes")}, flush=True)
         host = session.AcceptedRuntimeHost(root)
         with patch.object(session, "AcceptedRuntimeHost", return_value=host):
             parent, ctx, atlas, _ = session._execution_context(root)
