@@ -99,7 +99,10 @@ reduced learning rate and taught reference panel on, reference rehearsal off,
 and mastery-debt minimum utility 0. See the operator guide for details and
 overrides. Structural weakness rehearsal uses [bounded, provider-directed source
 search](docs/specifications/structural_weakness_source_search.md) automatically;
-no new launch flags or checkpoint migration are required.
+no new launch flags or checkpoint migration are required. For an explicitly
+attached macOS bounded disk image, see the
+[bounded run-volume disk budget](docs/specifications/bounded_run_disk_budget.md)
+for isolated launch settings and the independently protected host reserve.
 
 ## Requirements
 
