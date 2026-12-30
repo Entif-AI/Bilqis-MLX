@@ -43,7 +43,7 @@ def _effective_account_home() -> tuple[int, str]:
     return euid, home
 
 
-def _open_account_file(filename: str, *, max_bytes: int) -> int:
+def _open_account_file(filename: str, *, max_bytes: int, read_only: bool = False) -> int:
     if type(max_bytes) is not int or max_bytes <= 0:
         _fail()
     euid, home = _effective_account_home()
@@ -51,7 +51,7 @@ def _open_account_file(filename: str, *, max_bytes: int) -> int:
     try:
         lock_fd = os.open(
             os.path.join(authority_dir, _LIFECYCLE_LOCK_FILE),
-            os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW,
+            (os.O_RDONLY if read_only else os.O_RDWR | os.O_CREAT) | os.O_NOFOLLOW,
             0o600,
         )
     except FileNotFoundError:
@@ -66,7 +66,10 @@ def _open_account_file(filename: str, *, max_bytes: int) -> int:
         if (not stat.S_ISREG(lock_info.st_mode) or lock_info.st_uid != euid
                 or lock_info.st_mode & _NON_OWNER_PERMISSION_MASK):
             _fail()
-        fcntl.flock(lock_fd, fcntl.LOCK_SH)
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_SH | (fcntl.LOCK_NB if read_only else 0))
+        except BlockingIOError:
+            _fail()
         transaction_path = os.path.join(authority_dir, _TRANSACTION_FILE)
         # Lifecycle-managed writes publish a transaction marker before replacing any
         # authority file. Holding the shared lock makes marker-check + file-open one
@@ -96,9 +99,9 @@ def _open_account_file(filename: str, *, max_bytes: int) -> int:
         os.close(lock_fd)
 
 
-def open_host_source_authority_registry_fd(*, max_bytes: int) -> int:
+def open_host_source_authority_registry_fd(*, max_bytes: int, read_only: bool = False) -> int:
     """Open the fixed per-account registry; callers cannot provide a path."""
-    return _open_account_file(_REGISTRY_FILE, max_bytes=max_bytes)
+    return _open_account_file(_REGISTRY_FILE, max_bytes=max_bytes, read_only=read_only)
 
 
 def open_host_source_authority_signer_fd(*, max_bytes: int) -> int:
