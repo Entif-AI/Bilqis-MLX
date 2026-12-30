@@ -208,12 +208,12 @@ def store_accepted_authority_checkpoint(
 
 
 def load_accepted_authority_checkpoint(
-        checkpoint_sha256: str) -> AcceptedAuthorityCheckpoint:
+        checkpoint_sha256: str, *, reader=None) -> AcceptedAuthorityCheckpoint:
     """Load and content-verify one immutable checkpoint by exact identity."""
     if not _hex(checkpoint_sha256):
         invalid("BAMF_ACCEPTED_AUTHORITY_CHECKPOINT_INVALID")
     try:
-        row = data_plane()._accepted_authority_checkpoint(checkpoint_sha256)
+        row = (data_plane() if reader is None else reader)._accepted_authority_checkpoint(checkpoint_sha256)
     except ValueError as error:
         invalid(str(error))
     if row is None:
@@ -228,15 +228,16 @@ def load_accepted_authority_checkpoint(
 
 
 def read_protected_accepted_authority_tip(
-        run_id: str) -> AcceptedAuthorityCheckpoint | None:
+        run_id: str, *, reader=None) -> AcceptedAuthorityCheckpoint | None:
     """Read the B13-protected current checkpoint without using generic references."""
     if not isinstance(run_id, str) or not run_id:
         invalid("BAMF_ACCEPTED_AUTHORITY_CHECKPOINT_INVALID")
-    row = data_plane()._accepted_authority_tip(run_id)
+    row = (data_plane() if reader is None else reader)._accepted_authority_tip(run_id)
     if row is None:
         return None
     checkpoint_sha256, generation = row
-    checkpoint = load_accepted_authority_checkpoint(checkpoint_sha256)
+    checkpoint = (load_accepted_authority_checkpoint(checkpoint_sha256) if reader is None else
+                  load_accepted_authority_checkpoint(checkpoint_sha256, reader=reader))
     if checkpoint.run_id != run_id or checkpoint.generation != generation:
         invalid("BAMF_ACCEPTED_AUTHORITY_TIP_DRIFT")
     return checkpoint

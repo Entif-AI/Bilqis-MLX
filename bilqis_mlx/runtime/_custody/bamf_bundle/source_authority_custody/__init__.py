@@ -24,20 +24,30 @@ _TRUST_ROOT_MISMATCH = "BAMF_C09_SOURCE_AUTHORITY_TRUST_ROOT_MISMATCH"
 
 
 @contextlib.contextmanager
-def source_authority_registry_lock(run_dir: Path):
+def source_authority_registry_lock(run_dir: Path, *, read_only: bool = False):
     """Serialize the project-owned trust-root provisioner with authority leases."""
-    from ..publication.storage import _require_run_root
+    from ..publication.storage import _require_existing_run_root, _require_run_root
 
     root = Path(run_dir)
-    _require_run_root(root)
+    (_require_existing_run_root if read_only else _require_run_root)(root)
     path = root / SOURCE_AUTHORITY_REGISTRY_LOCK
     if path.is_symlink():
         invalid("BAMF_C09_SOURCE_AUTHORITY_TRUST_ROOT_INVALID")
-    fd = os.open(
-        path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
+        fd = os.open(path, (os.O_RDONLY if read_only else os.O_RDWR | os.O_CREAT)
+                     | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    except OSError:
+        if not read_only:
+            raise
+        invalid("BAMF_C09_SOURCE_AUTHORITY_TRUST_ROOT_INVALID")
+    try:
+        if read_only:
+            info = os.fstat(fd)
+            named = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or (info.st_dev, info.st_ino) != (named.st_dev, named.st_ino):
+                invalid("BAMF_C09_SOURCE_AUTHORITY_TRUST_ROOT_INVALID")
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, (fcntl.LOCK_SH if read_only else fcntl.LOCK_EX) | fcntl.LOCK_NB)
         except BlockingIOError:
             invalid("BAMF_C09_SOURCE_AUTHORITY_WRITER_ACTIVE")
         yield
@@ -104,11 +114,12 @@ def _bind_host_source_authority_registry(run_dir: Path, correction_frontier):
     }
 
 
-def read_host_system_source_authority_registry():
+def read_host_system_source_authority_registry(*, read_only: bool = False):
     """Read the one fixed account-scoped C09 root without a caller-selected path."""
     from .._darwin_source_authority import open_host_source_authority_registry_fd
 
-    fd = open_host_source_authority_registry_fd(max_bytes=_MAX_REGISTRY_BYTES)
+    fd = (open_host_source_authority_registry_fd(max_bytes=_MAX_REGISTRY_BYTES, read_only=True)
+          if read_only else open_host_source_authority_registry_fd(max_bytes=_MAX_REGISTRY_BYTES))
     try:
         info = os.fstat(fd)
         chunks = []
@@ -163,7 +174,7 @@ def _registry_from_binding(record, digest):
 
 
 def resolve_source_authority_registry(
-        run_dir: Path, correction_frontier: Mapping[str, object]):
+        run_dir: Path, correction_frontier: Mapping[str, object], *, read_only: bool = False):
     """Resolve C09 from authenticated custody metadata, never caller branch selection."""
     (origin_present, origin, record_present, record,
      digest_present, digest) = _binding_parts(correction_frontier)
@@ -173,7 +184,8 @@ def resolve_source_authority_registry(
         if not record_present or not digest_present:
             invalid(_BINDING_REQUIRED)
         candidate = _registry_from_binding(record, digest)
-        trusted = read_host_system_source_authority_registry()
+        trusted = (read_host_system_source_authority_registry(read_only=True)
+                   if read_only else read_host_system_source_authority_registry())
         if candidate != trusted or candidate.digest != trusted.digest:
             invalid(_TRUST_ROOT_MISMATCH)
         return trusted
@@ -183,7 +195,7 @@ def resolve_source_authority_registry(
         return None
     if record is None or digest is None:
         invalid(_BINDING_INVALID)
-    with source_authority_registry_lock(run_dir):
+    with source_authority_registry_lock(run_dir, read_only=read_only):
         return _require_provisioned_source_authority_registry_unlocked(
             run_dir, correction_frontier)
 

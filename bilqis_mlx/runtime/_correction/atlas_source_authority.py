@@ -138,6 +138,20 @@ class SourceAuthorityRegistry:
             _invalid("BAMF_C09_SOURCE_AUTHORITY_REGISTRY_INVALID")
         return registry
 
+    @staticmethod
+    def _matching_scopes(authority, dependency_kind, dependency_key):
+        return tuple(scope for scope in authority.allowed_scopes
+                     if scope.kind is dependency_kind
+                     and dependency_key.startswith(scope.key_prefix))
+
+    def public_scope_matches(self, dependency: DependencyRef) -> tuple:
+        """Return only public keys and exact matching scopes; this grants no authority."""
+        if not isinstance(dependency, DependencyRef):
+            _invalid("BAMF_SOURCE_AUTHORITY_INPUT_INVALID")
+        matches = ((key, self._matching_scopes(key, dependency.kind, dependency.key))
+                   for key in self.keys)
+        return tuple((key, scopes) for key, scopes in matches if scopes)
+
     def _require(
         self, owner_id: str, dependency_kind: DependencyKind,
         dependency_key: str,
@@ -150,11 +164,7 @@ class SourceAuthorityRegistry:
         if (claimed_public_key_hex is not None
                 and claimed_public_key_hex != authority.public_key_hex):
             _invalid("BAMF_C09_SOURCE_AUTHORITY_KEY_MISMATCH")
-        if not any(
-            scope.kind is dependency_kind
-            and dependency_key.startswith(scope.key_prefix)
-            for scope in authority.allowed_scopes
-        ):
+        if not self._matching_scopes(authority, dependency_kind, dependency_key):
             _invalid("BAMF_C09_SOURCE_AUTHORITY_SCOPE_MISMATCH")
         return authority
 
