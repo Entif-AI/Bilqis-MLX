@@ -211,12 +211,83 @@ def bind_authorized_subset_rows(
         capability=authority.capability_id)
 
 
+@dataclass(frozen=True)
+class _ReferenceDelivery:
+    """Transport receipt only. Neither draw authorizes the other draw's rows."""
+    primary: SourceBatchAuthority
+    reference: SourceBatchAuthority
+    reference_indices: tuple
+    content_sha256: str
+
+    @property
+    def source_family_id(self):
+        return contract_digest(("reference-delivery/v1", self.primary.source_family_id,
+                                self.reference.source_family_id, self.reference_indices))
+
+
+def bind_reference_primary_rows(context, primary, authority, reference, reference_authority):
+    batch, _ = plan_reference_delivery(context, primary, authority, reference, reference_authority)
+    return batch
+
+
+def plan_reference_delivery(context, primary, authority, reference, reference_authority):
+    """Authenticate both draws before selecting a fixed-size primary lesson."""
+    primary, reference = tuple(primary), tuple(reference)
+    require_bound_rows(context, primary, authority)
+    require_bound_rows(context, reference, reference_authority)
+    original = primary, authority, authority.seed
+    mixed = authority.source_family_id != reference_authority.source_family_id
+    if authority.capability_id != reference_authority.capability_id:
+        return original, "family_mismatch"
+    if mixed and (authority.seed == reference_authority.seed or any(
+            row.get("source_family_seed") != draw.seed
+            for rows, draw in ((primary, authority), (reference, reference_authority))
+            for row in rows)):
+        return original, "family_mismatch"
+    by_id = {row["id"]: row for row in reference}
+    if len(by_id) != len(reference) or len({r["id"] for r in primary}) != len(primary):
+        return original, "content_mismatch"
+    reference_ids = by_id.keys()
+    present = {row["id"] for row in primary}
+    missing = tuple(row for row in reference if row["id"] not in present)
+    replaceable = [i for i in range(len(primary) - 1, 5, -1)
+                   if primary[i]["id"] not in reference_ids]
+    if len(replaceable) < len(missing):
+        return original, "capacity"
+    result = list(primary)
+    for i, row in enumerate(primary):
+        other = by_id.get(row["id"])
+        if other is None:
+            continue
+        # Overlap can differ in draw provenance alone. Keep the exact reference copy.
+        ignored = _DERIVED_ROW_KEYS
+        if mixed:
+            ignored = ignored | {"source_family_id", "source_family_seed"}
+        if (row.keys() - ignored != other.keys() - ignored
+                or any(row[k] != other[k] for k in row.keys() - ignored)):
+            return original, "content_mismatch"
+        result[i] = other
+    for row in missing:
+        index = next((i for i in replaceable if primary[i].get("gold") == row.get("gold")),
+                     replaceable[0])
+        replaceable.remove(index)
+        result[index] = row
+    result = tuple(result)
+    if mixed:
+        indices = tuple(i for i, row in enumerate(result) if row["id"] in reference_ids)
+        receipt = _ReferenceDelivery(authority, reference_authority, indices,
+                                     source_content_digest(result))
+    else:
+        receipt = _issue(context, result, seed=authority.seed, capability=authority.capability_id)
+    return (result, receipt, authority.seed), "reference"
+
+
 # Preserve the historical import identity while implementation lives in this owner module.
 SourceBatchAuthority.__module__ = "bilqis_mlx.runtime._source.source_execution"
 
 __all__ = (
     "SourceBatchAuthority", "bind_authorized_subset_rows", "bind_delivery_rows",
     "bind_prequalified_delivery_rows", "bind_rows", "draw_bound_rows",
-    "draw_distinct_priority_rows",
+    "plan_reference_delivery", "draw_distinct_priority_rows", "bind_reference_primary_rows",
     "require_bound_rows", "source_content_digest",
 )

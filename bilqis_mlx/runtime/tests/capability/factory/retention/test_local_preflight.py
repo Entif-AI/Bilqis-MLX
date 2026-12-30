@@ -15,7 +15,7 @@ from bilqis_mlx.runtime.retention import local_preflight as pre
 from bilqis_mlx.runtime.tests.capability.capability_retention_helpers import _cases, _solver, PARENT
 
 
-def _fixture(monkeypatch, measured, perfect):
+def _fixture(monkeypatch, measured, perfect, *, strict=False):
     cases, contexts = _cases('target', 'grade', pre.C05_PROBE_EACH, 'fresh')
     rows = tuple({'id': c.case_id, 'capability': 'target',
                   'source_family_id': 'family', 'episode_id': c.case_id} for c in cases)
@@ -37,7 +37,9 @@ def _fixture(monkeypatch, measured, perfect):
                                     '9'*64, 0, 'cursor', 'target', 'policy')
     cadence = {'phase_sha256': 'f'*64, 'run_id': 'run', 'cadence_sha256': 'a'*64,
                'authorized_capability_ids': ['target']}
-    selection = N(status='TEACHER_SELECTED', visit=N(identity=identity))
+    selection = N(status='TEACHER_SELECTED', visit=N(identity=identity),
+                  offer=N(capability_id='target', source_seed=37, source_each=len(rows),
+                          rows=lambda: rows))
     monkeypatch.setattr(priority, 'require_priority_cadence_authorization', lambda _: N(
         authorized_capability_ids=('target',), to_record=lambda: cadence))
     monkeypatch.setattr(owner, 'bind_current_retention_protection_plan', Mock())
@@ -49,9 +51,10 @@ def _fixture(monkeypatch, measured, perfect):
     monkeypatch.setattr(pre, '_instruments', lambda *a, **kw: tuple(N(case=c) for c in cases))
     solver = Mock(return_value=(_solver(contexts, {c.case_id for c in cases[:len(cases) if perfect else 1]}), PARENT))
     monkeypatch.setattr(pre, 'factory_complete_solver', solver)
-    source = N(release=release, draw_rows=lambda **kw: rows,
+    source = N(release=release, draw_rows=Mock(side_effect=AssertionError('target must not redraw')),
+               draw_bound_rows=Mock(return_value=(rows, N(content_sha256='b'*64))),
                _accepted_feature_context=N(features=N(semantic_release='7'*64)))
-    with evidence_mode(strict=False):
+    with evidence_mode(strict=strict):
         issued = pre.prepare_factory_target_preflight(source, parent, cache, 'artifact', selection, 1)
     return issued, parent, cache, release, plan, target, solver
 
@@ -74,12 +77,8 @@ def test_only_measured_perfect_target_skips(monkeypatch, measured, perfect, skip
                                         replace(cohort, rubric_sha256='0'*64), issued.coverage)
 
 
-def test_seed_changes_only_with_attempt_identity_and_unissued_token_fails(monkeypatch):
-    issued, _, _, release, plan, target, _ = _fixture(monkeypatch, True, False)
-    seed = pre.prospective_seed(release, issued.visit, issued.cadence, 1, plan, target)
-    assert seed == pre.prospective_seed(release, issued.visit, issued.cadence, 1, plan, target)
-    assert seed != pre.prospective_seed(release, issued.visit, issued.cadence, 2, plan, target)
-    assert seed != pre.prospective_seed(release, issued.visit, {'phase_sha256': '0'*64}, 1, plan, target)
+def test_unissued_preflight_token_fails(monkeypatch):
+    issued, *_ = _fixture(monkeypatch, True, False)
     with pytest.raises(BilqisError):
         pre.require_preflight(replace(issued))
 
@@ -117,6 +116,54 @@ def _skip_replay_fixture(monkeypatch, tmp_path):
     return issued, parent, cache, plane, journal, active_grade_cadence_replay
 
 
+def _authenticated_historical_skip(journal, event, parent, manifest):
+    from bilqis_mlx.runtime.bamf_bundle.feature.historical_custody import HistoricalBamfBundle
+    historical = HistoricalBamfBundle(
+        manifest={"run_id": parent.run_id, "generation": parent.generation,
+                  "optimizer": {"step": parent.retained_state.optimizer_step}},
+        topology=None, extents=None, provenance=None, optimizer_hyperparameters=None,
+        records={"outbox": [], "teacher_state": parent.teacher_state,
+                 "correction_frontier": parent.correction_frontier,
+                 "evaluation_contract": parent.evaluation_contract,
+                 "baseline_evidence": parent.baseline_evidence},
+        run_identity=parent.run_identity, accepted_candidate_identity_sha256='9'*64)
+    assert journal.authenticate_perfect_target_skip(
+        event, historical, manifest)['parent_correct'] == pre.C05_PROBE_EACH
+    for foreign in (None, '0'*64):
+        with pytest.raises(BilqisError):
+            journal.authenticate_perfect_target_skip(
+                event, replace(historical, accepted_candidate_identity_sha256=foreign),
+                manifest)
+    return historical
+
+
+def _assert_missing_teacher_witness_policy(monkeypatch, tmp_path, plane, journal, replay, event, parent, historical, manifest):
+    with pytest.raises(BilqisError):
+        journal.authenticate_perfect_target_skip(
+            event, parent, manifest)
+    with pytest.raises(BilqisError):
+        journal.authenticate_perfect_target_skip(
+            event, historical, manifest)
+    with pytest.raises(journal.HistoricalPerfectSkipUnavailable):
+        journal.authenticate_perfect_target_skip(
+            event, historical, manifest,
+            allow_missing_historical_witness=True)
+    with pytest.raises(BilqisError):
+        journal.authenticate_perfect_target_skip(
+            event, parent, manifest,
+            allow_missing_historical_witness=True)
+    tip = N(run_id=parent.run_id, generation=2, outbox=())
+    monkeypatch.setattr(replay, '_accepted_chain', lambda _: {
+        1: (historical, manifest), 2: (tip, '2'*64)})
+    monkeypatch.setattr(replay, '_current_accepted', lambda _: (
+        {'manifest_sha256': '2'*64, 'acceptance_sha256': '3'*64}, tip))
+    with evidence_mode(strict=False):
+        assert replay.rebuild_authenticated_cadence_attempts(tmp_path) == ()
+    state = plane.event_projection_state(tmp_path, replay._PROJECTION_KEY,
+                                         replay._PROJECTION_SCHEMA)
+    assert state['payload']['missing_historical_attempts'] == 1
+
+
 def test_skip_receipt_replays_neutrally_from_real_journal_and_cas(monkeypatch, tmp_path):
     from bilqis_mlx.data_plane import DataPlane, REBUILDABLE_OBJECT_REFERENCE_PREFIX
     from bilqis_mlx._data_plane.maintenance import gc_report
@@ -135,6 +182,8 @@ def test_skip_receipt_replays_neutrally_from_real_journal_and_cas(monkeypatch, t
         assert len(events) == 1
         assert events[0]['event'] == journal.EVENT
         assert journal.authenticate_perfect_target_skip(events[0], parent, cache.accepted_manifest_sha256)['parent_correct'] == pre.C05_PROBE_EACH
+        historical = _authenticated_historical_skip(
+            journal, events[0], parent, cache.accepted_manifest_sha256)
         teacher_receipt = teacher_visit_receipt_sha256(issued.visit)
         cache_reference = REBUILDABLE_OBJECT_REFERENCE_PREFIX + 'perfect-target-gc-fixture'
         dead = plane.put_object_reference(cache_reference, b'ordinary transient object')
@@ -177,18 +226,19 @@ def test_skip_receipt_replays_neutrally_from_real_journal_and_cas(monkeypatch, t
         with plane.transaction():
             plane._db.execute("DELETE FROM objects WHERE sha256=?", (teacher_receipt,))
             plane._db.execute("DELETE FROM archived_objects WHERE sha256=?", (teacher_receipt,))
-        with pytest.raises(BilqisError):
-            journal.authenticate_perfect_target_skip(
-                events[0], parent, cache.accepted_manifest_sha256)
+        _assert_missing_teacher_witness_policy(
+            monkeypatch, tmp_path, plane, journal, active_grade_cadence_replay,
+            events[0], parent, historical, cache.accepted_manifest_sha256)
     finally:
         plane.close()
 
 
 @pytest.mark.parametrize('measured,perfect', [(True, True), (False, True), (True, False)])
-def test_native_visit_preflight_routes_before_any_candidate_execution(monkeypatch, tmp_path, measured, perfect):
+@pytest.mark.parametrize('strict', [False, True])
+def test_native_visit_preflight_routes_before_any_candidate_execution(monkeypatch, tmp_path, measured, perfect, strict):
     from bilqis_mlx.runtime.bamf_bundle import execution_cache
     from bilqis_mlx.runtime.bamf_operator.session_parts import native_session
-    issued, parent, cache, _, _, _, _ = _fixture(monkeypatch, measured, perfect)
+    issued, parent, cache, _, _, _, _ = _fixture(monkeypatch, measured, perfect, strict=strict)
     selection = N(offer=N(capability_id='target', rows=lambda: ()), visit=N(identity=issued.visit))
     monkeypatch.setattr(execution_cache, 'require_accepted_execution_cache', lambda value: value)
     monkeypatch.setattr(native_session, 'rejection_attempt_ordinals', lambda *_: (1, 1))
@@ -198,7 +248,7 @@ def test_native_visit_preflight_routes_before_any_candidate_execution(monkeypatc
     final = Mock(return_value='CONTINUED')
     monkeypatch.setattr(native_session, 'candidate_horizon_execution', horizon)
     monkeypatch.setattr(native_session, 'retention_result', final)
-    with evidence_mode(strict=False):
+    with evidence_mode(strict=strict):
         result = native_session.execute_selected_visit(
             tmp_path, parent, N(), 'atlas', 'features', selection, cache, 6, 1,
             None, 0, None, None, None, emit_progress=lambda *_: None,
@@ -282,3 +332,25 @@ def test_rehearsal_uses_issued_parent_misses_without_rescoring(monkeypatch):
     with pytest.raises(BilqisError):
         pre.preflight_misses(issued, *args[:-1], replace(issued.visit, generation=2))
     assert capture.call_count == 1
+
+
+@pytest.mark.parametrize('strict', [False, True])
+def test_target_is_the_selected_taught_offer_in_both_modes(monkeypatch, strict):
+    issued, *_ = _fixture(monkeypatch, True, False, strict=strict)
+    assert issued.seed == 37
+    assert issued.source_each == pre.C05_PROBE_EACH
+    assert tuple(row['id'] for row in issued.rows) == tuple(
+        case.case_id for case in issued.assessment.cohort.cases)
+
+
+def test_taught_reference_preflight_reuses_stable_panel(monkeypatch):
+    monkeypatch.setenv("BILQIS_TAUGHT_REFERENCE_PANEL", "1")
+    issued, *_, solver = _fixture(monkeypatch, True, False)
+    assert issued.teaches_reference
+    assert issued.seed == 2
+    assert issued.fallback_panel[0] == 37
+    assert issued.reference_authority is not None
+    assert solver.call_count == 1
+    strict, *_ = _fixture(monkeypatch, True, False, strict=True)
+    assert not strict.teaches_reference
+    assert strict.seed == 37

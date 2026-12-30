@@ -4,9 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 import random
 
-from bilqis_mlx.compatibility.legacy_trainer_authority import live_authority
 from bilqis_mlx.compatibility import historical_teacher_policy
-from bilqis_mlx.learning.teacher_lineage import adaptation_authority_ref
+from bilqis_mlx.learning.teacher_lineage_records import native_adaptation_ref
 from bilqis_mlx.learning.teacher_lineage import (
     advance_priority_rotation, record_instruction_history,
 )
@@ -23,7 +22,7 @@ _ADVANCE_ISSUER = object()
 
 @dataclass(frozen=True, init=False)
 class FoundationTeacherBootstrap:
-    """Unforgeable source-derived bootstrap for a pre-C03 accepted student."""
+    """Owner-issued clean bootstrap for a pre-C03 accepted student."""
 
     legacy_receipt: dict
     adaptation: dict
@@ -69,11 +68,9 @@ class TeacherTrajectoryAdvance:
 
 
 def foundation_teacher_bootstrap() -> FoundationTeacherBootstrap:
-    """Bind the declared latest legacy teacher without importing its learner."""
-    authority, observed_head, current = live_authority()
-    teacher = current["teacher"]
-    adaptation = adaptation_authority_ref(
-        authority, observed_source_head=observed_head)
+    """Initialize a clean teacher from packaged policy defaults."""
+    teacher = historical_teacher_policy.initial_teacher()
+    adaptation = native_adaptation_ref()
     prior_region = digest({
         "schema": "bilqis.bamf.c16.3-prior-teacher-region/v1",
         "adaptation": adaptation,

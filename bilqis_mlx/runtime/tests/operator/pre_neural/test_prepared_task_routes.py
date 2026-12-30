@@ -27,6 +27,47 @@ from .pre_neural_journey_support import LEGACY, historical_school_release
 SEMANTIC = "b" * 64
 
 
+def test_visit_operator_validation_reused_only_for_current_registry(contexts, monkeypatch):
+    from bilqis_mlx.errors import BilqisError
+    from bilqis_mlx.semantics.cognitive_operators import registry as operators
+
+    context = contexts[0]
+    rows = context.draw_rows(seed=52813, capability="B.AND", each=4)
+    registry = operators.default_registry(SEMANTIC)
+    digest = operators._implementation_digest
+    checks = []
+
+    def count(operator_id, source=None):
+        checks.append(operator_id)
+        return digest(operator_id, source)
+
+    monkeypatch.setattr(operators, "_implementation_digest", count)
+    monkeypatch.setattr(SourceExecutionContext, "operator_registry_for",
+                        lambda self, release: registry)
+    cache = LearningFirstPreparationCache()
+    with evidence_mode(strict=False):
+        for row in rows:
+            actual = prepare_learning_first_task_route(context, row, SEMANTIC, cache=cache)
+            expected = prepare_learning_first_task_route(context, row, SEMANTIC)
+            assert actual == expected
+        assert checks == ["SELECT_BOOLEAN"] * (len(rows) + 1)
+        checks.clear()
+        # A newly constructed visit must validate live implementation again.
+        prepare_learning_first_task_route(
+            context, rows[0], SEMANTIC, cache=LearningFirstPreparationCache())
+        assert checks == ["SELECT_BOOLEAN"]
+        drifted = operators.default_registry(SEMANTIC)
+        monkeypatch.setattr(operators, "_implementation_digest",
+                            lambda operator_id: "0" * 64)
+        with pytest.raises(BilqisError) as exc:
+            cache.visit_operator_registry(drifted).resolve("SELECT_BOOLEAN")
+        assert exc.value.context["reason"] == "BAMF_OPERATOR_IMPLEMENTATION_DRIFT"
+    with evidence_mode(strict=True):
+        with pytest.raises(BilqisError) as exc:
+            cache.visit_operator_registry(registry).resolve("SELECT_BOOLEAN")
+        assert exc.value.context["reason"] == "BAMF_OPERATOR_IMPLEMENTATION_DRIFT"
+
+
 @pytest.fixture(scope="module")
 def contexts():
     release, graph = historical_school_release()
@@ -148,3 +189,36 @@ def test_corrupt_compiled_catalog_does_not_pin_unreadable_object(contexts, tmp_p
             plane.get_object(digest)
     finally:
         plane.close()
+
+
+def test_operator_drift_retries_original_registry_once(contexts, monkeypatch):
+    from bilqis_mlx.errors import BilqisError
+    from bilqis_mlx.semantics.cognitive_operators import registry as operators
+    context = contexts[0]
+    row = context.draw_rows(seed=52813, capability="B.AND", each=4)[0]
+    registry = operators.default_registry(SEMANTIC)
+    digest = operators._implementation_digest
+    monkeypatch.setattr(SourceExecutionContext, "operator_registry_for",
+                        lambda self, release: registry)
+    with evidence_mode(strict=False):
+        expected = prepare_learning_first_task_route(context, row, SEMANTIC)
+        checks = []
+
+        def transient(operator_id):
+            checks.append(operator_id)
+            return "0" * 64 if len(checks) == 1 else digest(operator_id)
+
+        monkeypatch.setattr(operators, "_implementation_digest", transient)
+        assert prepare_learning_first_task_route(context, row, SEMANTIC) == expected
+        assert checks == ["SELECT_BOOLEAN"] * 2
+
+        def persistent(operator_id):
+            checks.append(operator_id)
+            return "0" * 64
+
+        checks.clear()
+        monkeypatch.setattr(operators, "_implementation_digest", persistent)
+        with pytest.raises(BilqisError) as exc:
+            prepare_learning_first_task_route(context, row, SEMANTIC)
+        assert exc.value.context["reason"] == "BAMF_OPERATOR_IMPLEMENTATION_DRIFT"
+        assert checks == ["SELECT_BOOLEAN"] * 2

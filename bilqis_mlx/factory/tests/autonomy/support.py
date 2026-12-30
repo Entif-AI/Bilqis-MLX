@@ -1,6 +1,7 @@
 """Shared autonomy test fixtures without inherited test cases."""
 from __future__ import annotations
 
+from dataclasses import replace
 import hashlib
 import unittest
 
@@ -21,6 +22,10 @@ def sha(value: str) -> str:
 
 class AutonomyFixture(unittest.TestCase):
     def setUp(self):
+        self.release = self.fixture_release()
+        self.receipt_index = 0
+
+    def fixture_release(self, count=6):
         names = ("A.BASE", "A.OTHER", "A.COMPOSITE", "A.F3", "A.F4", "A.F5")
         caps = []
         for name in names:
@@ -36,17 +41,30 @@ class AutonomyFixture(unittest.TestCase):
         grade = Grade(
             "A", tuple(caps), assessment_sha256="a" * 64,
             exam_item_counts=tuple((name, 4) for name in names),
-            teaching_stages=(("A.BASE", "A.OTHER"),
-                             ("A.COMPOSITE", "A.F3", "A.F4", "A.F5")))
-        course = Course((grade,), "fixture.autonomy/v1", "b" * 64, "a" * 64)
+            teaching_stages=(names[:2], names[2:]))
+        grades = [grade]
+        for index in range(1, count // len(names)):
+            grade_id = chr(ord("A") + index)
+            ids = {name: grade_id + name[1:] for name in names}
+            members = tuple(replace(
+                cap, id=ids[cap.id], taught_roots=("fixture." + ids[cap.id].lower(),),
+                examined_roots=("fixture." + ids[cap.id].lower(),),
+                prerequisites=tuple(ids[item] for item in cap.prerequisites),
+                composed_of=tuple(ids[item] for item in cap.composed_of),
+            ) for cap in caps)
+            grades.append(Grade(
+                grade_id, members, assessment_sha256="a" * 64,
+                exam_item_counts=tuple((ids[name], 4) for name in names),
+                teaching_stages=tuple(tuple(ids[name] for name in stage)
+                                      for stage in (names[:2], names[2:]))))
+        course = Course(tuple(grades), "fixture.autonomy/v1", "b" * 64, "a" * 64)
         descriptor = SourceAdapter(
             "fixture.autonomy-adapter/v1", "fixture.autonomy-generator/v1",
             ("fixture.autonomy-oracle/v1",), "d" * 64,
             teaching_option_ids=("fixture.transfer",))
         registry = SourceAdapterRegistry((RegisteredSourceAdapter(
             descriptor, lambda **_: (), lambda row, **_: True),))
-        self.release = compile_factory_release(course, registry)
-        self.receipt_index = 0
+        return compile_factory_release(course, registry)
 
     def receipt(self, obligation, passed=True, specimen_count=None):
         self.receipt_index += 1

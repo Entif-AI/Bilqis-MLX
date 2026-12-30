@@ -191,16 +191,23 @@ def build_outcome(
         'decision': decision.to_record(), 'scores': [list(row) for row in scores],
         'protected_capabilities': list(protected),
     })
+    panel = getattr(evaluation.decision, 'target_panel', None)
+    if panel is not None:
+        observation['target_panel'] = panel
+    reference = getattr(evaluation.decision, 'taught_reference_cohort_sha256', None)
+    if reference is not None:
+        observation['fixed_reference_scores'] = observation['scores']
+        observation['fixed_reference_cohort_sha256'] = reference
     observation['outcome_sha256'] = _fingerprint(observation)
     _register_outcome(observation)
     return observation
 
 
-def credited_visit(visit, observation):
+def credited_visit(visit, observation, *, reporting=None):
     from bilqis_mlx.runtime.accepted_teacher_custody import _selection_projection, _issue_bound_visit
 
     epoch = restore_teacher_lineage(visit.projection.teacher_state)
-    teacher = apply_outcome(epoch.teacher(), observation)
+    teacher = apply_outcome(epoch.teacher(), observation, reporting=reporting)
     projection = _selection_projection(visit.projection, replace(
         epoch, current_json=json.dumps(teacher, sort_keys=True, allow_nan=False)))
     return _issue_bound_visit(projection, visit.identity)
@@ -239,6 +246,8 @@ def carry_credit_to_successor(visit, successor, parent):
 def context_for_selection(
         release, program, grade, school, option, teacher, metadata,
         total_capabilities, *, prepared_context=None):
+    from bilqis_mlx.learning._teacher_breeding.mutation import WEIGHTED_CHALLENGER_REPLAY_POLICY
+
     key = metadata['diagnostic_context_key']
     payload = teacher['causal_experiment']['diagnostic_contexts'][key]
     context = (
@@ -254,4 +263,5 @@ def context_for_selection(
         'diagnostic_context_key': key,
         'total_capabilities': total_capabilities,
         'checkpoint_retirement_policy': TARGET_FAILURE_CHECKPOINT_RETIREMENT_POLICY,
+        'challenger_replay_policy': WEIGHTED_CHALLENGER_REPLAY_POLICY,
     }

@@ -38,9 +38,10 @@ def _live_short_circuit_fixture():
     )
     return N(
         target=target, protected=protected, target_plan=target_plan,
-        plan=N(digest="3" * 64, rubric_sha256="4" * 64, source_sha256="5" * 64),
+        plan=N(digest="3" * 64, rubric_sha256="4" * 64, source_sha256="5" * 64,
+               policy_epoch_sha256="5" * 64),
         release=N(release_sha256="6" * 64), parent=N(baseline_evidence=None),
-        cache=N(), target_instrument=N(case=N(capability_id=target)),
+        cache=N(run_id="run", generation=0, accepted_manifest_sha256="8" * 64), target_instrument=N(case=N(capability_id=target)),
         rejection=object(),
         protected_compile=Mock(side_effect=AssertionError(
             "protected compilation ran before target rejection")),
@@ -104,7 +105,8 @@ def test_learning_first_screen_reuses_session_feature_context_without_candidate_
         patch.object(
             local_screen, "target_stage",
             return_value=(
-                fixture.target, (), (), object(), object(), object(), decision)) as stage,
+                fixture.target, (), (), N(parent=object()), object(), object(), decision)) as stage,
+        patch.object(local_screen, "capture_accepted_parent_exact_misses", return_value=()),
     ):
         result = local_screen.foundation_local_retention_screen(
             source_context, fixture.parent, object(), object(), "artifact",
@@ -127,7 +129,8 @@ def test_live_screen_short_circuits_before_protected_compilation():
             raise AssertionError("learning-first compiled reference-only baseline row")
         return (fixture.target_instrument,)
 
-    with evidence_mode(strict=False), patch.multiple(
+    with evidence_mode(strict=False), patch.object(
+            local_screen, "capture_accepted_parent_exact_misses", return_value=()), patch.multiple(
             local_stages,
             split_cached_rows=Mock(return_value=(
                 (7, ({"id": "reference", "capability": fixture.target},)),
@@ -143,7 +146,7 @@ def test_live_screen_short_circuits_before_protected_compilation():
             _cohort=Mock(return_value=fixture.target_cohort),
             factory_complete_solver=fixture.solvers,
             evaluate_capabilities=fixture.assessments,
-            AssessmentPair=Mock(return_value=object()),
+            AssessmentPair=Mock(return_value=N(parent=object())),
             evaluate_target_gate=Mock(return_value=fixture.rejection),
             cached_instruments=fixture.protected_compile), patch.object(
                 local_stages, "factory_evaluation_case_from_source",

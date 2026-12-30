@@ -86,16 +86,13 @@ def _evaluate_retention(
         identity_before, progress, observer, strict, *, evaluate_candidate,
         issue_decision, identity_delta, emit_progress,
         measure_observed_phase_fn, derive_plasticity_escape):
-    from contextlib import nullcontext
     if observer is not None:
         stage = getattr(observer, "stage", None)
         observe = observer.update if strict or not callable(stage) else stage
-        observe(phase="RETENTION")
+        observe(phase="RETENTION", activity="RETENTION")
     if strict:
         emit_progress(progress, "evaluating retention evidence")
-    retention_phase = (
-        measure_observed_phase_fn(observer, "retention_wall_seconds")
-        if strict else nullcontext())
+    retention_phase = measure_observed_phase_fn(observer, "retention_wall_seconds")
     with retention_phase:
         release = getattr(context, "release", None)
         plasticity_escape = (
@@ -205,7 +202,9 @@ def retention_result(
         _retention_resource(
             run_dir, steps, context, identity_metrics, candidate_evidence,
             resource_observation)
-        if strict else None)
+        if strict else {key: steps[-1].realized_cost[key]
+                        for key in ("loss_total", "gradient_norm")
+                        if steps and key in steps[-1].realized_cost})
     if strict:
         _distributed_retention_metrics(
             steps, evaluation, decision, observer, resource)
@@ -277,7 +276,7 @@ def _accepted_successor(
         finalize_generation_authority):
     if not decision.accepted:
         return None, None
-    learned_visit = credited_visit(selection.visit, how_outcome)
+    learned_visit = credited_visit(selection.visit, how_outcome, reporting=resource)
     instruction_event = _instruction_event(
         run_dir, parent, cache, capability,
         teacher_state=selection.visit.projection.teacher_state)
@@ -326,6 +325,8 @@ def _accepted_successor(
         championship_boundary_capabilities(selection, capability) if strict else
         nominated_championship_capabilities(evaluation, selection, capability, parent))
     if championship_scope:
+        if observer is not None:
+            getattr(observer, "stage", observer.update)(phase="CHAMPIONSHIP", activity="CHAMPIONSHIP")
         from bilqis_mlx.runtime._factory_retention_support import _training_exclusions
         from bilqis_mlx.runtime.factory_retention_owner import CURRENT_EVIDENCE_STAGE
         successor = bind_accepted_championship_successor(

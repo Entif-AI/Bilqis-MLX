@@ -1,9 +1,10 @@
 """C05 prospective FOUNDATION target assessment, before candidate execution."""
 from dataclasses import dataclass, replace
+import os
 from weakref import WeakKeyDictionary
 
 from bilqis_mlx.runtime._factory_retention_support import (
-    C05_FRESH_TARGET_SEED_OFFSET, C05_PROBE_EACH, _cohort, _fresh_rows, _instruments,
+    C05_PROBE_EACH, _cohort, _instruments,
 )
 from bilqis_mlx.runtime.baseline.currentness import baseline_coverage
 from bilqis_mlx.runtime.baseline.lifecycle import BaselineLedger
@@ -21,20 +22,6 @@ from .local_screen_support import comparison_epoch, foundation_policy, split_cac
 _ISSUED = WeakKeyDictionary()
 
 
-def prospective_seed(release, identity, cadence, journal_ordinal, plan, target_plan):
-    return int(contract_digest({
-        "schema": "bilqis.mlx.c05-prospective-target-seed/v2",
-        "release": release.release_sha256,
-        "visit": identity.visit_id,
-        "phase": cadence["phase_sha256"],
-        "journal_ordinal": journal_ordinal,
-        "plan": plan.digest,
-        "scope": target_plan.comparison_scope_sha256,
-        "source": plan.source_sha256,
-        "rubric": plan.rubric_sha256,
-    })[:16], 16)
-
-
 @dataclass(frozen=True, eq=False)
 class ProspectiveTarget:
     binding: tuple
@@ -48,6 +35,12 @@ class ProspectiveTarget:
     journal_ordinal: int
     release_sha256: str
     plan_sha256: str
+    source_each: int
+    teaches_reference: bool = False
+    reference_authority: object = None
+    fallback_panel: tuple | None = None
+    panel_reason: str = "unknown"
+    reference_requested: bool = False
 
     @property
     def skip(self):
@@ -63,7 +56,11 @@ class ProspectiveTarget:
 
 def _fingerprint(target):
     return contract_digest((
-        target.binding, target.seed, source_content_digest(target.rows),
+        target.panel_reason, target.reference_requested, target.binding, target.seed, target.source_each, target.teaches_reference,
+        source_content_digest(target.rows),
+        getattr(target.reference_authority, "content_sha256", None),
+        (None if target.fallback_panel is None else
+         (*target.fallback_panel[:2], source_content_digest(target.fallback_panel[2]))),
         target.assessment.digest(), target.coverage, target.comparison,
         target.visit.to_record(), target.cadence,
         target.journal_ordinal, target.release_sha256, target.plan_sha256))
@@ -77,10 +74,52 @@ def _binding(parent, cache, release, plan, target_plan):
     )
 
 
+
+def _taught_panel(offer, target):
+    """The first optimizer step delivers this offer in both execution modes."""
+    rows = tuple(offer.rows())
+    if (offer.capability_id != target or not rows or len(rows) != offer.source_each
+            or any(row.get("capability") != target for row in rows)):
+        _invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
+    return offer.source_seed, offer.source_each, rows[:C05_PROBE_EACH]
+
+
+def _select_panel(source_context, selection, target, reference_seed, reference_rows, strict):
+    requested = os.environ.get("BILQIS_TAUGHT_REFERENCE_PANEL") == "1"
+    teaches_reference = requested and not strict
+    reason = "strict_mode" if strict else "opt_out"
+    reference_authority = None
+    fallback_panel = None
+    if teaches_reference:
+        # Pin the source authority once; never redraw halfway through a lesson.
+        bound, authority = source_context.draw_bound_rows(
+            seed=reference_seed, capability=target, each=len(reference_rows))
+        from bilqis_mlx.runtime.source_batch_authority import plan_reference_delivery
+        offer = selection.offer
+        reason = "content_mismatch"
+        if source_content_digest(bound) == source_content_digest(reference_rows):
+            if (offer.source_each == len(bound)
+                    and source_content_digest(offer.rows()) == source_content_digest(bound)):
+                reason = "reference"
+            else:
+                _, reason = plan_reference_delivery(
+                    source_context, offer.rows(), offer.source_authority, bound, authority)
+        if reason == "reference":
+            seed, rows = reference_seed, tuple(bound)
+            source_each = len(rows)
+            reference_authority = authority
+            fallback_panel = _taught_panel(selection.offer, target)
+        else:
+            teaches_reference = False
+    if not teaches_reference:
+        seed, source_each, rows = _taught_panel(selection.offer, target)
+    return seed, source_each, rows, teaches_reference, reference_authority, fallback_panel, reason, requested
+
+
 def prepare_factory_target_preflight(
         source_context, parent, cache, artifact_path, selection, journal_ordinal,
         *, mastery_debt_min_utility=0.05):
-    """Draw once under C03/B13 identity and score the actual accepted parent."""
+    """Score a bounded subset of the actual selected lesson on the accepted parent."""
     from bilqis_mlx.runtime.accepted_priority_visit_contracts import (
         require_priority_cadence_authorization,
     )
@@ -119,12 +158,14 @@ def prepare_factory_target_preflight(
     groups = ((target, target_plan.target_grade_id),)
     coverage = baseline_coverage(
         BaselineLedger.from_optional_record(parent.baseline_evidence), epoch, groups)
-    seed = prospective_seed(release, identity, cadence, journal_ordinal, plan, target_plan)
-    draw = _fresh_rows(source_context, (target,), seed=seed + C05_FRESH_TARGET_SEED_OFFSET,
-                       training=((), ()), require_independent=False)
+    from .local_screen_support import promoted_coverage
+    coverage = promoted_coverage(cache, coverage, target, target_plan.target_grade_id)
+    (seed, source_each, rows, teaches_reference, reference_authority,
+     fallback_panel, reason, requested) = _select_panel(
+        source_context, selection, target, reference_seed, reference_rows, strict_mode_enabled())
     instruments = tuple(_instruments(
-        source_context, parent, artifact_path, draw.rows, seed=draw.seed,
-        each=C05_PROBE_EACH, release_prevalidated=True, authenticated=authenticated))
+        source_context, parent, artifact_path, rows, seed=seed,
+        each=source_each, release_prevalidated=True, authenticated=authenticated))
     policy = foundation_policy(
         groups, (), tuple(item.case for item in instruments), coverage, mastery_debt_min_utility)
     cohort = _cohort(
@@ -135,9 +176,10 @@ def prepare_factory_target_preflight(
         source_context, parent, artifact_path, instruments, execution_cache=cache)
     assessment = evaluate_capabilities(solver, cohort, generation)
     issued = ProspectiveTarget(
-        _binding(parent, cache, release, plan, target_plan), draw.seed,
-        draw.rows, assessment, coverage, epoch.identity(target), identity, cadence, journal_ordinal,
-        release.release_sha256, plan.digest)
+        _binding(parent, cache, release, plan, target_plan), seed,
+        rows, assessment, coverage, epoch.identity(target), identity, cadence, journal_ordinal,
+        release.release_sha256, plan.digest, source_each, teaches_reference, reference_authority,
+        fallback_panel, reason, requested)
     _ISSUED[issued] = (_fingerprint(issued), instruments)
     return issued
 

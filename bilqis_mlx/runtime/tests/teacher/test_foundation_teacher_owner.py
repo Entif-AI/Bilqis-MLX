@@ -177,3 +177,23 @@ class FoundationTeacherOwnerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NativeTeacherBootstrapTests(unittest.TestCase):
+    def test_clean_initializer_binds_and_restores_without_legacy_files(self):
+        from bilqis_mlx.runtime.foundation_teacher_owner import foundation_teacher_bootstrap
+        from bilqis_mlx.learning.teacher_lineage import initialize_teacher_lineage, restore_teacher_lineage
+        from bilqis_mlx.compatibility.historical_teacher_policy import initial_teacher
+        bootstrap = foundation_teacher_bootstrap()
+        teacher = bootstrap.legacy_receipt["teacher"]
+        self.assertEqual(teacher, initial_teacher())
+        self.assertEqual(len(teacher["strategies"]), 4)
+        self.assertEqual(teacher["events"], 0)
+        self.assertTrue(all(row["trials"] == 0 for row in teacher["global_stats"].values()))
+        projection = initialize_teacher_lineage(
+            bootstrap.legacy_receipt,
+            {"schema": "bilqis.bamf.student-reference/v1",
+             "student_sha256": "a" * 64, "region": "fresh"},
+            bootstrap.adaptation, prior_region=bootstrap.prior_region,
+            next_seed=543, cursor="GENESIS")
+        self.assertIsNotNone(restore_teacher_lineage(projection.teacher_state))

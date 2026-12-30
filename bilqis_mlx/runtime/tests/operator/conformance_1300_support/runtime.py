@@ -7,7 +7,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from bilqis_mlx.compatibility.legacy_trainer_authority import authority_record
 from bilqis_mlx.factory.autonomy import (
     EvidenceReceipt,
     obligations_for_capability,
@@ -211,12 +210,8 @@ class Conformance1300RuntimeSupport(Conformance1300FixtureSupport):
         # slicing, decide which source-known semantic is currently teachable.
         stack.enter_context(
             patch(
-                "bilqis_mlx.runtime.foundation_teacher_owner.live_authority",
-                return_value=(
-                    authority_record(),
-                    "d" * 40,
-                    {"teacher": selection_teacher() if teacher is None else teacher},
-                ),
+                "bilqis_mlx.compatibility.historical_teacher_policy.initial_teacher",
+                side_effect=lambda: selection_teacher() if teacher is None else teacher,
             )
         )
         from bilqis_mlx.learning.tests import test_atlas_salience as salience_fixture

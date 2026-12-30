@@ -11,7 +11,7 @@ from bilqis_mlx.runtime.atlas_training_contracts import (
     _freeze, _invalid, _issue_training_batch,
 )
 from bilqis_mlx.runtime.factory_training_context import training_answer_plan
-from bilqis_mlx.runtime.source_execution import _source_family
+from bilqis_mlx.runtime.source_execution import _source_family, source_content_digest
 
 
 def _native_target(row):
@@ -84,6 +84,10 @@ def compile_learning_first_training_batch(
             _freeze(teacher_strategy), requested_count, len(rows),
             (rehearsal_by_id or {}).get(identity), optimizer_step_seed,
             visit_provenance, source_family_id, episode_id,
+            source_row_content_sha256=(
+                source_content_digest((row,)) if capability_id == delivery_capability
+                and identity not in (rehearsal_by_id or {})
+                and identity not in (fresh_support_by_id or {}) else None),
             auxiliary_role=(fresh_support_by_id or {}).get(identity))
         compiled_rows.append(BamfTrainingRow(
             model_input, target, _native_target(row), metadata))

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from ...errors import BilqisError
@@ -19,14 +21,41 @@ PROJECTION_SCHEMA = "bilqis.source-atom-owner-projection/v1"
 REFERENCE_SCHEMA = "bilqis.source-atom-reference/v1"
 GRAPH_EXTENSION_SCHEMA = "bilqis.source-atom-graph-extension/v1"
 
+_ATOM_REGISTRY_SCOPE = ContextVar("source_atom_registry_scope", default=None)
+
+
+@contextmanager
+def source_atom_registry_scope(*, enabled: bool):
+    """Bound canonical source-owner lookup reuse to one selected treatment.
+
+    The registry is built lazily from live implementation digests. No caller
+    supplies it, and no cached authority survives this scope. Other registry
+    consumers (release admission, publication, etc.) remain independent.
+    """
+    token = _ATOM_REGISTRY_SCOPE.set([] if enabled else None)
+    try:
+        yield
+    finally:
+        _ATOM_REGISTRY_SCOPE.reset(token)
+
+
+def _source_atom_registry():
+    from ..school import live_source_registry
+
+    scope = _ATOM_REGISTRY_SCOPE.get()
+    if scope is None:
+        return live_source_registry()
+    if not scope:
+        scope.append(live_source_registry())
+    return scope[0]
+
 
 def canonical_graph_for(generator: str, source_root: str | Path, row: dict | None = None) -> dict:
     """Resolve only existing source owners, never a caller-selected token graph."""
     from ..copular import GENERATOR as COPULAR_GENERATOR, ORACLE as COPULAR_ORACLE
-    from ..school import live_source_registry
     from ...semantics.frame_adapters.registry import source_frame_strategy
 
-    owner = live_source_registry().resolve_owner(generator)
+    owner = _source_atom_registry().resolve_owner(generator)
     if (generator == COPULAR_GENERATOR and
             COPULAR_ORACLE in owner.descriptor.accepted_oracle_ids):
         from ..copular_curriculum import expanded_graph

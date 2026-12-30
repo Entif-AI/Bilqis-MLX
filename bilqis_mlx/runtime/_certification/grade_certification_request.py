@@ -8,7 +8,8 @@ from .grade_certification_policy import (
     CertificationObligationScore, GradeCertificationPolicy,
 )
 
-REQUEST_SCHEMA = "bilqis.bamf.grade-certification-request/v2"
+LEGACY_REQUEST_SCHEMA = "bilqis.bamf.grade-certification-request/v2"
+REQUEST_SCHEMA = "bilqis.bamf.grade-certification-request/v3"
 FAMILY_SCHEMA = "bilqis.bamf.grade-certification-family/v2"
 _REQUEST_ISSUER = object()
 
@@ -93,6 +94,7 @@ class GradeCertificationRequest:
     def expected_family_digest(self) -> str:
         return _digest({
             "schema": FAMILY_SCHEMA,
+            **({"panel": "taught-recall/v1"} if self.schema == REQUEST_SCHEMA else {}),
             "boundary_disposition": self.boundary_disposition,
             "active_grade_activation_sha256": self.active_grade_activation_sha256,
             "active_grade_definition_sha256": self.active_grade_definition_sha256,
@@ -138,7 +140,7 @@ class GradeCertificationRequest:
             self.family_sha256, self.attempt_sha256, self.request_sha256,
         )
         if (
-            self.schema != REQUEST_SCHEMA or not self.run_id
+            self.schema not in (REQUEST_SCHEMA, LEGACY_REQUEST_SCHEMA) or not self.run_id
             or self.boundary_disposition not in {
                 "GRADE_COMPLETE", "RECOVERY_EXHAUSTED"}
             or any(not _sha(value) for value in digests)
@@ -247,7 +249,7 @@ def _issue_certification_request(**values) -> GradeCertificationRequest:
         "family_sha256": "0" * 64,
         "attempt_sha256": "0" * 64,
         "request_sha256": "0" * 64,
-        "schema": REQUEST_SCHEMA,
+        "schema": values.get("schema", REQUEST_SCHEMA),
     }
     draft = _request_object(**common)
     family = draft.expected_family_digest()

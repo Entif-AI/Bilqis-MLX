@@ -83,14 +83,18 @@ def _execute_selected_visit(
         source_prefetch_executor, source_prefetch_metrics, observer,
         distributed_profile=None, distributed_executor=None,
         mastery_debt_min_utility=0.05):
-    return _execute_selected_visit_impl(
-        run_dir, parent, context, atlas_path, feature_path, selection, host_cache,
-        steps_per_visit, reserve_gib, progress, source_prefetch_workers,
-        source_prefetch_executor, source_prefetch_metrics, observer,
-        emit_progress=_emit_progress, invalid=_invalid,
-        distributed_profile=distributed_profile,
-        distributed_executor=distributed_executor,
-        mastery_debt_min_utility=mastery_debt_min_utility)
+    from bilqis_mlx.source_adapters.atoms.authority import source_atom_registry_scope
+    from .session_parts.evidence_mode import strict_mode_enabled
+
+    with source_atom_registry_scope(enabled=not strict_mode_enabled()):
+        return _execute_selected_visit_impl(
+            run_dir, parent, context, atlas_path, feature_path, selection, host_cache,
+            steps_per_visit, reserve_gib, progress, source_prefetch_workers,
+            source_prefetch_executor, source_prefetch_metrics, observer,
+            emit_progress=_emit_progress, invalid=_invalid,
+            distributed_profile=distributed_profile,
+            distributed_executor=distributed_executor,
+            mastery_debt_min_utility=mastery_debt_min_utility)
 
 
 def _accepted_admission_reentry(
@@ -274,9 +278,10 @@ def operate_bamf(
     )
     _run_pending_operator_maintenance(Path(run_dir), progress=progress)
     from .session_parts.evidence_mode import evidence_mode
+    from bilqis_mlx.runtime.active_grade_cadence_custody import cadence_session
     from bilqis_mlx.runtime.championship_advisers import championship_adviser_session
     try:
-        with evidence_mode(strict=strict_mode), championship_adviser_session():
+        with evidence_mode(strict=strict_mode), cadence_session(), championship_adviser_session():
             return _operate_impl(
                 Path(run_dir), minutes=minutes, max_visits=max_visits,
                 steps_per_visit=steps_per_visit, batch_size=batch_size,

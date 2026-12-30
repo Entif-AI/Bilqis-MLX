@@ -7,7 +7,9 @@ import re
 import subprocess
 import tempfile
 import unittest
+from types import SimpleNamespace
 
+from scripts.quality.complexity.run import REQUIRED, RequiredContracts
 from scripts.quality.pre_push import CI_GROUPS, LocalChecks, PrePushError, is_github_remote, source_updates
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -104,6 +106,30 @@ class PrePushTests(unittest.TestCase):
         self.assertIn(("bamf-contracts", {}), bamf.calls)
         self.assertNotIn(("legacy-semantic", {}), bamf.calls)
         self.assertEqual(ordinary.calls[-1], ("readiness", {}))
+
+    def test_complexity_contract_failure_stops_before_expensive_verification(self):
+        failed = RecordingChecks(failure="trainer-complexity")
+        with self.assertRaises(subprocess.CalledProcessError):
+            failed.verify()
+        self.assertEqual(failed.calls, [("commit-subjects", {}), ("trainer-complexity", {})])
+
+    def test_complexity_receipt_rejects_missing_skipped_and_xfailed_cases(self):
+        contracts = RequiredContracts()
+        self.assertFalse(contracts.complete())
+        contracts.pytest_collection_finish(SimpleNamespace(
+            items=[SimpleNamespace(nodeid=node) for node in REQUIRED]))
+        self.assertFalse(contracts.complete())
+        for node in REQUIRED:
+            contracts.pytest_runtest_logreport(SimpleNamespace(
+                nodeid=node, skipped=False, passed=True, when="call"))
+        self.assertTrue(contracts.complete())
+        for skipped, xfail in ((True, None), (False, "expected failure")):
+            with self.subTest(skipped=skipped, xfail=xfail):
+                contracts.invalid.clear()
+                contracts.pytest_runtest_logreport(SimpleNamespace(
+                    nodeid=REQUIRED[0], skipped=skipped, passed=not skipped,
+                    when="call", wasxfail=xfail))
+                self.assertFalse(contracts.complete())
 
     def test_failure_stops_before_readiness_and_invalid_plan_blocks(self):
         failed = RecordingChecks(failure="portable-custody")

@@ -233,15 +233,15 @@ def _independent_draw(source_context, rows, seed, training):
 
 
 def _fresh_rows(
-        source_context, capabilities, *, seed, training, require_independent=True):
+        source_context, capabilities, *, seed, training, require_independent=True, each=C05_PROBE_EACH):
     """Redraw whole owner cohorts on provenance collisions, never on scores."""
     for offset in range(C05_MAX_FRESH_DRAWS):
         draw_seed = seed + offset
         rows = []
         for capability in capabilities:
             drawn = source_context.draw_rows(
-                seed=draw_seed, capability=capability, each=C05_PROBE_EACH)
-            if (len(drawn) != C05_PROBE_EACH
+                seed=draw_seed, capability=capability, each=each)
+            if (len(drawn) != each
                     or any(row.get("capability") != capability for row in drawn)):
                 _invalid("BAMF_C05_FRESH_SOURCE_COVERAGE_INCOMPLETE")
             rows.extend(drawn)

@@ -43,6 +43,9 @@ class RenderView:
         retained=state.get("retained_visits")
         student=self._same_student_snapshot()
         exam,latest,best=_bamf_exam_student_headers(self.rows,exam,student)
+        if student is None and state.get("_bamf_student_latest"):
+            latest=state["_bamf_student_latest"]
+            best=state.get("_bamf_student_best") or "N/M (FULL PANEL)"
         fields=[
             ("BILQIS",school,22,False),
             ("RUNTIME",_human_duration(elapsed),15,False),

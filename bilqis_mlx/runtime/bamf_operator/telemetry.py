@@ -4,16 +4,15 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-import resource
-import shutil
-import sys
 import tempfile
 import threading
 import time
+from bilqis_mlx.profiling import profiling_enabled
 import uuid
 
 from .performance import (
     PERFORMANCE_FIELDS, RETENTION_PROFILE_FIELDS, VISIT_PERFORMANCE_FIELDS,
+    diagnostic_resources, without_disabled_diagnostics,
 )
 from bilqis_mlx.runtime.memory_safety import process_memory_snapshot
 
@@ -128,18 +127,8 @@ class TrainerObservation:
             self.update()
 
     def update(self, **fields):
-        resource_fields = {}
-        try:
-            usage = resource.getrusage(resource.RUSAGE_SELF)
-            resource_fields['cpu_seconds'] = usage.ru_utime + usage.ru_stime
-            resource_fields['peak_rss_bytes'] = int(
-                usage.ru_maxrss * (1 if sys.platform == 'darwin' else 1024))
-        except (OSError, ValueError):
-            pass
-        try:
-            resource_fields['disk_free_bytes'] = shutil.disk_usage(self.run_dir).free
-        except OSError:
-            pass
+        resource_fields = diagnostic_resources(self.run_dir)
+        fields = without_disabled_diagnostics(fields)
         with self.lock:
             if not self.enabled:
                 return
@@ -277,6 +266,9 @@ class TrainerObservation:
 
     def stage(self, **fields):
         """Update best-effort fields without forcing another synchronous write."""
+        fields = without_disabled_diagnostics(fields)
+        if not fields:
+            return
         with self.lock:
             if self.enabled:
                 activity = fields.get('activity', self.record.get('activity'))
@@ -301,8 +293,9 @@ class TrainerObservation:
 
     def complete_step(self, **fields):
         """Freeze one completed step; heartbeat/finalization publishes it."""
+        fields = without_disabled_diagnostics(fields)
         try:
-            process_memory = process_memory_snapshot(os.getpid())
+            process_memory = process_memory_snapshot(os.getpid()) if profiling_enabled() else None
         except (OSError, ValueError):
             process_memory = None
         if process_memory is not None:
@@ -315,6 +308,9 @@ class TrainerObservation:
             if not self.enabled:
                 return
             self.record.update(fields)
+            if not profiling_enabled():
+                self.step_started = None
+                return
             step_fields = [
                 name for name in PERFORMANCE_FIELDS
                 if name not in {'retention_wall_seconds',

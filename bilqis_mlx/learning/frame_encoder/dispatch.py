@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from bilqis_mlx.learning.frame_embeddings import frame_factor_terms
+from bilqis_mlx.learning.frame_embeddings.memo import enabled, frame_factor_memo
 from bilqis_mlx.runtime.model_topology_v2 import GenerationExtents
 from bilqis_mlx.runtime.model_topology_v2 import ModelTopologySpecV2
 from bilqis_mlx.runtime.model_topology_v2 import expected_bamf_shapes
@@ -42,6 +43,11 @@ def encode_frames(compiled: FrameEncoderInput | AtomicEncoderInput | CompiledEnc
     if not isinstance(parameters, Mapping):
         _invalid()
     if type(compiled) is CompiledEncoderInput:
+        if enabled():
+            with frame_factor_memo(parameters, compiled.features):
+                return _encode_compiled(
+                    compiled, atom_vectors, parameters, atlas_selections=atlas_selections,
+                    source_execution_authorities=source_execution_authorities)
         return _encode_compiled(
             compiled, atom_vectors, parameters, atlas_selections=atlas_selections,
             source_execution_authorities=source_execution_authorities)

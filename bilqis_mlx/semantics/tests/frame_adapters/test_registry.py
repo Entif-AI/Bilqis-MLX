@@ -5,6 +5,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from bilqis_mlx.boolean_composite import (
     CAPABILITY as BOOLEAN_COMPOSITE_CAPABILITY,
@@ -55,6 +56,27 @@ from .helpers import FrameAdapterTestCase, ROOT, SOURCE_ROOT, RELEASE, REGISTRY_
 
 
 class RegistryTests(FrameAdapterTestCase):
+    def test_learning_batch_only_reuses_the_row_invariant_pinned_micro_graph(self):
+        from bilqis_mlx import grade_a_probe
+        from bilqis_mlx.semantics.frame_adapters.registry import learning_batch_graph_resolver
+
+        micro = source_frame_strategy(MICRO_PREDICATE_ADAPTER)
+        boolean = source_frame_strategy(BOOLEAN_CONNECTIVE_ADAPTER)
+        expected = source_graph_for_adapter(MICRO_PREDICATE_ADAPTER)
+        dynamic = replace(micro, graph_resolver=lambda row: (SOURCE_ROOT, row["graph"]))
+        with patch.object(grade_a_probe, "read_sources", wraps=grade_a_probe.read_sources) as read:
+            resolve = learning_batch_graph_resolver()
+            self.assertEqual(resolve(micro, {}), expected)
+            self.assertIs(resolve(micro, {}), resolve(boolean, {}))
+            self.assertEqual(read.call_count, 1)
+            self.assertEqual(resolve(dynamic, {"graph": {"row": 1}})[1], {"row": 1})
+            self.assertEqual(resolve(dynamic, {"graph": {"row": 2}})[1], {"row": 2})
+            fresh = learning_batch_graph_resolver()
+            self.assertEqual(fresh(micro, {}), expected)
+            self.assertEqual(read.call_count, 2)
+            self.assertEqual(source_graph_for_adapter(MICRO_PREDICATE_ADAPTER), expected)
+            self.assertEqual(read.call_count, 3)
+
     def test_boolean_identification_release_binds_inherited_and_identification_rows(self):
         adapter = self.registry.require(
             BOOLEAN_IDENTIFICATION_GENERATOR, BOOLEAN_IDENTIFICATION_ORACLE)

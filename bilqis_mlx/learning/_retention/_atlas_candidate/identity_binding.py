@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import hashlib
 import json
 from threading import RLock
-from time import perf_counter
+from bilqis_mlx.profiling import diagnostic_clock as perf_counter
 import weakref
 
 from .common import invalid

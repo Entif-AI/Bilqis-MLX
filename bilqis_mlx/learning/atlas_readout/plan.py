@@ -16,6 +16,9 @@ MAX_DECISIONS = 64
 MAX_POSITIONS = ModelTopologySpecV2.context
 
 
+_SEMANTIC_CANDIDATE_KEY_ARITY = 2
+
+
 class DecisionKind(str, Enum):
     VALUE = 'VALUE'
     ROLE = 'ROLE'
@@ -38,6 +41,7 @@ class DecisionSpec:
     legal_values: tuple
     depends_on: tuple[str, ...] = ()
     schema_version: str = DECISION_SCHEMA
+    semantic_candidates: tuple = ()
 
     def __post_init__(self):
         types = {DecisionKind.VALUE: (ConceptRef, RoleOccurrence),
@@ -56,6 +60,15 @@ class DecisionSpec:
                 or type(self.depends_on) is not tuple
                 or any(not _text(v) for v in self.depends_on)
                 or len(set(self.depends_on)) != len(self.depends_on)):
+            invalid()
+        if (type(self.semantic_candidates) is not tuple
+                or (self.semantic_candidates and (
+                    self.kind not in (DecisionKind.OPERATOR, DecisionKind.OPERAND)
+                    or len(self.semantic_candidates) != len(self.legal_values)
+                    or any(item is not None and (
+                        type(item) is not tuple or len(item) != _SEMANTIC_CANDIDATE_KEY_ARITY
+                        or any(type(part) is not str for part in item))
+                        for item in self.semantic_candidates)))):
             invalid()
         for value in self.legal_values:
             if type(value) in (ConceptRef, RoleOccurrence, RoleCandidate):

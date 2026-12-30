@@ -140,3 +140,59 @@ def test_curriculum_survives_rejection_window_and_cold_resume(tmp_path):
     rows = board._section_rows("GRADES & MASTERY")
     assert {r["subject"]: r["latest"] for r in rows}["A"] == "14/18"
     assert board.state["grew"] == 6
+
+
+def test_reused_planning_visit_counts_each_terminal_event(tmp_path):
+    (tmp_path / "bamf-state.json").write_text(json.dumps({"run_id": "fixture"}))
+    log = tmp_path / "events.jsonl"
+    log.write_text("")
+    board = Dashboard(stream=io.StringIO(), tables=LETTER_TABLES,
+                      compact_header=True, show_all_panels=True)
+    board.school_telemetry = SchoolTelemetry(board, active_grades=("A",))
+    board.log_hint = str(log)
+    begin_bamf_command_accounting(board)
+    board.draw()
+    rejected = _event(1, "A.EDGE", [["A.EDGE", 3, 2, 6]], accepted=False,
+                      fixed=[["A.EDGE", 3, 2, 6]])
+    retained = _event(2, "A.EDGE", [["A.EDGE", 3, 4, 6]],
+                      fixed=[["A.EDGE", 3, 4, 6]])
+    rejected["evidence"]["visit_id"] = retained["visit_id"] = "reused-plan"
+    rejected["evidence"]["candidate_optimizer_step"] = retained["optimizer_step"]
+    for event in (rejected, retained):
+        with log.open("a") as stream:
+            stream.write(json.dumps(event) + "\n")
+        ingest(board, event)
+        ingest(board, event)  # Actual event re-delivery is still idempotent.
+        board.draw()
+    assert board.state["visits"] == 2
+    assert board.state["retained_visits"] == 1
+    assert board.state["attempted_steps"] == 24
+    assert board._bamf_reference_growth.generation == 1
+    assert board.state["grew"] == 17
+    assert len(board.rows["CANDIDATES"]) == 2
+    (tmp_path / "trainer-observed.json").write_text(json.dumps({
+        "schema": "bilqis.bamf.trainer-observed/v7",
+        "visits": [{"run_id": "fixture", "visit_id": "reused-plan",
+                    "observation_id": "live-current", "revision": 1,
+                    "capability_id": "A.EDGE", "phase": "COMPLETED",
+                    "outcome": "ACCEPTED", "candidate_optimizer_step": 24}],
+    }))
+    board.draw()
+    assert len(board.rows["CANDIDATES"]) == 2
+    assert board.state["visits"] == 2
+    assert board._bamf_reference_growth.generation == 1
+
+
+def test_promotion_rebases_without_counting_new_questions_as_loss():
+    from bilqis_mlx.presentation.bamf_terminal.reference_growth import ReferenceGrowth
+    growth = ReferenceGrowth()
+    visit = dict(reference_context=dict(factory_release_sha256="a"*64, rubric_sha256="b"*64,
+                                        grade="A"), capability_id="A.LINK",
+                 fixed_reference_cohort_sha256="c"*64, fixed_reference_scores=[["A.LINK", 6, 6, 6]])
+    growth.seed_checkpoint(visit)
+    assert growth.scores["A.LINK"].latest == (6, 6)
+    visit.update(target_panel=dict(promotion="d"*64, parent_baseline=[["A.LINK", 3, 6]]),
+                 fixed_reference_scores=[["A.LINK", 3, 4, 6]], outcome="REJECTED")
+    growth.seed_checkpoint(visit)
+    score = growth.scores["A.LINK"]
+    assert score.start == score.latest == (3, 6)

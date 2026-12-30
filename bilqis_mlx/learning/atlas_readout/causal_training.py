@@ -110,6 +110,30 @@ def encode_feedback_value(value, *, snapshot=None, banks=()) -> mx.array:
             if type(value) is ConceptRef else _structural_vector(value))
 
 
+
+def encode_decision_values(decision, values, *, snapshot=None, banks=()):
+    """Align typed features once, retaining original route choices."""
+    if decision.semantic_candidates:
+        from .semantic_candidates import semantic_candidate_vector, semantic_candidate_rows
+        if values == decision.legal_values:
+            keys = decision.semantic_candidates
+        else:
+            lookup = dict(zip(decision.legal_values, decision.semantic_candidates))
+            keys = tuple(lookup[value] for value in values)
+        # The normal full-domain path needs no map or repeated searches.
+        rows = semantic_candidate_rows(decision, snapshot, values) if banks else (None,) * len(values)
+        return tuple(banks[row[0]].weights[row[1]] if row is not None else
+                     semantic_candidate_vector(key) if key is not None else
+                     encode_feedback_value(value, snapshot=snapshot, banks=banks)
+                     for value, key, row in zip(values, keys, rows, strict=True))
+    return tuple(encode_feedback_value(value, snapshot=snapshot, banks=banks)
+                 for value in values)
+
+
+def encode_decision_value(decision, value, *, snapshot=None, banks=()):
+    return encode_decision_values(decision, (value,), snapshot=snapshot, banks=banks)[0]
+
+
 def _canonical_legal_value(value, legal_values: tuple):
     exact = tuple(
         legal for legal in legal_values
@@ -204,10 +228,14 @@ def decision_hidden(
                 and not bool(mx.all(mx.isfinite(weight))))):
         invalid()
     values = _parent_values(state, decision_id, teacher_targets)
-    feedback = (mx.zeros((WIDTH,), dtype=mx.float32) if not values else
-                mx.mean(mx.stack(tuple(
-                    encode_feedback_value(value, snapshot=snapshot, banks=banks)
-                    for value in values)), axis=0))
+    if not values:
+        feedback = mx.zeros((WIDTH,), dtype=mx.float32)
+    else:
+        decisions = {item.decision_id: item for item in state.plan.decisions}
+        parents = decisions[decision_id].depends_on
+        feedback = mx.mean(mx.stack(tuple(
+            encode_decision_value(decisions[parent], value, snapshot=snapshot, banks=banks)
+            for parent, value in zip(parents, values, strict=True))), axis=0)
     combined = anchor + weight @ feedback
     return combined * mx.rsqrt(
         mx.mean(combined * combined, axis=-1, keepdims=True)

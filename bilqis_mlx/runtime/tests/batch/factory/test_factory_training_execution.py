@@ -86,7 +86,7 @@ class FactoryTrainingExecutionTests(FactoryTrainingBridgeFixture):
         authority = factory_task_authority(self.context, compiled)
         plan = task_goal_route_plan(
             authority.goal, compiled, self.b11_snapshot(compiled),
-            self.generation)
+            self.generation, binding=authority.binding)
         return authority, plan
 
     def test_disposable_gradient_is_finite_and_target_cannot_change_logits(self):

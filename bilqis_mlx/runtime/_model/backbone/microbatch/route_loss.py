@@ -6,11 +6,13 @@ from types import SimpleNamespace
 import mlx.core as mx
 
 from bilqis_mlx.learning.atlas_readout.decoder.feedback import role_id_vector
+from bilqis_mlx.learning.atlas_readout.semantic_candidates import semantic_head_frozen
 from bilqis_mlx.learning.atlas_salience import project_salience_heads
 from bilqis_mlx.runtime.model_topology_v2 import ModelTopologySpecV2
 from bilqis_mlx.runtime.training_objective import REFINEMENT_ROUTING_WEIGHT
 
 from ..atlas_model_contracts import _invalid
+from .boolean_contrast import add_boolean_contrast
 
 
 _INNER = 192
@@ -37,8 +39,22 @@ def _decision_logits(params, anchors, keys, values, position_mask, role,
     attended = (mx.sum(weights[..., None] * values, axis=1)
                 @ params["readout.output"].T)
     state = _norm(normalized + attended, params["readout.output_norm"])
-    logits = mx.sum(state[:, None, :] * candidates, axis=-1) / (_WIDTH ** .5)
+    raw = mx.sum(state[:, None, :] * candidates, axis=-1)
+    logits = raw / (_WIDTH ** .5)
     return mx.where(candidate_mask, logits, -mx.inf)
+
+
+def _live_candidates(params, kernel, index):
+    candidates = kernel.candidate_vectors[index]
+    tied = None
+    if kernel.candidate_bank_groups:
+        for bank, rows, mask in kernel.candidate_bank_groups[index]:
+            vectors = params[f"identity.bank.{bank}"][rows]
+            if semantic_head_frozen():
+                vectors = mx.stop_gradient(vectors)
+            candidates = mx.where(mask[..., None], vectors, candidates)
+            tied = mask if tied is None else tied | mask
+    return candidates, tied
 
 
 def _decision_loss(logits, target_indices):
@@ -68,10 +84,12 @@ def route_microbatch_loss_and_trajectory(
     trajectory, route_logits = route_microbatch_trajectory(params, hidden, kernel)
     operator = mx.zeros((hidden.shape[0],), dtype=mx.float32)
     operand = mx.zeros((hidden.shape[0],), dtype=mx.float32)
-    for operator_mask, operand_mask, targets, logits in zip(
+    for index, (operator_mask, operand_mask, targets, logits) in enumerate(zip(
             kernel.operator_masks, kernel.operand_masks,
-            kernel.target_indices, route_logits):
+            kernel.target_indices, route_logits)):
         loss = _decision_loss(logits, targets)
+        if index == 0 and getattr(kernel, "boolean_pairs", ()):
+            loss = add_boolean_contrast(loss, logits, targets, kernel.boolean_pairs)
         operator = operator + mx.where(
             operator_mask, loss, mx.zeros_like(loss))
         operand = operand + mx.where(
@@ -115,9 +133,9 @@ def route_microbatch_trajectory(
     values = hidden @ params["readout.value"].T
     role = role_id_vector("NONE", SimpleNamespace(features=kernel.features), params)
     model_values, trajectory, route_logits = [], [], []
-    for occurrence, dependency_mask, candidates, candidate_mask in zip(
-            kernel.occurrences, kernel.dependency_masks,
-            kernel.candidate_vectors, kernel.candidate_masks):
+    for index, (occurrence, dependency_mask, candidate_mask) in enumerate(zip(
+            kernel.occurrences, kernel.dependency_masks, kernel.candidate_masks)):
+        candidates, _ = _live_candidates(params, kernel, index)
         feedback = _model_feedback(model_values, dependency_mask, hidden.shape[0])
         logits = _decision_logits(
             params, anchors, keys, values, position_mask, role, occurrence, feedback,
@@ -159,15 +177,18 @@ def route_microbatch_mean_loss(
     role = role_id_vector("NONE", SimpleNamespace(features=kernel.features), params)
     operator = mx.zeros((hidden.shape[0],), dtype=mx.float32)
     operand = mx.zeros((hidden.shape[0],), dtype=mx.float32)
-    for operator_mask, operand_mask, occurrence, feedback, candidates, \
-            candidate_mask, targets in zip(
+    for index, (operator_mask, operand_mask, occurrence, feedback,
+                candidate_mask, targets) in enumerate(zip(
                 kernel.operator_masks, kernel.operand_masks,
-                kernel.occurrences, kernel.feedback, kernel.candidate_vectors,
-                kernel.candidate_masks, kernel.target_indices):
+                kernel.occurrences, kernel.feedback,
+                kernel.candidate_masks, kernel.target_indices)):
+        candidates, _ = _live_candidates(params, kernel, index)
         logits = _decision_logits(
             params, anchors, keys, values, position_mask, role, occurrence, feedback,
             candidates, candidate_mask)
         loss = _decision_loss(logits, targets)
+        if index == 0 and getattr(kernel, "boolean_pairs", ()):
+            loss = add_boolean_contrast(loss, logits, targets, kernel.boolean_pairs)
         operator = operator + mx.where(
             operator_mask, loss, mx.zeros_like(loss))
         operand = operand + mx.where(

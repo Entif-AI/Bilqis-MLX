@@ -1,6 +1,7 @@
 """External memory containment for Bilqis trainer processes."""
 from __future__ import annotations
 
+import ctypes
 from dataclasses import asdict, dataclass
 import json
 import os
@@ -11,7 +12,8 @@ import sys
 import time
 
 from .memory_safety import (
-    TRAINER_MEMORY_CEILING_ENV, TrainerMemoryPolicy, process_memory_snapshot,
+    DEFAULT_SAMPLE_INTERVAL_MS, TRAINER_MEMORY_CEILING_ENV, TrainerMemoryPolicy,
+    process_memory_snapshot,
 )
 
 
@@ -20,6 +22,7 @@ GOVERNOR_MODEL = "CR-8s"
 GOVERNOR_ENV = "BILQIS_TRAINER_RESOURCE_GOVERNOR"
 SCHEMA = "bilqis.trainer-resource-governor.deh-guhbohnayhituh-cr8s/v1"
 MAX_UNAVAILABLE_FOOTPRINT_SAMPLES = 3
+HUMAN_TRAIN_SAMPLE_MS = 500
 
 
 @dataclass(frozen=True)
@@ -66,21 +69,75 @@ def _process_parent_map() -> dict[int, int] | None:
     return result
 
 
-def _owned_process_ids(root_pid: int) -> tuple[int, ...] | None:
-    parents = _process_parent_map()
-    if parents is None or root_pid not in parents:
+def _load_child_query():
+    try:
+        query = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True).proc_listchildpids
+    except (OSError, AttributeError):
         return None
+    query.argtypes = (ctypes.c_int, ctypes.c_void_p, ctypes.c_int)
+    query.restype = ctypes.c_int
+    return query
+
+
+_CHILD_QUERY = _load_child_query()
+# Cap temporary child enumeration storage at 256 KiB of 32-bit Darwin PIDs.
+# A saturated final buffer is an unavailable measurement, never a partial sum.
+_MAX_CHILD_PID_CAPACITY = 65536
+
+
+def _native_children(pid):
+    # libproc accepts buffer bytes but returns a PID count. A full buffer
+    # cannot distinguish an exact fit from truncation.
+    capacity = 16
+    while capacity <= _MAX_CHILD_PID_CAPACITY:
+        buffer = (ctypes.c_int * capacity)()
+        ctypes.set_errno(0)
+        count = _CHILD_QUERY(pid, buffer, ctypes.sizeof(buffer))
+        if ctypes.get_errno() or not 0 <= count <= capacity:
+            return None
+        if count < capacity:
+            children = buffer[:count]
+            return children if all(child > 0 for child in children) else None
+        capacity *= 2
+    return None
+
+
+def _descendants(root_pid, children_for):
     owned = [root_pid]
     seen = {root_pid}
-    cursor = 0
-    while cursor < len(owned):
-        parent = owned[cursor]
-        cursor += 1
-        for pid, candidate_parent in parents.items():
-            if candidate_parent == parent and pid not in seen:
+    for parent in owned:
+        children = children_for(parent)
+        if children is None:
+            return None
+        for pid in children:
+            if pid not in seen:
                 seen.add(pid)
                 owned.append(pid)
     return tuple(owned)
+
+
+def _ps_process_ids(root_pid):
+    """Portable process-tree enumeration; Darwin uses it only for emergency cleanup."""
+    parents = _process_parent_map()
+    if parents is None or root_pid not in parents:
+        return None
+    children = {}
+    for pid, parent in parents.items():
+        children.setdefault(parent, []).append(pid)
+    return _descendants(root_pid, lambda pid: children.get(pid, ()))
+
+
+def _owned_process_ids(root_pid: int) -> tuple[int, ...] | None:
+    if sys.platform == "linux":
+        return _ps_process_ids(root_pid)
+    if _CHILD_QUERY is None:
+        return None
+    # A nonexistent PID also produces an empty child list.
+    try:
+        os.kill(root_pid, 0)
+        return _descendants(root_pid, _native_children)
+    except OSError:
+        return None
 
 
 def _owned_process_tree_footprint_bytes(root_pid: int) -> int | None:
@@ -91,16 +148,23 @@ def _owned_process_tree_footprint_bytes(root_pid: int) -> int | None:
     for pid in owned:
         sample = process_memory_snapshot(pid)
         if sample is None:
-            refreshed = _process_parent_map()
-            if refreshed is None or pid == root_pid or pid in refreshed:
+            if pid == root_pid:
                 return None
-            continue
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                continue
+            except OSError:
+                return None
+            return None
         total += sample.physical_footprint_bytes
     return total
 
 
 def _kill_owned_process_tree(root_pid: int, signum: int) -> None:
     owned = _owned_process_ids(root_pid)
+    if owned is None:
+        owned = _ps_process_ids(root_pid)
     if owned is not None:
         for pid in reversed(owned):
             if pid == root_pid:
@@ -166,7 +230,9 @@ def supervise_running_process(
                     "RESOURCE_ENVELOPE_EXCEEDED", code,
                     "owned process tree physical footprint ceiling", maximum, count, warned,
                     policy.to_dict())
-        sleep(policy.sample_interval_seconds)
+        # A missing measurement must not extend the fail-closed retry window.
+        interval = policy.sample_interval_seconds
+        sleep(min(interval, DEFAULT_SAMPLE_INTERVAL_MS / 1000) if unavailable else interval)
 
 
 def _write_receipt(path: Path, result: GovernorResult, command) -> None:
@@ -201,12 +267,14 @@ def run_governed_command(
 
 
 def run_governed_train(raw_argv, *, run_dir: Path, ceiling_gib: float) -> int:
-    policy = TrainerMemoryPolicy.from_environment(ceiling_gib)
+    policy = TrainerMemoryPolicy.from_environment(
+        ceiling_gib, default_sample_ms=HUMAN_TRAIN_SAMPLE_MS)
     run_dir = Path(run_dir).expanduser()
     receipt = run_dir.parent / f".{run_dir.name}.trainer-resource-governor.json"
     command = [sys.executable, "-B", "-m", "bilqis_mlx.cli", *raw_argv]
     environment = dict(os.environ)
     environment[TRAINER_MEMORY_CEILING_ENV] = str(ceiling_gib)
+    environment.setdefault("BILQIS_TRAINER_MEMORY_SAMPLE_MS", str(HUMAN_TRAIN_SAMPLE_MS))
     result = run_governed_command(
         command, policy=policy, env=environment, receipt_path=receipt)
     if result.status in {"RESOURCE_ENVELOPE_EXCEEDED", "RESOURCE_GOVERNOR_UNAVAILABLE"}:

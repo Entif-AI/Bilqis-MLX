@@ -1,5 +1,5 @@
 """Shared helpers for the target-first FOUNDATION retention screen."""
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.runtime._factory_retention_support import (
     C05_PROBE_EACH,
@@ -32,7 +32,7 @@ def observe(observer, **fields):
 def elapsed(observer, field, started):
     if observer is None or started is None:
         return
-    observe(observer, **{field: max(0.0, time.perf_counter() - started)})
+    observe(observer, **{field: max(0.0, diagnostic_clock() - started)})
 
 
 def solver_profile(observer, prefix, *solvers):
@@ -170,3 +170,85 @@ def local_coverage(target_coverage, target_plan, plan_sha256):
             "retention_protection_plan_sha256": plan_sha256,
             "evaluated_capability_ids": capabilities,
         }))
+
+
+def _local_retention_seed(cache, release, capability_id: str, *, state=None) -> int:
+    if state is None:
+        state = getattr(cache, "_instruction_panel", {})
+    record = {
+        "schema": "bilqis.mlx.c05-local-retention-seed/v1",
+        "run_id": cache.run_id,
+        "factory_release_sha256": release.release_sha256,
+        "semantic_catalog_sha256": release.semantic_catalog_sha256,
+        "capability_id": capability_id,
+    }
+    if capability_id in state.get("members", ()):
+        record["promotion"] = state["promotion"]
+    digest = contract_digest(record)
+    return int(digest[:16], 16)
+
+
+def promotion_scores(run_dir, parent, cache, frontier):
+    """One accepted-parent measurement per checkpoint and active grade."""
+    import os
+    from pathlib import Path
+    from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import strict_mode_enabled
+    from bilqis_mlx.runtime.active_generated_grade import read_active_generated_grade
+    from bilqis_mlx.runtime.grade_certification_custody import load_certification_receipt
+
+    context = frontier._source_context
+    host = getattr(context, "_accepted_runtime_host", None)
+    runtime = getattr(host, "_accepted_cache", None) or cache
+    enabled = os.environ.get("BILQIS_TAUGHT_REFERENCE_PANEL") == "1" and not strict_mode_enabled()
+    key = (frontier.active_grade_activation_sha256, cache.accepted_manifest_sha256,
+           context.release.release_sha256, enabled)
+    state = runtime._instruction_panel
+    if state.get("key") != key:
+        updated = {"key": key, "enabled": enabled}
+        if enabled:
+            active = read_active_generated_grade(Path(run_dir), repair=False)
+            if active.activation_sha256 != key[0]:
+                _invalid("BAMF_ACTIVE_GRADE_ACTIVATION_DRIFT")
+            promotion = active.definition.predecessor_certification_sha256
+            if promotion:
+                receipt = load_certification_receipt(Path(run_dir), promotion)
+                members = set(active.member_capability_ids)
+                carried = tuple(s.obligation_key for s in receipt.scores if s.obligation_key in members)
+                updated.update(promotion=promotion, members=carried)
+                if carried:
+                    updated.update(_measure_promotion(context, parent, cache, updated))
+        runtime._retention_source_rows.clear()
+        state.clear()
+        state.update(updated)
+    if cache is not runtime and cache._instruction_panel.get("key") != key:
+        cache._retention_source_rows.clear()
+        cache._instruction_panel.clear()
+        cache._instruction_panel.update(state)
+    return state
+
+
+def _measure_promotion(context, parent, cache, state):
+    from bilqis_mlx.factory.evidence import EvidenceSourceDraw
+    from .semantic_panel import reference_draw
+    from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import _accepted_predictions
+    groups, rows, draws = {}, [], []
+    for cap in state["members"]:
+        seed = _local_retention_seed(cache, context.release, cap, state=state)
+        draw = reference_draw(context, cap, seed, state["enabled"])
+        groups[cap] = draw.rows
+        rows.extend(draw.rows)
+        draws.extend(EvidenceSourceDraw(row["id"], draw.seed, len(draw.rows)) for row in draw.rows)
+    predictions = _accepted_predictions(
+        context, parent, context._accepted_feature_context.selection.path, tuple(rows), tuple(draws))
+    scores = tuple((cap, sum(predictions[row["id"]] == row["gold"] for row in group), len(group))
+                   for cap, group in groups.items())
+    return dict(scores=scores, digest=contract_digest({
+        "checkpoint": cache.accepted_manifest_sha256, "promotion": state["promotion"],
+        "ids": [row["id"] for row in rows], "scores": [list(s) for s in scores]}))
+
+
+def promoted_coverage(cache, coverage, target, grade):
+    # The accepted parent was measured directly on this replacement panel.
+    if target not in getattr(cache, "_instruction_panel", {}).get("members", ()):
+        return coverage
+    return BaselineCoverage((target,), (), ((grade, 1, 1),), 1, 1, coverage.epoch_sha256)

@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from bilqis_mlx.factory.schedule import ScheduleCapability, ScheduleGrade, ScheduleProgram
 from bilqis_mlx.runtime._learning_first.priority_frontier import learning_first_priority_frontier
 from bilqis_mlx.runtime.active_grade_cadence import issue_active_grade_cadence
@@ -192,15 +194,16 @@ def test_charter_fixture_orders_deficits_without_faking_unknown_or_stale_weaknes
     assert competence["C"].to_record()["state"] == "MEASURED_COMPETENT"
 
 
-def test_legacy_cadence_migrates_once_and_preserves_history(tmp_path):
+@pytest.mark.parametrize("prior_policy", (2, 4, 5))
+def test_legacy_cadence_migrates_once_and_preserves_history(tmp_path, prior_policy):
     competence = _project(_accepted_fixture())
     frontier = _frontier(tuple(_capability(cap) for cap in MEMBERS))
     epoch = _epoch({cap: 1 for cap in MEMBERS})
     with patch("bilqis_mlx.runtime.active_grade_cadence_policy.obligations_for_capability",
                side_effect=_obligations(epoch)):
-        with patch("bilqis_mlx.runtime.active_grade_cadence_policy.CADENCE_POLICY_EPOCH", 2):
+        with patch("bilqis_mlx.runtime.active_grade_cadence_policy.CADENCE_POLICY_EPOCH", prior_policy):
             legacy = issue_active_grade_cadence(tmp_path, epoch, frontier)
-        assert legacy.state.policy_epoch == 2
+        assert legacy.state.policy_epoch == prior_policy
         assert PERFECT in legacy.authorized_capability_ids
         migrated = issue_active_grade_cadence(tmp_path, epoch, frontier,
                                               competence=competence)

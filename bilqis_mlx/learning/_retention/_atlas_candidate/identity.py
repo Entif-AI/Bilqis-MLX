@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from time import perf_counter
+from bilqis_mlx.profiling import diagnostic_clock as perf_counter
 
 
 from bilqis_mlx.errors import ErrorBus, SCHOOL

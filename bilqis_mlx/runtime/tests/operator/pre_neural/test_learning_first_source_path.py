@@ -36,6 +36,7 @@ class LearningFirstSourcePathTests(PreNeuralJourneySupport, unittest.TestCase):
             compiled=SimpleNamespace(features=SimpleNamespace(semantic_release="semantic")))
         goal = object()
         resolved = object()
+        binding = object()
         targets = (object(),)
         mask = {"route": True}
         plan = SimpleNamespace(generation_binding="generation")
@@ -44,7 +45,7 @@ class LearningFirstSourcePathTests(PreNeuralJourneySupport, unittest.TestCase):
         import bilqis_mlx.runtime.factory_candidate_microbatch as c08
         with evidence_mode(strict=False), patch.object(
                 c08, "_learning_first_task_goals",
-                return_value=(goal, resolved)) as task_goals, patch.object(
+                return_value=(goal, resolved, binding)) as task_goals, patch.object(
                     c08, "prepare_task_goal_route",
                     return_value=SimpleNamespace(bind=lambda *_: (targets, mask, plan))) as route:
             result = _row_execution_inputs(
@@ -52,8 +53,8 @@ class LearningFirstSourcePathTests(PreNeuralJourneySupport, unittest.TestCase):
                 learning_first_cache=None)
 
         self.assertEqual(result, (compiled, None, targets, mask, plan))
-        task_goals.assert_called_once_with(source_context, row, "semantic")
-        route.assert_called_once_with(goal, resolved)
+        task_goals.assert_called_once_with(source_context, row, "semantic", cache=None)
+        route.assert_called_once_with(goal, resolved, binding=binding)
 
     def test_learning_first_cache_reuses_invariant_row_preparation_across_steps(self):
         self.current, self.parent_graph = historical_school_release()

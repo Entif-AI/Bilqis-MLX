@@ -49,6 +49,20 @@ def obligations_for_capability(
         raise ValueError("AUTONOMY_UNKNOWN_CAPABILITY")
     coverage = _coverage_by_capability(release)[capability_id]
     declared = _course_capabilities(release)[capability_id]
+    return _derive_obligations(
+        definition, coverage, declared,
+        (item for item in resolved_plan.projection_evidence
+         if item.capability_id == capability_id),
+        (item for item in resolved_plan.supplemental_evidence
+         if item.capability_id == capability_id),
+        (edge for edge in resolved_plan.source_composition_edges
+         if edge.consumer == capability_id) if resolved_plan.source_composition_audited else (),
+    )
+
+
+def _derive_obligations(definition, coverage, declared, projections, supplemental, edges):
+    """Derive from already validated, capability-local inputs."""
+    capability_id = definition.capability_id
     axes = coverage.variation_axes
 
     obligations = [EvidenceObligation(
@@ -68,8 +82,7 @@ def obligations_for_capability(
         minimum_specimens=projection.minimum_specimens,
         generation_axes=axes,
         proof_axes=projection.proof_axes,
-    ) for projection in resolved_plan.projection_evidence
-      if projection.capability_id == capability_id)
+    ) for projection in projections)
     obligations.extend(EvidenceObligation(
         obligation_id=(
             f"{capability_id}/supplemental/{item.kind.lower()}/{item.key}"),
@@ -81,8 +94,7 @@ def obligations_for_capability(
         minimum_specimens=item.minimum_specimens,
         generation_axes=axes,
         requires_capabilities=item.requires_capabilities,
-    ) for item in resolved_plan.supplemental_evidence
-      if item.capability_id == capability_id)
+    ) for item in supplemental)
     obligations.extend(EvidenceObligation(
         obligation_id=f"{capability_id}/prerequisite/{predecessor}",
         capability_id=capability_id,
@@ -101,18 +113,16 @@ def obligations_for_capability(
         generation_axes=axes,
         requires_capabilities=(constituent,),
     ) for constituent in declared.composed_of)
-    if resolved_plan.source_composition_audited:
-        obligations.extend(EvidenceObligation(
-            obligation_id=(f"{capability_id}/typed-composition/{edge.producer}/"
-                           f"slot/{edge.operand_slot}"),
-            capability_id=capability_id,
-            kind=EvidenceKind.COMPOSITION,
-            key=f"{edge.producer}@{edge.operand_slot}",
-            minimum_specimens=1,
-            generation_axes=axes,
-            requires_capabilities=(edge.producer,),
-        ) for edge in resolved_plan.source_composition_edges
-          if edge.consumer == capability_id)
+    obligations.extend(EvidenceObligation(
+        obligation_id=(f"{capability_id}/typed-composition/{edge.producer}/"
+                       f"slot/{edge.operand_slot}"),
+        capability_id=capability_id,
+        kind=EvidenceKind.COMPOSITION,
+        key=f"{edge.producer}@{edge.operand_slot}",
+        minimum_specimens=1,
+        generation_axes=axes,
+        requires_capabilities=(edge.producer,),
+    ) for edge in edges)
 
     identities = tuple(item.obligation_id for item in obligations)
     if len(set(identities)) != len(identities):
@@ -120,14 +130,31 @@ def obligations_for_capability(
     return tuple(obligations)
 
 
+def _group_by_capability(items, attribute="capability_id"):
+    groups = {}
+    for item in items:
+        groups.setdefault(getattr(item, attribute), []).append(item)
+    return groups
+
+
 def _obligation_map(
     release: FactoryRelease, plan: AutonomyPlan | None = None,
 ) -> dict[str, EvidenceObligation]:
+    release.verify()
+    resolved = _resolve_plan(release, plan)
+    coverage = _coverage_by_capability(release)
+    declared = _course_capabilities(release)
+    projections = _group_by_capability(resolved.projection_evidence)
+    supplemental = _group_by_capability(resolved.supplemental_evidence)
+    edges = _group_by_capability(
+        resolved.source_composition_edges, "consumer") if resolved.source_composition_audited else {}
     obligations = tuple(
         obligation
-        for capability in release_capabilities(release)
-        for obligation in obligations_for_capability(
-            release, capability.capability_id, plan=plan)
+        for definition in release_capabilities(release)
+        for obligation in _derive_obligations(
+            definition, coverage[definition.capability_id], declared[definition.capability_id],
+            projections.get(definition.capability_id, ()),
+            supplemental.get(definition.capability_id, ()), edges.get(definition.capability_id, ()))
     )
     mapping = {item.obligation_id: item for item in obligations}
     if len(mapping) != len(obligations):
@@ -153,7 +180,6 @@ def _validate_ledger(
     resolved_plan = _resolve_plan(release, plan)
     if ledger.autonomy_plan_sha256 != resolved_plan.digest():
         raise ValueError("AUTONOMY_PLAN_MISMATCH")
-    release.verify()
     obligations = _obligation_map(release, resolved_plan)
     for item in (
             *ledger.receipts, *ledger.interventions, *ledger.rejected_attempts):
@@ -202,6 +228,11 @@ def closed_obligations(
     current_optimizer_step: int | None = None,
 ) -> tuple[str, ...]:
     obligations = _validate_ledger(release, ledger, plan=plan)
+    return _closed_obligations(
+        obligations, ledger, current_checkpoint_sha256, current_optimizer_step)
+
+
+def _closed_obligations(obligations, ledger, current_checkpoint_sha256, current_optimizer_step):
     current = _validate_current_context(
         current_checkpoint_sha256, current_optimizer_step)
     latest = _latest_receipts(ledger)
@@ -220,10 +251,11 @@ def evidence_complete_capabilities(
 ) -> tuple[str, ...]:
     resolved_plan = _resolve_plan(release, plan)
     obligations = _validate_ledger(release, ledger, plan=resolved_plan)
-    closed = set(closed_obligations(
-        release, ledger, plan=resolved_plan,
-        current_checkpoint_sha256=current_checkpoint_sha256,
-        current_optimizer_step=current_optimizer_step))
+    closed = set(_closed_obligations(
+        obligations, ledger, current_checkpoint_sha256, current_optimizer_step))
+    required_by_capability = {}
+    for identity, obligation in obligations.items():
+        required_by_capability.setdefault(obligation.capability_id, set()).add(identity)
     blocked = set(resolved_plan.blocked_capabilities)
     mastered: list[str] = []
     mastered_set: set[str] = set()
@@ -232,10 +264,7 @@ def evidence_complete_capabilities(
             continue
         if not set(definition.prerequisites) <= mastered_set:
             continue
-        required = {
-            identity for identity, obligation in obligations.items()
-            if obligation.capability_id == definition.capability_id
-        }
+        required = required_by_capability.get(definition.capability_id)
         if required and required <= closed:
             mastered.append(definition.capability_id)
             mastered_set.add(definition.capability_id)

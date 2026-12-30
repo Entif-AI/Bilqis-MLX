@@ -124,7 +124,8 @@ class _ParentAssessmentCache:
 
     def use(
             self, scope: object, identity: ParentAssessmentCacheIdentity,
-            solver: CompleteSolver, cohort: EvaluationCohort, generation: str,
+            solver: CompleteSolver | None, cohort: EvaluationCohort, generation: str,
+            *, evaluation=None,
     ) -> tuple[Assessment, ParentAssessmentCacheReceipt]:
         with self._lock:
             scope_key = scope if isinstance(scope, str) else id(scope)
@@ -142,7 +143,8 @@ class _ParentAssessmentCache:
                     _invalid("BAMF_C05_PARENT_ASSESSMENT_CACHE_DRIFT")
                 return assessment, _receipt(current, True)
             assessment = _require_assessment(
-                evaluate_capabilities(solver, cohort, generation),
+                (evaluate_capabilities(solver, cohort, generation)
+                 if evaluation is None else evaluation()),
                 cohort, generation)
             entry = _CacheEntry(
                 identity, assessment, _entry_digest(identity, assessment))
@@ -335,6 +337,8 @@ def factory_parent_assessment_identity(
 def clear_parent_assessment_cache() -> None:
     """Test/recovery hook; production invalidation normally occurs by identity."""
     _CACHE.clear()
+    from .retention.parent_question_cache import clear_parent_question_cache
+    clear_parent_question_cache()
 
 
 __all__ = (

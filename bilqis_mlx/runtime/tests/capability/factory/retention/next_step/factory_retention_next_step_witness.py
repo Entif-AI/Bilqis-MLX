@@ -75,7 +75,7 @@ def _prepare_execution(run_dir, source_context, parent, artifact, visit):
     feature_context = authenticate_bamf_execution_feature_context(
         parent, str(artifact), run_dir)
     plan = task_goal_route_plan(
-        authority.goal, live_batch, feature_context.snapshot, generation)
+        authority.goal, live_batch, feature_context.snapshot, generation, binding=authority.binding)
     targets, mask = _targets(context, parent, artifact, row, seed, authority)
     return training, live_batch, plan, targets, mask, cache, policy
 

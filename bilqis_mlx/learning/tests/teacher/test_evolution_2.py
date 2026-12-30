@@ -182,7 +182,7 @@ class Evolution2Tests(CausalTeacherExperimentTests):
         self.assertNotIn(_effective_policy_key(policy), before_effective)
         self.assertEqual(teacher["strategies"][key], policy)
 
-    def test_rejection_pressure_exploits_active_retained_context_before_breeding(self):
+    def test_rejection_pressure_challenges_even_historically_retained_context(self):
         import bilqis_mlx.compatibility.historical_teacher_policy as policy_engine
         teacher = strategy_population_teacher(count=24)
         winner = "policy-007"
@@ -210,10 +210,12 @@ class Evolution2Tests(CausalTeacherExperimentTests):
             policy_engine, teacher, "C.ADD", "MAIN", random.Random(13),
             curriculum_scope="scope", return_metadata=True)
 
-        self.assertEqual(key, winner)
-        self.assertEqual(policy, teacher["strategies"][winner])
-        self.assertEqual(metadata["selection_reason"], "PROVEN_RETAINED_CONTEXT")
-        self.assertEqual(set(teacher["strategies"]), before)
+        self.assertNotEqual(key, winner)
+        self.assertEqual(policy, teacher["strategies"][key])
+        self.assertEqual(metadata["selection_reason"], "FRESH_MUTATED_CHALLENGER")
+        self.assertNotIn(key, before)
+        self.assertTrue(any(policy[field] != teacher["strategies"][winner][field]
+                            for field in policy_engine.KNOBS if field != "lr"))
 
     def test_rejection_pressure_resumes_breeding_after_retained_policy_is_checkpoint_retired(self):
         import bilqis_mlx.compatibility.historical_teacher_policy as policy_engine

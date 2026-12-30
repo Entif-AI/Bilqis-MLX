@@ -4425,3 +4425,265 @@ candidate execution and its normal retention evaluator continue when only option
 adviser bytes are absent; and missing causal learner/AdamW or mandatory source/retention
 evidence still fails closed. Present-but-corrupted payloads must remain distinguishable
 from absent optional payloads and must not be silently downgraded.
+
+## ADR-162 | 2026-12-23 | Validate fixes before instantiating them whenever possible
+
+**Decision (user-directed):** Validate the proposed fix or optimization before
+instantiating it in production whenever feasible. Do not confuse a plausible
+intervention, a costly sampled stack, or passing tests with evidence that the
+intervention addresses the actual problem.
+
+1. Ground the hypothesis in product requirements, the current code and measured
+   behavior. For functional defects, reproduce or isolate the failure; for
+   performance, distinguish total observed cost from work that can actually be
+   removed. Rank candidates by recoverable impact, confidence, risk and diagnostic
+   cost. Record identified defects durably before moving on.
+2. Prefer the cheapest sufficient discriminating experiment before production
+   changes. For performance comparisons, hold checkpoint, capability, prepared
+   inputs, seeds, mode and relevant settings constant; account for warm-up,
+   ordering, unchanged-work controls, numerical equivalence and RAM/disk
+   consequences. Check gradient materialization, redundant forward passes,
+   batching, graph construction/recompilation, retained tensors, unnecessary
+   recursion and superlinear work, and unnecessary non-strict-mode computation
+   or rigor beyond the minimum Prepaying Semantics teaching thesis. Do not run
+   unauthorized student training or mutate a live run for diagnosis.
+3. When validation necessarily requires code, use the smallest isolated, bounded,
+   reversible probe or opt-in flag before production promotion. Specify what
+   evidence would justify promotion or rejection; inconclusive results do not
+   establish improvement. Document flags and remove abandoned experiments.
+4. Promote only interventions supported by appropriate evidence. After integration,
+   verify relevant behavior, resource bounds and the actual outcome; an isolated
+   speedup is not proof of whole-trainer throughput. Preserve learning semantics,
+   strict-mode guarantees, graceful degradation and the existing acceptance and
+   rollback authorities. Keep diagnostic spend proportional to the decision.
+
+**Evidence:** [#1708](https://github.com/Entif-AI/Bilqis-MLX/issues/1708) exposed
+the sequencing failure: microbatch changes were integrated and reverted before a
+matched-input comparison established any gain. [#1711](https://github.com/Entif-AI/Bilqis-MLX/issues/1711)
+demonstrated the preferred sequence with an isolated source-graph lookup probe
+before production implementation; end-to-end throughput remains to be measured.
+See [PM-2026-12-23-755](https://docs.google.com/spreadsheets/d/158DyAy0N4u_-B1N_No8pmorvr0CnXDz5YNxke34xbGo/edit#gid=1602481897&range=A1170:R1170)
+for the incident record.
+
+## ADR-163 | 2026-12-24 | Primary teaching specimens are scoped to a candidate visit
+
+**Decision (user-directed):** Ordinary learning-first BAMF draws the primary
+instructional specimens once for the teacher-selected visit and reuses that
+source-authorized offer for all its optimizer steps. The primary refresh interval
+is the actual visit horizon, not an independent numerical configuration knob.
+Each subsequent visit uses its own selected offer. Step identity, source binding,
+target eligibility, teacher-selected capability, and per-step optimizer semantics
+remain intact. Enrichment remains bound to the delivered primary seed; fresh
+support, rehearsal, exact replay, independent assessment, retention protection,
+graduation cohorts and strict-mode behavior retain their existing lifecycles.
+
+The earlier per-step refresh mechanism was introduced for predecessor parity
+([#1608](https://github.com/Entif-AI/Bilqis-MLX/issues/1608),
+[#1672](https://github.com/Entif-AI/Bilqis-MLX/pull/1672)); its isolated efficacy
+comparison did not establish that freshness recovered learning. Repetition is
+legitimate foundation acquisition under ADR-133. The optimization criterion is
+higher retained competence per wall-clock time without degrading learning or
+resource safety, not pedagogical superiority or novelty for its own sake.
+
+**Validated before implementation:** [#1724](https://github.com/Entif-AI/Bilqis-MLX/issues/1724)
+compared two unpublished, disposable B.OR visits from the same accepted generation
+154, 12 steps, 41 delivered rows per step (32+9 physical groups). Visit-scoped
+reuse reduced candidate duration from 43.02 to 35.87 seconds (19.9% greater attempted
+step throughput), recovered 10 compiled-route hits versus zero, and lowered peak
+physical memory from 5.268 to 4.967 GiB. Both candidates scored 2/6 before and after
+and were rejected for no measurable target gain. This establishes a preliminary
+performance benefit, not a longitudinal learning-equivalence claim. The live
+accepted state and data plane were unchanged.
+
+**Operator comparison:** `BILQIS_FRESH_PRIMARY_PER_STEP=1` explicitly selects the
+former ordinary per-step primary redraw policy for a controlled non-regression
+comparison; unset or `0` selects visit-scoped reuse. No per-step freshness flag
+changes independent assessment or strict-mode authority. Retain the tested
+default unless longitudinal retained-learning evidence warrants revisiting it.
+
+## ADR-164 | 2026-12-24 | Trainer hot-path complexity is an executable admission contract
+
+**Decision ([#1734](https://github.com/Entif-AI/Bilqis-MLX/issues/1734)).**
+Ordinary training must not repeatedly scan, validate, hash or reserialize an
+unchanged historical prefix. Warm work is bounded by current inputs and new
+suffixes; cumulative append work is linear in the journal, including amortized
+checkpoints. Inherently dense numerical operations and explicit cold recovery or
+strict audits have distinct, justified budgets. Do not weaken currentness or
+semantic fidelity to satisfy a cost bound.
+
+The required `trainer-complexity` predicate exercises nonempty production-shaped
+disposable fixtures at three increasing sizes. It counts actual release
+validations and index builds (#1729), row/evidence reads and cache capacity
+(#1731), persisted rows and bytes (#1732), and compact cadence payload size and
+unchanged-tail authentication/rewrite work (#1730). It also checks currentness,
+legacy/strict behavior, delayed duplicates and cold recovery. Wall-clock timings
+are investigative evidence, not pass/fail thresholds. The gate adds no runtime
+telemetry or neural updates. Run it with:
+
+```sh
+bash scripts/quality/ci_checks.sh trainer-complexity
+```
+
+The pre-push predicate and hosted native readiness job execute the same gate;
+missing, skipped and expected-failure cases cannot certify it. A new or revised
+hot-path traversal or cache needs a deterministic contract for the affected
+input size, including space where applicable. Extend the existing owning test
+specification and the required case inventory. Changes to contract selection,
+bounds or exemptions require explicit reviewed justification; never relax a
+bound merely to make a regression pass. Static smells guide review but do not
+prove asymptotic complexity. The initial contracts cover the four measured
+regressions, not every possible future algorithm or GPU kernel.
+
+## ADR-165 | 2026-12-26 | Experimental acquisition on comparable taught reference panels
+
+**Status:** Opt-in trial (#1740), not a change to the default retention policy.
+
+Generations 274–350 yielded 76 accepted visits and +143 points on redrawn
+instructed panels, but comparable reference competence fell from 60/84 to 55/84.
+Of 49 matched target comparisons, the immediate panels gained 103 points while
+stable reference panels gained only 11. The observations do not prove that exact
+taught specimens were forgotten.
+
+**Decision:** `BILQIS_TAUGHT_REFERENCE_PANEL=1` teaches the exact existing C05
+reference questions during the visit and uses that same panel for acquisition
+comparison and subsequent recall measurement. All panel members must be delivered
+as instruction, including short visits; otherwise use the original instructed
+offer rather than promote a reference into a held-out gate. Preserve source
+identity, ordinary plasticity economics, and the no-generalization-gate rule.
+Record comparable scored target observations alongside existing protected peers.
+Keep primary and enrollment practice intact while measuring cumulative competence
+and retentions per hour before choosing whether to enable this policy by default.
+
+
+**Trial amendment (2026-12-27):** The initial five-minute run retained 0/12 visits.
+Eight had no target gain, three had protected regressions, one regressed on the
+target. Replace six ordinary primary specimens with the exact taught panel on
+every step rather than supplementing the batch. Preserve original first-step
+fallback specimens, existing source authority, deduplication, and primary row
+count; prefer gold-matched replacement. Do not amend C05 retention economics.
+
+## ADR-166 | 2026-12-28 | Semantic readout is independent of custody identity (#1751)
+
+**Status:** Accepted.
+
+**Decision:**
+
+Source handles and their cryptographic digests remain exact routing and custody
+identities, never the numerical representations of typed answer choices.
+Training, inference and certification share stable typed candidate vectors.
+Episode-duration candidates retain actor and temporal role, rather than the
+specimen seed. Existing checkpoints resume without rewriting weights or optimizer
+state and can adapt to the corrected readout. The operator may explicitly lower
+`--retention-mastery-debt-min-utility` for recovery; its default, remaining
+retention safeguards, and non-gating generalization measurements are unchanged.
+
+
+**Amendment (2026-12-28):** Boolean and recognized Boolean-operator readouts
+reuse the active Atlas identity-bank rows as learned full-width semantic
+candidates in scalar and vectorized execution, with the existing semantic-head
+dot product. The optimizer includes the exact supervised denominator rows.
+Only addresses, not checkpoint tensors, are cached. Preserve the existing
+typed features for modalities without an active canonical identity.
+No retention-policy, parameter-shape, or checkpoint-format change.
+
+
+## ADR-167 | 2026-12-28 | Self-contained fresh teacher and student commands
+
+**Status:** Accepted.
+
+Fresh BAMF lineages initialize the four packaged seed teaching policies with
+zero historical statistics. They no longer require a live external legacy
+trainer, its state DAG, or its Git worktree. Record native initializer
+provenance distinctly from historical adaptation and preserve existing accepted
+teacher lineages. This changes the teacher initialization for new students,
+not the retention policy or established checkpoint weights.
+
+Expose `npm run student:init` and `npm run student:resume` with documented
+operator defaults. A confirmed replacement uses a new immutable run ID while
+retaining the directory name; refuse active writers and restore the previous
+directory if initialization fails. Never delete protected data-plane authority
+tips to reuse a name.
+
+### 2026-12-28 — Initialize active foundation semantic identities at genesis
+
+The generation-zero publisher must initialize every active semantic ABI row
+using the existing source-qualified type/graph factor and seeded B01 identity
+row initializer used during vocabulary growth. Unallocated rows and optimizer
+moments/counts remain zero. The genesis authority replay uses the identical
+initialization. This corrects the publication of zero-filled active identities;
+existing accepted checkpoints are not rewritten. No retention or graduation
+criteria change.
+
+### 2026-12-28 — Source-relative route readout
+
+The route-only decision head uses the visible-prefix mean as its common-mode
+reference, independently for every source. Its anchor is centered and its
+attention keys and values are projected from RMS-normalized centered states.
+Padding is excluded, and a one-position prefix retains its original anchor.
+Training, inference and scalar replay share the same equations. This preserves
+full embedding width and requires no extra parameters, specimens, retention
+conditions, or cross-question information. The former uncentered readout mixed
+a normalized query with unnormalized, high-amplitude backbone memory, and
+specimen-specific candidate hashes masked the resulting prediction collapse.
+
+## ADR-168 | 2026-12-29 | Graduation measures delayed recall of taught questions
+
+**Status** Accepted by owner instruction. Supersedes conflicting graduation
+draw rules for new BAMF certification attempts in both ordinary and strict modes.
+
+**Context** Generation 28 scored 34/36 on its fixed taught panels and 51/72
+on separately seeded enrollment draws. Using the latter for admission required
+transfer to questions whose delivery had never been guaranteed.
+
+**Decision** Generalization is measurement only. Held-out, enrollment and
+fresh-question results cannot veto entry, continuation, retry, graduation or
+advancement. Strict mode may require stronger evidence of delivery. It must
+never impose a different learning objective.
+
+For each capability in a run and Factory release, pin the first documented
+six-question teaching panel, independent of score or acceptance. In ordinary
+reference teaching this is the fixed reference draw. When strict mode or an
+opt-out teaches from the primary offer, pin the six recorded taught cases
+from that offer. Require a later completed visit before recall. Reconstruct
+the original draw with its seed and size and verify ordered case identities
+and content. Missing delivery evidence cannot authorize a substitute exam.
+
+At a completed pass, measure the accepted checkpoint on these panels.
+Use the same panels for the certification trigger and every delayed recall
+sweep, recomputing answers without optimizer updates. Only the preliminary
+entry score may be reused while checkpoint and panels are unchanged.
+Keep the 92% entry mean, 87% continuation mean and existing protection rules
+for comparable taught scores. Version the retry family to isolate historical
+enrollment attempts. Preserve older receipts.
+
+Teaching, rehearsal, retention, optimizer settings and batch sizes are unchanged.
+
+## ADR-169 | 2026-12-30 | Refresh carried instruction after certification
+
+In ordinary fixed taught-panel mode, bind the predecessor certification receipt
+into the seed for each certified capability carried into the next grade. Keep
+the original seed for newly introduced capabilities. Resume uses the same
+receipt, including for a student already promoted before this change.
+
+Measure the accepted parent on the replacement questions before ranking work.
+Reuse that measurement within the checkpoint and activation. Use the same
+fixed questions for instruction, rehearsal and paired reference comparisons.
+A changed question set starts a new growth baseline and earns no retention
+credit by itself. Keep the original taught questions for delayed certification
+recall under ADR-168. No held-out exam threshold is introduced.
+
+## ADR-170 | 2026-12-30 | Size taught panels by the admitted semantic cases
+
+Use the source's polarity and world-size schedule for Grade A, requiring
+both positive orientations of symmetric LINK at each size (eight rows).
+For Grade B teach all outer truth-table entries of each primitive (six rows),
+the full identification cycle (twelve rows), and both truth values at both
+composition widths with all six operators represented at each width (eight
+rows). These are coverage criteria for the current source grammar, not a
+claim of exhaustive composition or generalization.
+
+Choose whole replayable draws without consulting predictions. Preserve batch
+size, paired assessment and the delivered-offer fallback. Rebase comparisons
+when panel size changes. An expanded lesson may replace an earlier short one
+for delayed recall before certification, after another visit. Preserve original
+certified recall history. In both modes generalization is measurement only.

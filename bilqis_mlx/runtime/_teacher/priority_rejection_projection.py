@@ -11,37 +11,40 @@ from .priority_rejection_journal import (
     _DIVERGED, _TAINTED, _TRUSTED, _UNTRACKED, baseline_journal_state,
     journal_state_status,
 )
-from .priority_rejection_projection_state import SCHEMA, encode, restore
+from .priority_rejection_projection_state import SCHEMA, persist_if_due, restore
 
 
 class RejectionRows(Sequence):
     """O(1) immutable-length view over append-only projected rows."""
 
-    __slots__ = ("_length", "_rows", "_start")
+    __slots__ = ("_length", "_rows", "_start", "_evidence", "cursor_token")
 
-    def __init__(self, rows, length, start=0):
+    def __init__(self, rows, length, start=0, *, evidence=None, cursor_token=None):
         self._rows = rows
         self._length = length
         self._start = start
+        self._evidence = evidence
+        self.cursor_token = cursor_token
 
     def __len__(self):
         return self._length
 
     def __iter__(self) -> Iterator:
-        for index in range(self._start, self._start + self._length):
-            yield self._rows[index]
+        for index in range(self._length):
+            yield self[index]
 
     def __getitem__(self, index):
         if isinstance(index, slice):
             start, stop, step = index.indices(self._length)
             return tuple(
-                self._rows[self._start + position]
-                for position in range(start, stop, step))
+                self[position] for position in range(start, stop, step))
         if index < 0:
             index += self._length
         if not 0 <= index < self._length:
             raise IndexError(index)
-        return self._rows[self._start + index]
+        position = self._start + index
+        row = self._rows[position]
+        return row if self._evidence is None else (*row, self._evidence[position])
 
     def __eq__(self, other):
         if not isinstance(other, Sequence):
@@ -73,6 +76,15 @@ class RejectionProjection:
     hydrated: bool = False
     lock: Lock = field(default_factory=Lock, repr=False)
     _live_plane: object | None = field(default=None, repr=False)
+    _outcome_epoch: object = field(default_factory=object, repr=False)
+    _checkpoint_rows: int | None = field(default=None, repr=False)
+    # Derived only from authenticated current-generation evidence. Do not persist
+    # a second copy of the journal; cold restore indexes the existing rows once.
+    _exact_miss_cursor: int = field(default=0, repr=False)
+    _exact_miss_attempted: set[str] = field(default_factory=set, repr=False)
+    _exact_miss_owners: dict = field(default_factory=dict, repr=False)
+    _exact_miss_available: dict = field(default_factory=dict, repr=False)
+    _exact_miss_views: dict = field(default_factory=dict, repr=False)
 
     def refresh(
         self,
@@ -126,12 +138,12 @@ class RejectionProjection:
             self._reset(keep_hydrated=True)
             payload = plane.indexed_event_tail(run_dir, 0, **tail_options)
             identity = payload["ledger_identity"]
+        previous_count = len(self.rows)
         self._ingest(payload["events"], validate, invalid)
         self.offset = payload["indexed_bytes"]
         self.ledger_identity = identity
-        if identity is not None:
-            plane.remember_event_projection(
-                run_dir, projection_key, SCHEMA, identity, self.offset, encode(self))
+        persist_if_due(self, plane, run_dir, projection_key, previous_count,
+                       strict=rejection_generation is None)
         after = journal.stat()
         after_status = journal_state_status(journal, after)
         if after_status == _UNTRACKED:
@@ -214,10 +226,9 @@ class RejectionProjection:
 
     def outcomes_view(self):
         with self.lock:
-            return tuple(
-                (*row, self.evidence_rows[index])
-                for index, row in enumerate(self.rows)
-            )
+            return RejectionRows(
+                self.rows, len(self.rows), evidence=self.evidence_rows,
+                cursor_token=self._outcome_epoch)
 
     def next_ordinals(self, capability):
         with self.lock:
@@ -238,10 +249,82 @@ class RejectionProjection:
         with self.lock:
             return tuple(self.weakness_rows)
 
+    def validated_exact_misses(self, capability, cache, invalid):
+        """Validate authority and use the incremental view outside strict mode."""
+        from bilqis_mlx.runtime.exact_miss_replay import (
+            validate_exact_miss_authority_record, validate_exact_miss_record,
+        )
+        from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
+            strict_evidence_enabled,
+        )
+
+        def decode(evidence):
+            attempted = tuple(digest for digest in (
+                *tuple(evidence.get("exact_replay_delivered", ())),
+                *tuple(evidence.get("exact_replay_attempted", ())))
+                if isinstance(digest, str))
+            records = evidence.get("exact_misses", ())
+            if not isinstance(records, (tuple, list)):
+                invalid("BAMF_EXACT_MISS_REPLAY_EVIDENCE_INVALID")
+            validated = tuple(validate_exact_miss_record(raw) for raw in records)
+            if validated:
+                validate_exact_miss_authority_record(
+                    evidence.get("exact_miss_authority"), validated)
+            for miss in validated:
+                if (miss["run_id"] != cache.run_id
+                        or miss["accepted_generation"] != cache.generation
+                        or miss["accepted_manifest_sha256"] != cache.accepted_manifest_sha256):
+                    invalid("BAMF_EXACT_MISS_REPLAY_CURRENTNESS_DRIFT")
+            return attempted, validated
+
+        if not strict_evidence_enabled():
+            return self.exact_misses_view(capability, decode)
+
+        available, attempted = {}, set()
+        for evidence in tuple(self.evidence_rows):
+            delivered, validated = decode(evidence)
+            attempted.update(delivered)
+            for miss in validated:
+                if miss["capability_id"] == capability:
+                    available[miss["exact_miss_sha256"]] = miss
+        return tuple(
+            available[key] for key in sorted(available) if key not in attempted)
+
+    def exact_misses_view(self, capability, decode):
+        """Index new evidence once; invalidate only the affected capability view."""
+        with self.lock:
+            while self._exact_miss_cursor < len(self.evidence_rows):
+                attempted, misses = decode(self.evidence_rows[self._exact_miss_cursor])
+                for digest in attempted:
+                    self._exact_miss_attempted.add(digest)
+                    owner = self._exact_miss_owners.pop(digest, None)
+                    if owner is not None:
+                        self._exact_miss_available[owner].pop(digest, None)
+                        self._exact_miss_views.pop(owner, None)
+                for miss in misses:
+                    digest, owner = miss["exact_miss_sha256"], miss["capability_id"]
+                    if digest in self._exact_miss_attempted:
+                        continue
+                    by_digest = self._exact_miss_available.setdefault(owner, {})
+                    if digest not in by_digest:
+                        self._exact_miss_views.pop(owner, None)
+                    by_digest[digest] = miss
+                    self._exact_miss_owners[digest] = owner
+                self._exact_miss_cursor += 1
+            if capability not in self._exact_miss_views:
+                available = self._exact_miss_available.get(capability, {})
+                self._exact_miss_views[capability] = tuple(
+                    available[key] for key in sorted(available))
+            # Callers receive independent records as before; never expose the index.
+            return tuple(dict(miss) for miss in self._exact_miss_views[capability])
+
     def _reset(self, *, keep_hydrated=False):
         self.offset = 0
-        self.rows.clear()
-        self.evidence_rows.clear()
+        # Prior views retain their exact prefix; a rebuild invalidates its cursor.
+        self.rows = []
+        self.evidence_rows = []
+        self._outcome_epoch = object()
+        self._checkpoint_rows = None
         self.weakness_rows.clear()
         self.seen_receipts.clear()
         self.capability_counts.clear()
@@ -254,6 +337,11 @@ class RejectionProjection:
         self.ledger_identity = None
         self.hydrated = keep_hydrated
         self._live_plane = None
+        self._exact_miss_cursor = 0
+        self._exact_miss_attempted.clear()
+        self._exact_miss_owners.clear()
+        self._exact_miss_available.clear()
+        self._exact_miss_views.clear()
 
 
 __all__ = ("RejectionProjection", "RejectionRows")

@@ -2,10 +2,8 @@
 from bilqis_mlx.errors import ErrorBus, SCHOOL
 from bilqis_mlx.learning.learning_experiment import Settings
 from bilqis_mlx.learning.salience_teacher import _teacher
-from bilqis_mlx.learning.teacher_lineage import restore_teacher_lineage
 from bilqis_mlx.runtime.accepted_teacher_custody import (
-    _c03_projection,
-    current_teacher_projection,
+    _ordinary_current_teacher_projection,
 )
 from .priority_frontier import LearningFirstPriorityFrontier
 
@@ -19,11 +17,9 @@ def learning_first_priority_context(
         learning_settings, lawful_frontier, legacy_receipt, adaptation, prior_region):
     if type(frontier) is not LearningFirstPriorityFrontier:
         _invalid('BAMF_PRIORITY_LEARNING_FIRST_FRONTIER_INVALID')
-    projection = _c03_projection(
-        parent, legacy_receipt=legacy_receipt,
+    projection, epoch = _ordinary_current_teacher_projection(
+        run_dir, parent, cache, legacy_receipt=legacy_receipt,
         adaptation=adaptation, prior_region=prior_region)
-    projection = current_teacher_projection(run_dir, parent, cache, projection)
-    epoch = restore_teacher_lineage(projection.teacher_state)
     teacher = _teacher(epoch, school)
     if not isinstance(learning_settings, Settings):
         _invalid('BAMF_SALIENCE_CONTEXTUAL_SETTINGS_REQUIRED')

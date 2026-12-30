@@ -161,7 +161,11 @@ class _FactoryCompleteSolverBuilder:
                 self.invalid("BAMF_C05_FACTORY_SOLVER_SOURCE_DRIFT")
         missing = tuple(goal for goal in goals if goal.goal_id not in self.contexts)
         if missing:
-            bound = tuple(self.prepare(goal, requested_generation) for goal in missing)
+            from bilqis_mlx.semantics.frame_adapters.registry import assessment_pinned_graph_scope
+            prevalidated = not self.strict_evidence and all(
+                self.by_goal[goal.goal_id].release_prevalidated for goal in missing)
+            with assessment_pinned_graph_scope(enabled=prevalidated):
+                bound = tuple(self.prepare(goal, requested_generation) for goal in missing)
             prepared = tuple(
                 PreparedFactoryEvaluation(batch, plan, authority)
                 for batch, plan, authority in bound)

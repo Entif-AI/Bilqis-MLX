@@ -1,5 +1,6 @@
 """Target and protected stages for local FOUNDATION retention."""
-import time
+from bilqis_mlx.profiling import diagnostic_clock
+from .boolean_collapse import observe_boolean_collapse
 
 from bilqis_mlx.learning._atlas_candidate.identity_binding import (
     candidate_identity_for_canonical_consumer,
@@ -93,11 +94,35 @@ def _reference_cases(source_context, candidate_bundle, artifact_path, reference_
     return reference_cases
 
 
+def reference_delivered(preflight, primary_delivery):
+    from bilqis_mlx.runtime.source_execution import source_content_digest
+    if not getattr(preflight, "teaches_reference", False):
+        return False
+    actual = set(primary_delivery)
+    authority = preflight.reference_authority
+    return bool(preflight.rows) and all(
+        (authority.capability_id, authority.source_family_id, episode, row["id"],
+         source_content_digest((row,))) in actual
+        for row, episode in zip(preflight.rows, authority.episode_ids, strict=True))
+
+
+def _delivered_target_draw(source_context, candidate_state, candidate_bundle,
+                           release, cache, target, training, preflight, primary_delivery=()):
+    # A missing delivery must not turn a reference into a held-out gate.
+    if (preflight is not None and getattr(preflight, "teaches_reference", False)
+            and not reference_delivered(preflight, primary_delivery)):
+        from types import SimpleNamespace
+        seed, each, rows = preflight.fallback_panel
+        return SimpleNamespace(seed=seed, rows=rows, source_each=each), None
+    return _target_draw(source_context, candidate_state, candidate_bundle,
+                        release, cache, target, training, preflight), preflight
+
+
 def target_stage(
         source_context, parent, candidate_bundle, candidate_state, artifact_path,
         release, plan, target_plan, training, cached_rows, cache, observer=None, *,
-        authenticated=None, mastery_debt_min_utility=0.05, preflight=None):
-    started = time.perf_counter() if observer is not None else None
+        authenticated=None, mastery_debt_min_utility=0.05, preflight=None, primary_delivery=()):
+    started = diagnostic_clock() if observer is not None else None
     if preflight is not None:
         from .local_preflight import require_reusable_preflight
         require_reusable_preflight(preflight, parent, cache, release, plan, target_plan)
@@ -112,12 +137,14 @@ def target_stage(
     ledger = BaselineLedger.from_optional_record(parent.baseline_evidence)
     target_group = ((target, target_plan.target_grade_id),)
     target_coverage = baseline_coverage(ledger, epoch, target_group)
-    target_draw = _target_draw(
+    from .local_screen_support import promoted_coverage
+    target_coverage = promoted_coverage(cache, target_coverage, target, target_plan.target_grade_id)
+    target_draw, preflight = _delivered_target_draw(
         source_context, candidate_state, candidate_bundle, release, cache,
-        target, training, preflight)
+        target, training, preflight, primary_delivery)
     target_instruments = tuple(_instruments(
         source_context, candidate_bundle, artifact_path, target_draw.rows,
-        seed=target_draw.seed, each=C05_PROBE_EACH,
+        seed=target_draw.seed, each=getattr(target_draw, "source_each", C05_PROBE_EACH),
         release_prevalidated=True, authenticated=authenticated))
     target_cases = tuple(item.case for item in target_instruments)
     target_policy = foundation_policy(
@@ -132,7 +159,7 @@ def target_stage(
     observe(observer, retention_target_case_count=len(target_cases))
     elapsed(observer, "retention_target_prepare_wall_seconds", started)
 
-    started = time.perf_counter() if observer is not None else None
+    started = diagnostic_clock() if observer is not None else None
     parent_solver = parent_generation = None
     if preflight is None:
         parent_solver, parent_generation = factory_complete_solver(
@@ -143,7 +170,7 @@ def target_stage(
         authenticated=authenticated)
     elapsed(observer, "retention_target_solver_wall_seconds", started)
 
-    started = time.perf_counter() if observer is not None else None
+    started = diagnostic_clock() if observer is not None else None
     total_assessments = 2 + (2 if target_plan.protected_capability_ids else 0)
     if preflight is None:
         parent_assessment = observed_assessment(
@@ -157,10 +184,11 @@ def target_stage(
         observe(observer, retention_completed=1, retention_total=total_assessments,
                 retention_subject=target, retention_role="parent")
     elapsed(observer, "retention_target_parent_wall_seconds", started)
-    started = time.perf_counter() if observer is not None else None
+    started = diagnostic_clock() if observer is not None else None
     candidate_assessment = observed_assessment(
         candidate_solver, target_cohort, candidate_generation, observer, 1,
         total_assessments, target, "candidate", evaluator=evaluate_capabilities)
+    observe_boolean_collapse(cache, target, candidate_assessment)
     elapsed(observer, "retention_target_candidate_wall_seconds", started)
     solver_profile(observer, "retention_target", parent_solver, candidate_solver)
     target_pair = AssessmentPair(parent_assessment, candidate_assessment)
@@ -174,12 +202,65 @@ def target_stage(
     )
 
 
+def _protected_parent_assessment(
+        source_context, parent, artifact_path, plan, protected_instruments,
+        cache, protected_cohort, observer):
+    started = diagnostic_clock() if observer is not None else None
+    protected_parent_solver = None
+    protected_parent_generation = cache.generation_binding
+    parent_identity = factory_parent_assessment_identity(
+        source_context, parent, cache, protected_cohort,
+        None, protected_parent_generation)
+    from .parent_question_cache import (enabled as question_cache_enabled,
+                                        use_parent_question_assessment)
+    indexed = question_cache_enabled()
+    cached_parent = None if indexed else lookup_parent_assessment(
+        parent_identity, protected_cohort, protected_parent_generation, scope=cache)
+    if cached_parent is None and not indexed:
+        protected_parent_solver, protected_parent_generation = factory_complete_solver(
+            source_context, parent, artifact_path, protected_instruments,
+            execution_cache=cache)
+    elapsed(observer, "retention_protected_parent_solver_wall_seconds", started)
+    started = diagnostic_clock() if observer is not None else None
+    observe(
+        observer, retention_completed=2, retention_total=4,
+        retention_subject="fixed_school", retention_role="parent")
+    if cached_parent is None and indexed:
+        def build_solver(items):
+            nonlocal protected_parent_solver
+            protected_parent_solver, generation = factory_complete_solver(
+                source_context, parent, artifact_path, items, execution_cache=cache)
+            return protected_parent_solver, generation
+        protected_parent, parent_cache = use_parent_question_assessment(
+            parent_identity, protected_cohort, protected_parent_generation,
+            scope=cache, plan=plan, instruments=protected_instruments,
+            build_solver=build_solver)
+    elif cached_parent is None:
+        protected_parent, parent_cache = use_parent_assessment(
+            parent_identity, protected_parent_solver, protected_cohort,
+            protected_parent_generation, scope=cache)
+    else:
+        protected_parent, parent_cache = cached_parent
+    observe(
+        observer, retention_completed=3, retention_total=4,
+        retention_subject="fixed_school", retention_role="parent",
+        retention_stage_timing={
+            "subject": "fixed_school", "role": "parent",
+            "wall_seconds": (
+                0.0 if started is None else max(0.0, diagnostic_clock() - started)),
+        })
+    elapsed(observer, "retention_protected_parent_wall_seconds", started)
+    observe(observer, retention_parent_cache_reused=parent_cache.reused)
+
+    return protected_parent, parent_cache, protected_parent_solver
+
+
 def protected_stage(
         source_context, parent, candidate_bundle, artifact_path,
         release, plan, target_plan, training, protected_rows, cache,
         target_coverage, observer=None, *, authenticated=None,
         mastery_debt_min_utility=0.05):
-    started = time.perf_counter() if observer is not None else None
+    started = diagnostic_clock() if observer is not None else None
     protected_instruments = cached_instruments(
         source_context, candidate_bundle, artifact_path, protected_rows,
         authenticated=authenticated)
@@ -204,46 +285,15 @@ def protected_stage(
         rubric_sha256=plan.rubric_sha256,
         scope_sha256=target_plan.evaluation_scope_sha256,
         source_sha256=plan.source_sha256)
-    started = time.perf_counter() if observer is not None else None
-    protected_parent_solver = None
-    protected_parent_generation = cache.generation_binding
-    parent_identity = factory_parent_assessment_identity(
-        source_context, parent, cache, protected_cohort,
-        None, protected_parent_generation)
-    cached_parent = lookup_parent_assessment(
-        parent_identity, protected_cohort, protected_parent_generation, scope=cache)
-    if cached_parent is None:
-        protected_parent_solver, protected_parent_generation = factory_complete_solver(
-            source_context, parent, artifact_path, protected_instruments,
-            execution_cache=cache)
-    elapsed(observer, "retention_protected_parent_solver_wall_seconds", started)
-    started = time.perf_counter() if observer is not None else None
-    observe(
-        observer, retention_completed=2, retention_total=4,
-        retention_subject="fixed_school", retention_role="parent")
-    if cached_parent is None:
-        protected_parent, parent_cache = use_parent_assessment(
-            parent_identity, protected_parent_solver, protected_cohort,
-            protected_parent_generation, scope=cache)
-    else:
-        protected_parent, parent_cache = cached_parent
-    observe(
-        observer, retention_completed=3, retention_total=4,
-        retention_subject="fixed_school", retention_role="parent",
-        retention_stage_timing={
-            "subject": "fixed_school", "role": "parent",
-            "wall_seconds": (
-                0.0 if started is None else max(0.0, time.perf_counter() - started)),
-        })
-    elapsed(observer, "retention_protected_parent_wall_seconds", started)
-    observe(observer, retention_parent_cache_reused=parent_cache.reused)
-
-    started = time.perf_counter() if observer is not None else None
+    protected_parent, parent_cache, protected_parent_solver = _protected_parent_assessment(
+        source_context, parent, artifact_path, plan, protected_instruments,
+        cache, protected_cohort, observer)
+    started = diagnostic_clock() if observer is not None else None
     protected_candidate_solver, protected_candidate_generation = factory_complete_solver(
         source_context, candidate_bundle, artifact_path, protected_instruments,
         authenticated=authenticated)
     elapsed(observer, "retention_protected_candidate_solver_wall_seconds", started)
-    started = time.perf_counter() if observer is not None else None
+    started = diagnostic_clock() if observer is not None else None
     protected_candidate = observed_assessment(
         protected_candidate_solver, protected_cohort, protected_candidate_generation,
         observer, 3, 4, "fixed_school", "candidate",

@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
+import hashlib
 import json
 from pathlib import Path
 
@@ -16,11 +17,12 @@ from bilqis_mlx.learning.teacher_lineage import (
     restore_teacher_lineage,
 )
 from bilqis_mlx.learning.teacher_visit_identity import (
-    TeacherVisitIdentity, derive_teacher_visit_identity,
+    TeacherVisitIdentity, derive_and_record_teacher_visit_identity, derive_teacher_visit_identity,
     record_teacher_visit_authority, record_teacher_visit_identity,
 )
 from bilqis_mlx.learning._teaching.teacher_lineage_records import (
     SHA256_HEX_LENGTH,
+    canonical,
     digest,
     invalid,
 )
@@ -127,6 +129,54 @@ def current_teacher_projection(
     return _selection_projection(
         projection,
         replace(epoch, current_json=json.dumps(teacher, sort_keys=True, allow_nan=False)))
+
+
+def _ordinary_selection_projection(projection, teacher):
+    """Replace only the current teacher; avoid copying state discarded immediately."""
+    state = dict(projection.teacher_state)
+    lineage = dict(state["c03_lineage"])
+    del lineage["current_teacher"]
+    state["c03_lineage"] = lineage
+    state = deepcopy(state)
+    current_json = canonical(teacher)
+    state["c03_lineage"].update(
+        current_teacher=json.loads(current_json),
+        current_teacher_sha256=hashlib.sha256(current_json.encode()).hexdigest())
+    return (TeacherCustodyProjection(state, state["teacher_identity"], state["teacher_epoch"]),
+            current_json)
+
+
+def _ordinary_current_teacher_projection(run_dir, parent, cache, **bootstrap):
+    """Carry the verified epoch through owner-generated rejection replay."""
+    projection, epoch = _c03_projection(parent, with_epoch=True, **bootstrap)
+    from bilqis_mlx.runtime.outcomes.replay import replay_rejected_outcomes
+    teacher = replay_rejected_outcomes(Path(run_dir), parent, cache, epoch.teacher())
+    if teacher == projection.teacher_state["c03_lineage"]["current_teacher"]:
+        return projection, epoch
+    updated, current_json = _ordinary_selection_projection(projection, teacher)
+    return updated, replace(epoch, current_json=current_json)
+
+
+def _issue_selected_teacher_visit(projection, epoch, teacher, parent, cache,
+                                  capability, key, *, strict):
+    coordinates = dict(
+        run_identity_sha256=parent.run_identity.digest,
+        run_seed=parent.run_identity.run_seed,
+        generation=parent.generation,
+        accepted_manifest_sha256=cache.accepted_manifest_sha256,
+        capability_id=capability, policy_key=key)
+    if strict:
+        selected_epoch = replace(
+            epoch, current_json=json.dumps(teacher, sort_keys=True, allow_nan=False))
+        selected = _selection_projection(projection, selected_epoch)
+        identity = derive_teacher_visit_identity(selected.teacher_state, **coordinates)
+        recorded = record_teacher_visit_identity(selected.teacher_state, identity)
+    else:
+        selected, _ = _ordinary_selection_projection(projection, teacher)
+        identity, recorded = derive_and_record_teacher_visit_identity(
+            selected.teacher_state, **coordinates)
+    recorded = record_teacher_visit_authority(recorded, identity)
+    return _issue_bound_visit(recorded, identity)
 
 
 def select_accepted_teacher_visit(

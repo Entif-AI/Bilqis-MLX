@@ -6,7 +6,7 @@ import pytest
 
 from bilqis_mlx.errors import BilqisError
 from bilqis_mlx.runtime import priority_rejection_replay as rejection_replay
-from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection_support import _cache
+from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection.rejection_projection_support import _cache
 
 
 @pytest.mark.parametrize("prebootstrap", [True, False])

@@ -164,6 +164,44 @@ def initial_foundation_sidecars(
     return semantic, compiler, correction, teacher, evaluation
 
 
+def initialize_foundation_optimizer(topology, extents, *, run_seed, authority):
+    """Give each active foundation identity an independent, expected unit-norm vector."""
+    from dataclasses import replace
+    import mlx.core as mx
+    import numpy as np
+    from bilqis_mlx.runtime.topology_v2.spec import initializer_seed
+    from bilqis_mlx.runtime.atlas_optimizer import _create_unbound_bamf_optimizer
+    from bilqis_mlx.runtime.model_topology_v2 import (
+        Initializer, expected_bamf_shapes,
+    )
+
+    optimizer, _, _ = _create_unbound_bamf_optimizer(
+        topology, extents, run_seed=run_seed)
+    parameters = dict(optimizer.parameters)
+    specs = {item.name: item for item in expected_bamf_shapes(topology, extents)
+             if item.initializer is Initializer.IDENTITY_BANK}
+    if not specs:
+        return optimizer
+    banks = {}
+    for entry in authority.snapshot.abi_entries:
+        if not entry.active:
+            continue
+        name = f"identity.bank.{entry.bank}"
+        if name not in specs:
+            invalid("BAMF_INITIAL_GENERATION_MODEL_AUTHORITY_DRIFT")
+        if name not in banks:
+            banks[name] = np.array(parameters[name], copy=True)
+        # The encoder adds structural terms once. Keep identity independent
+        # of those terms and stable across iteration order within a bank.
+        seed = initializer_seed(run_seed, name, entry.semantic_id)
+        rng = np.random.Generator(np.random.PCG64(seed))
+        width = specs[name].shape[1]
+        banks[name][entry.row] = rng.standard_normal(width) / np.sqrt(width)
+    parameters.update({name: mx.array(bank) for name, bank in banks.items()})
+    mx.eval(parameters)
+    return replace(optimizer, parameters=parameters)
+
+
 def initial_foundation_row_ages(
         feature_authority: InitialFoundationFeatureAuthority) -> tuple:
     """Derive fresh FOUNDATION membership from active A01 ABI rows at age zero."""

@@ -43,6 +43,11 @@ def _rearm_current_grade(run_dir, selection):
 def _resume_after_trigger(
         run_dir, selection, context, parent, atlas_path, certification,
         planning_cache, progress, emit_progress):
+    # A taught-panel trigger has no independent enrollment retest. In particular
+    # a fresh score cannot reopen evidence or veto a pass in either mode.
+    if getattr(certification, "trigger_seeds", None) == ():
+        emit_progress(progress, "taught recall below certification entry threshold")
+        return BamfPreparedVisit("HELD", parent, selection=selection)
     from ..accepted_learning_evidence import remeasure_trigger_misses
     confirmed = remeasure_trigger_misses(
         Path(run_dir), context, parent, atlas_path, certification)
@@ -56,13 +61,7 @@ def _resume_after_trigger(
     return BamfPreparedVisit("ACQUISITION_REARMED", parent, selection=selection)
 
 
-def priority_hold_result(
-        run_dir, selection, context, parent, atlas_path, reserve_gib, progress,
-        *, emit_progress, adopt_successor=None, new_measurements=0, planning_cache=None):
-    adopt_successor = (
-        adopt_and_activate_certified_successor
-        if adopt_successor is None else adopt_successor)
-    status = "ACTION_REQUIRED" if selection.status == "ACTION_REQUIRED" else "HELD"
+def _hold_details(selection, emit_progress, progress):
     metadata = getattr(selection, "metadata", None) or {}
     cadence = metadata.get("cadence")
     payload = {
@@ -70,28 +69,47 @@ def priority_hold_result(
         "exclusions": [item.to_record() for item in getattr(selection, "exclusions", ())],
         **({"cadence": cadence} if cadence is not None else {}),
     }
-    emit_progress(progress, "priority holds: " + json.dumps(
-        payload, sort_keys=True, ensure_ascii=True))
     boundary_disposition = cadence.get("disposition") if isinstance(cadence, dict) else None
+    if boundary_disposition != "GRADE_COMPLETE":
+        emit_progress(progress, "priority holds: " + json.dumps(
+            payload, sort_keys=True, ensure_ascii=True))
+    return cadence, boundary_disposition
+
+
+def _recover_exhaustion(run_dir, selection, context, parent, cadence,
+                        new_measurements, emit_progress, progress):
+    from bilqis_mlx.runtime.bamf_bundle.publication.preflight import (
+        PREFLIGHT_EXHAUSTED, skip_only_exhaustion,
+    )
+    if skip_only_exhaustion(run_dir, parent, context.release, cadence) and not new_measurements:
+        emit_progress(progress, "current target preflights exhausted without a training trial")
+        return BamfPreparedVisit(PREFLIGHT_EXHAUSTED, parent, selection=selection)
+    _rearm_current_grade(run_dir, selection)
+    emit_progress(
+        progress,
+        "active grade recovery exhausted; rearmed ordinary MAIN acquisition",
+    )
+    return BamfPreparedVisit("ACQUISITION_REARMED", parent, selection=selection)
+
+
+def priority_hold_result(
+        run_dir, selection, context, parent, atlas_path, reserve_gib, progress,
+        *, emit_progress, adopt_successor=None, new_measurements=0, planning_cache=None):
+    adopt_successor = (
+        adopt_and_activate_certified_successor
+        if adopt_successor is None else adopt_successor)
+    status = "ACTION_REQUIRED" if selection.status == "ACTION_REQUIRED" else "HELD"
+    cadence, boundary_disposition = _hold_details(selection, emit_progress, progress)
     if boundary_disposition == "RECOVERY_EXHAUSTED":
-        from bilqis_mlx.runtime.bamf_bundle.publication.preflight import (
-            PREFLIGHT_EXHAUSTED, skip_only_exhaustion,
-        )
-        if skip_only_exhaustion(run_dir, parent, context.release, cadence) and not new_measurements:
-            emit_progress(progress, "current target preflights exhausted without a training trial")
-            return BamfPreparedVisit(PREFLIGHT_EXHAUSTED, parent, selection=selection)
-        _rearm_current_grade(run_dir, selection)
-        emit_progress(
-            progress,
-            "active grade recovery exhausted; rearmed ordinary MAIN acquisition",
-        )
-        return BamfPreparedVisit("ACQUISITION_REARMED", parent, selection=selection)
+        return _recover_exhaustion(run_dir, selection, context, parent, cadence,
+                                   new_measurements, emit_progress, progress)
     certification = None
     if boundary_disposition == "GRADE_COMPLETE":
         from bilqis_mlx.runtime.grade_certification import run_grade_boundary_certification
+        emit_progress(progress, "CERT | Checking accepted checkpoint")
         try:
             certification = run_grade_boundary_certification(
-                Path(run_dir), selection, context, parent, str(atlas_path))
+                Path(run_dir), selection, context, parent, str(atlas_path), progress=progress)
         except BilqisError as error:
             if not (
                 error.spec is SCHOOL.BAMF_CURRICULUM.INVALID
@@ -110,13 +128,22 @@ def priority_hold_result(
         return BamfPreparedVisit(status, parent, selection=selection)
     if certification.status == "SUCCEEDED":
         from ..accepted_learning_evidence import refresh_accepted_learning_evidence
-        evidence = refresh_accepted_learning_evidence(Path(run_dir), progress=progress)
+        scores = tuple(s for s in certification.receipt.scores if s.owner == "ACTIVE")
+        summary = (f"{certification.receipt.outcome.value} "
+                   f"{sum(s.correct for s in scores)}/{sum(s.total for s in scores)}")
+
+        def refresh(message):
+            emit_progress(progress, f"CERT | {message} | {summary}")
+
+        refresh("Refreshing learner evidence")
+        evidence = refresh_accepted_learning_evidence(Path(run_dir), progress=refresh)
         emit_progress(
             progress,
             "grade boundary learner evidence refresh: "
             f"{evidence.measured} measured, {evidence.passed} passed; "
             f"next {evidence.final_action}",
         )
+        refresh("Activating next grade")
         if not adopt_successor(
                 Path(run_dir), context,
                 certification_receipt_sha256=certification.receipt.receipt_sha256,
@@ -129,6 +156,9 @@ def priority_hold_result(
             progress, "grade certification succeeded; activated exact "
             "receipt-bound generated successor")
         return BamfPreparedVisit("GRADE_TRANSITIONED", parent, selection=selection)
+    blocking = ", ".join(f"{s.obligation_key} {s.correct}/{s.total}"
+                         for s in getattr(certification, "blockers", ())[:3])
+    emit_progress(progress, f"CERT | {certification.status} | {blocking}")
     if certification.status == "SUPERSEDED":
         return BamfPreparedVisit("CERTIFICATION_SUPERSEDED", parent, selection=selection)
     if certification.status == "NOT_ELIGIBLE":

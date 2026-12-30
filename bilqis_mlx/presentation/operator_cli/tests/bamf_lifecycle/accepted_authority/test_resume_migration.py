@@ -112,6 +112,20 @@ class AcceptedAuthorityResumeMigrationTests(unittest.TestCase):
         self.assertEqual(authenticated.call_count, 2)
         rebuild.assert_called_once_with(self.run)
 
+    def test_resume_rebuild_inherits_requested_strictness(self):
+        from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import strict_mode_enabled
+        missing = BilqisError(SCHOOL.BAMF_CURRICULUM.INVALID, {
+            "reason": "BAMF_ACTIVE_GRADE_CADENCE_PROJECTION_REBUILD_REQUIRED",
+        })
+        for strict in (False, True):
+            with self.subTest(strict=strict), patch(
+                    "bilqis_mlx.runtime.active_grade_cadence_replay.authenticated_cadence_attempts",
+                    side_effect=(missing, ())), patch(
+                        "bilqis_mlx.runtime.active_grade_cadence_replay.rebuild_authenticated_cadence_attempts",
+                        side_effect=lambda _: self.assertEqual(strict_mode_enabled(), strict)):
+                _ensure_resume_cadence_projection(
+                    SimpleNamespace(human_run=True, dry_run=False, strict_mode=strict), self.run)
+
     def test_dry_run_reports_missing_cadence_projection_without_rebuild(self):
         args = SimpleNamespace(human_run=True, dry_run=True)
         missing = BilqisError(SCHOOL.BAMF_CURRICULUM.INVALID, {

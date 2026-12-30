@@ -6,6 +6,7 @@ from bilqis_mlx.data_plane import SHA256_HEX_LENGTH
 from bilqis_mlx.factory.teaching import content_digest
 from bilqis_mlx.runtime.bamf_bundle import is_authenticated_generation_feature_context
 from bilqis_mlx.runtime.source_execution import SourceExecutionContext
+from bilqis_mlx.semantics.cognitive_operators import OperatorRegistry
 from bilqis_mlx.semantics.domains import contract_digest
 from .atlas_training_contracts import _invalid
 from .factory_training_source import _learning_eligibility_digest, _prepare_learning_first_model_sources
@@ -191,6 +192,24 @@ def task_source_row(row: dict) -> dict:
             if key not in ("source_family_id", "source_family_seed")}
 
 
+class _VisitOperatorRegistry(OperatorRegistry):
+    """Reuse successful live operator checks only within one learning visit."""
+
+    def __init__(self, registry: OperatorRegistry):
+        super().__init__(registry.semantic_release, registry.specs, registry.schema_version)
+        object.__setattr__(self, "_resolved", {})
+
+    def resolve(self, operator_id: str):
+        from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import strict_evidence_enabled
+        if strict_evidence_enabled():
+            return super().resolve(operator_id)
+        spec = self._resolved.get(operator_id)
+        if spec is None:
+            spec = super().resolve(operator_id)
+            self._resolved[operator_id] = spec
+        return spec
+
+
 @dataclass
 class LearningFirstPreparationCache:
     """Candidate-local source inputs and release-bound reusable task routes."""
@@ -200,6 +219,17 @@ class LearningFirstPreparationCache:
     _task_inputs: OrderedDict = field(default_factory=OrderedDict)
     task_hits: int = 0
     task_misses: int = 0
+    _operator_registry: tuple | None = field(default=None, init=False, repr=False)
+
+    def visit_operator_registry(self, registry: OperatorRegistry) -> OperatorRegistry:
+        from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import strict_evidence_enabled
+        if strict_evidence_enabled() or type(registry) is not OperatorRegistry:
+            return registry
+        cached = self._operator_registry
+        if cached is None or cached[0] is not registry:
+            cached = (registry, _VisitOperatorRegistry(registry))
+            self._operator_registry = cached
+        return cached[1]
 
     def bind(self, source_context, authenticated) -> None:
         binding = (str(source_context.run_dir),
@@ -207,6 +237,7 @@ class LearningFirstPreparationCache:
         if self._binding == binding:
             return
         self._binding = binding
+        self._operator_registry = None
         self._task_inputs = OrderedDict()
         if (type(source_context) is SourceExecutionContext
                 and is_authenticated_generation_feature_context(authenticated)):

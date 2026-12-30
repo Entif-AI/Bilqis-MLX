@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
+from bilqis_mlx.profiling import profiling_enabled
 
 
 _ACTIVE = ContextVar("bilqis_b11_observation", default=None)
@@ -11,6 +12,9 @@ _ACTIVE = ContextVar("bilqis_b11_observation", default=None)
 @contextmanager
 def source_replay_observation():
     state = {"provider_draws": 0, "provider_checks": 0, "atlas_reloads": 0}
+    if not profiling_enabled():
+        yield state
+        return
     token = _ACTIVE.set(state)
     try:
         yield state
@@ -38,6 +42,8 @@ def note_atlas_reload() -> None:
 
 def attach_performance_observation(target, observation: dict):
     """Attach optional telemetry without granting it execution authority."""
+    if not profiling_enabled():
+        return target
     try:
         object.__setattr__(target, "_performance_observation", observation)
     except (AttributeError, TypeError):

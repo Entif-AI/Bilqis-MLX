@@ -143,18 +143,25 @@ def _compile_plan(
     if not established <= admitted:
         _invalid("BAMF_C05_RETENTION_PROTECTION_PLAN_INVALID")
 
+    # Shared learner weights can affect established capabilities even without
+    # a declared semantic edge. Rotate a bounded fixed-reference sentinel in
+    # every other established grade, once per accepted generation (not redraw).
+    by_grade = {}
+    for capability in sorted(established):
+        by_grade.setdefault(by_id[capability].grade_id, []).append(capability)
+    sentinels = {grade: members[accepted_generation % len(members)]
+                 for grade, members in by_grade.items()}
     targets = []
     for item in capabilities:
         affected_edges = _target_edges(
             item, admitted, reverse, constituent_members)
-        same_grade = {
-            capability for capability in established - {item.capability_id}
-            if by_id[capability].grade_id == item.grade_id
-        }
+        same_grade = set(by_grade.get(item.grade_id, ())) - {item.capability_id}
+        cross_grade = {capability for grade, capability in sentinels.items()
+                       if grade != item.grade_id}
         protected = tuple(sorted({
             edge.capability_id for edge in affected_edges
             if edge.capability_id in established
-        } | same_grade))
+        } | same_grade | cross_grade))
         evaluated = (item.capability_id, *protected)
         groups = tuple((capability, by_id[capability].grade_id)
                        for capability in evaluated)

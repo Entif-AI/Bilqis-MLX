@@ -52,7 +52,7 @@ def _evaluation_output(source_context, bundle, artifact, row):
     feature_context = authenticate_bamf_execution_feature_context(
         bundle, str(artifact), source_context.run_dir)
     plan = task_goal_route_plan(
-        authority.goal, compiled, feature_context.snapshot, generation)
+        authority.goal, compiled, feature_context.snapshot, generation, binding=authority.binding)
     output = forward_bamf(
         bundle.retained_state.optimizer.parameters,
         compiled, plan, ExecutionMode.INFERENCE, None)

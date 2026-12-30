@@ -1,6 +1,10 @@
 """Source-owned frame registry behavior."""
 from __future__ import annotations
 from dataclasses import dataclass
+from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
+from functools import cache
 from pathlib import Path
 from typing import Callable, Mapping
 from types import MappingProxyType
@@ -92,10 +96,32 @@ def _legacy_root() -> Path:
     return Path(__file__).resolve().parents[3] / "vendor/legacy-v16"
 
 
+_ASSESSMENT_MICRO_GRAPH = ContextVar("assessment_pinned_micro_graph", default=None)
+
+
+@contextmanager
+def assessment_pinned_graph_scope(*, enabled: bool):
+    """Reuse an owner-verified pinned graph only within one assessment cohort."""
+    token = _ASSESSMENT_MICRO_GRAPH.set([] if enabled else None)
+    try:
+        yield
+    finally:
+        _ASSESSMENT_MICRO_GRAPH.reset(token)
+
+
 def _micro_graph(_row=None):
     from ...grade_a_probe import read_sources
-    root = _legacy_root()
-    return root, read_sources(root)[2]
+    scope = _ASSESSMENT_MICRO_GRAPH.get()
+    if scope is None:
+        root = _legacy_root()
+        return root, read_sources(root)[2]
+    if not scope:
+        root = _legacy_root()
+        scope.append((root, read_sources(root)[2]))
+    root, graph = scope[0]
+    # Callers previously received independent graphs. Preserve that behavior
+    # rather than giving mutable row/adapter code the cached owner snapshot.
+    return root, deepcopy(graph)
 
 
 def _numeric_graph(_row=None):
@@ -170,6 +196,23 @@ def source_frame_strategy(adapter_id: str, *, span: SourceSpan | None = None) ->
 
 def source_graph_for_adapter(adapter_id: str, row: dict | None = None):
     return source_frame_strategy(adapter_id).graph_resolver(row)
+
+
+def learning_batch_graph_resolver():
+    """Share only the pinned, row-invariant micro graph within a learning batch.
+
+    The first use still checks the source pins. Other strategies may depend on
+    row content and always run their own resolver. This closure is not an
+    evidence authority and must not be retained across batches.
+    """
+    pinned_micro = cache(_micro_graph)
+
+    def resolve(strategy, row):
+        if strategy.graph_resolver is _micro_graph:
+            return pinned_micro()
+        return strategy.graph_resolver(row)
+
+    return resolve
 
 def released_frame_adapter(
     source_adapter: RegisteredSourceAdapter,

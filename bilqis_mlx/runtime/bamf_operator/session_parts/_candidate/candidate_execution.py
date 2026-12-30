@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from .candidate_execution_support import (
     _candidate_capture, _configure_shadow, _mentor_observation,
@@ -54,6 +55,9 @@ def _complete_step_observation(
             candidate_step_wall_seconds=max(
                 0.0, time.perf_counter() - candidate_step_started_at),
             mentor_observation_wall_seconds=max(0.0, mentor_seconds),
+            loss_total=step.realized_cost.get("loss_total"),
+            gradient_norm=step.realized_cost.get("gradient_norm"),
+            c08_logical_batch_wall_seconds=step.realized_cost.get("c08_logical_batch_wall_seconds"),
         )
 
 def _execute_horizon_step(
@@ -74,7 +78,7 @@ def _execute_horizon_step(
         source_seconds, wait_seconds, lesson_seconds, pipeline_kwargs,
     ) = _step_source_inputs(
         source_lane, rows, ordinal, prepared_host_step, measure=strict)
-    mentor_started = time.perf_counter()
+    mentor_started = diagnostic_clock()
     observation, mentor_supervision = _mentor_observation(
         adviser_pool, source_rows, lesson, selection, capture,
         parent.retained_state.optimizer_step + ordinal,
@@ -82,12 +86,12 @@ def _execute_horizon_step(
         prepared_instruments=(
             None if prepared_host_step is None
             else prepared_host_step.mentor_instruments))
-    mentor_seconds = time.perf_counter() - mentor_started
+    mentor_seconds = diagnostic_clock() - mentor_started
     progress_seconds = 0.0
     if strict:
-        progress_started = time.perf_counter()
+        progress_started = diagnostic_clock()
         emit_progress(progress, f"executing candidate step {ordinal}/{horizon}")
-        progress_seconds = time.perf_counter() - progress_started
+        progress_seconds = diagnostic_clock() - progress_started
     if not strict and getattr(lesson, "source_seed", None) is not None:
         pipeline_kwargs["prepared_source_seed"] = lesson.source_seed
     step = execute_candidate(
@@ -214,7 +218,7 @@ def candidate_horizon_execution(
         stage = getattr(observer, "stage", None)
         observe = observer.update if strict or not callable(stage) else stage
         observe(
-            phase="TRAINING", capability_id=capability,
+            phase="TRAINING", activity="TRAINING", capability_id=capability,
             visit_id=getattr(getattr(selection.visit, "identity", None), "visit_id", None),
             candidate_step=0,
             candidate_horizon=horizon,

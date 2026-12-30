@@ -15,7 +15,6 @@ from bilqis_mlx.learning.atlas_engram import INITIAL_MOTIF_CAPACITY, MotifManife
 from bilqis_mlx.learning.atlas_engram_transaction import MotifAllocationSnapshot
 from bilqis_mlx.learning.atlas_plasticity import PlasticityPolicy
 from bilqis_mlx.learning.champions import Checkpoint
-from bilqis_mlx.runtime.atlas_optimizer import _create_unbound_bamf_optimizer
 from bilqis_mlx.runtime.model_topology_v2 import (
     GenerationProvenance, ModelTopologySpecV2, b01_generation_authority,
     b01_generation_extents, validate_b01_generation_authority,
@@ -24,6 +23,7 @@ from bilqis_mlx.runtime.model_topology_v2 import (
 from ..records import BamfBundleCandidate, invalid
 from .foundation import (
     InitialFoundationFeatureAuthority, initial_foundation_row_ages,
+    initialize_foundation_optimizer,
     initial_foundation_sidecars,
 )
 from .origin import (
@@ -217,8 +217,9 @@ def _validate_candidate_b01_authority(
         authority = b01_generation_authority(extents)
         topology, implementation_sha256 = validate_b01_generation_authority(
             authority, extents)
-        optimizer, _decay, _initialization = _create_unbound_bamf_optimizer(
-            topology, extents, run_seed=candidate.run_identity.run_seed)
+        optimizer = initialize_foundation_optimizer(
+            topology, extents, run_seed=candidate.run_identity.run_seed,
+            authority=foundation_features)
         expected_policy = PlasticityPolicy(
             "FOUNDATION", 0, initial_foundation_row_ages(
                 foundation_features))

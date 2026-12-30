@@ -1,7 +1,7 @@
 """Foundation-retention evaluation runtime and observational score projection."""
 from __future__ import annotations
 
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.runtime.bamf_operator.telemetry import emit
 
@@ -26,9 +26,9 @@ def observed_assessment(
         *, evaluator):
     emit(observer, retention_completed=completed, retention_total=total,
          retention_subject=subject, retention_role=role)
-    started = time.perf_counter()
+    started = diagnostic_clock()
     result = evaluator(solver, cohort, generation)
-    elapsed = max(0.0, time.perf_counter() - started)
+    elapsed = max(0.0, diagnostic_clock() - started)
     emit(observer, retention_completed=completed + 1, retention_total=total,
          retention_subject=subject, retention_role=role,
          retention_stage_timing={

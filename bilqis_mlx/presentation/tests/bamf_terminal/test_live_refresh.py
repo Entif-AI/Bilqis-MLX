@@ -171,3 +171,13 @@ class BamfLiveRefreshTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_certification_progress_shows_previous_result_and_live_threshold():
+    from bilqis_mlx.presentation.bamf_terminal.rows import system_rows
+    rows = system_rows(dict(phase="CERTIFICATION", activity_elapsed_ms=2100,
+                            activity="CERT | Sweep 3/6 A.LINK  last A.PARENT 6/6 | "
+                                     "Active mean 94.4%  required 87%"), ())
+    assert [row["detail"] for row in rows] == [
+        "Sweep 3/6 A.LINK  last A.PARENT 6/6", "Active mean 94.4%  required 87%",
+        "This stage 2.1s"]

@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
 
-from bilqis_mlx.data_plane import data_plane
+from bilqis_mlx.data_plane import DataPlaneError, data_plane
 from bilqis_mlx.errors import BilqisError, ErrorBus, SCHOOL
 from bilqis_mlx.runtime import checkpoint_outbox
 from bilqis_mlx.runtime.bamf_bundle.records import canonical
@@ -17,6 +17,10 @@ from .priority_rejection_projection import RejectionProjection
 
 SHA256_HEX_LENGTH = 64
 _PORTABLE_TEACHER_AUTHORITY = "_portable_teacher_authority_verified"
+
+
+class HistoricalLegacyRejectionUnavailable(Exception):
+    """A hash-consistent legacy record lacks an original CAS witness."""
 
 
 def _invalid(reason):
@@ -63,7 +67,23 @@ def _portable_rejection_receipt_sha(
     return receipt_sha256
 
 
-def _legacy_rejection_receipt_sha(event, parent, cache, evidence, authority_sha256):
+def _legacy_witness(digest, raw, allow_missing, invalid, drift):
+    """Verify bytes; only an exact missing-object result may be unavailable."""
+    try:
+        stored = data_plane().get_object(digest)
+    except ValueError as error:
+        if not allow_missing or str(error) != f"{DataPlaneError.OBJECT_MISSING.value}:{digest}":
+            _invalid(invalid)
+        if hashlib.sha256(raw).hexdigest() != digest:
+            _invalid(drift)
+        return False
+    if stored != raw:
+        _invalid(drift)
+    return True
+
+
+def _legacy_rejection_receipt_sha(event, parent, cache, evidence, authority_sha256,
+                                  *, allow_missing_legacy_history=False):
     authority = {
         "schema": "bilqis.mlx.bamf-rejection-authority/v1",
         "run_id": cache.run_id,
@@ -72,12 +92,9 @@ def _legacy_rejection_receipt_sha(event, parent, cache, evidence, authority_sha2
         "optimizer_step": _parent_optimizer_step(parent),
         "evidence": evidence,
     }
-    try:
-        authority_raw = data_plane().get_object(authority_sha256)
-    except ValueError:
-        _invalid("BAMF_PRIORITY_REJECTION_AUTHORITY_INVALID")
-    if authority_raw != canonical(authority):
-        _invalid("BAMF_PRIORITY_REJECTION_AUTHORITY_DRIFT")
+    authority_present = _legacy_witness(
+        authority_sha256, canonical(authority), allow_missing_legacy_history,
+        "BAMF_PRIORITY_REJECTION_AUTHORITY_INVALID", "BAMF_PRIORITY_REJECTION_AUTHORITY_DRIFT")
     receipt = {
         "schema": "bilqis.mlx.bamf-rejection-receipt/v1",
         "run_id": cache.run_id,
@@ -87,22 +104,23 @@ def _legacy_rejection_receipt_sha(event, parent, cache, evidence, authority_sha2
     }
     receipt_raw = canonical(receipt)
     receipt_sha256 = hashlib.sha256(receipt_raw).hexdigest()
-    try:
-        stored_receipt = data_plane().get_object(receipt_sha256)
-    except ValueError:
-        _invalid("BAMF_PRIORITY_REJECTION_RECEIPT_INVALID")
-    if stored_receipt != receipt_raw:
-        _invalid("BAMF_PRIORITY_REJECTION_RECEIPT_DRIFT")
+    receipt_present = _legacy_witness(
+        receipt_sha256, receipt_raw, allow_missing_legacy_history,
+        "BAMF_PRIORITY_REJECTION_RECEIPT_INVALID", "BAMF_PRIORITY_REJECTION_RECEIPT_DRIFT")
+    if not (authority_present and receipt_present):
+        raise HistoricalLegacyRejectionUnavailable
     return receipt_sha256
 
 
-def _rejection_receipt_sha(event, parent, cache, evidence, authority_sha256):
+def _rejection_receipt_sha(event, parent, cache, evidence, authority_sha256,
+                           *, allow_missing_legacy_history=False):
     authority = event.get("rejection_authority")
     if authority is not None:
         return _portable_rejection_receipt_sha(
             event, parent, cache, evidence, authority, authority_sha256)
     return _legacy_rejection_receipt_sha(
-        event, parent, cache, evidence, authority_sha256)
+        event, parent, cache, evidence, authority_sha256,
+        allow_missing_legacy_history=allow_missing_legacy_history)
 
 
 def _rejection_evidence_fields(evidence, parent):
@@ -130,7 +148,7 @@ def _rejection_evidence_fields(evidence, parent):
     return selected, visit_id, reason, rejection_attempt_ordinal, rejection_journal_ordinal
 
 
-def _validated_rejection(event, parent, cache):
+def _validated_rejection(event, parent, cache, *, allow_missing_legacy_history=False):
     if event.get("event") != "BAMF_CANDIDATE_REJECTED":
         return None
     if event.get("generation") != cache.generation:
@@ -150,10 +168,11 @@ def _validated_rejection(event, parent, cache):
             or any(char not in "0123456789abcdef" for char in authority_sha256)):
         _invalid("BAMF_PRIORITY_REJECTION_AUTHORITY_INVALID")
     portable = event.get("rejection_authority") is not None
-    receipt_sha256 = _rejection_receipt_sha(
-        event, parent, cache, evidence, authority_sha256)
     selected, visit_id, reason, rejection_attempt_ordinal, rejection_journal_ordinal = (
         _rejection_evidence_fields(evidence, parent))
+    receipt_sha256 = _rejection_receipt_sha(
+        event, parent, cache, evidence, authority_sha256,
+        allow_missing_legacy_history=allow_missing_legacy_history)
     from bilqis_mlx.runtime.structural_weakness_replay import (
         validate_rejection_weaknesses,
     )
@@ -213,35 +232,12 @@ def current_exact_misses(run_dir, parent, cache, capability):
     replay debt here.  A physically exercised miss is bounded to one candidate
     horizon in the same accepted generation.
     """
-    from bilqis_mlx.runtime.exact_miss_replay import (
-        validate_exact_miss_authority_record, validate_exact_miss_record,
-    )
-    projection = _current_projection(run_dir, parent, cache)
-    available, attempted = {}, set()
-    for evidence in tuple(projection.evidence_rows):
-        for digest in (*tuple(evidence.get("exact_replay_delivered", ())),
-                       *tuple(evidence.get("exact_replay_attempted", ()))):
-            if isinstance(digest, str):
-                attempted.add(digest)
-        records = evidence.get("exact_misses", ())
-        if not isinstance(records, (tuple, list)):
-            _invalid("BAMF_EXACT_MISS_REPLAY_EVIDENCE_INVALID")
-        validated = tuple(validate_exact_miss_record(raw) for raw in records)
-        if validated:
-            validate_exact_miss_authority_record(
-                evidence.get("exact_miss_authority"), validated)
-        for miss in validated:
-            if (miss["run_id"] != cache.run_id
-                    or miss["accepted_generation"] != cache.generation
-                    or miss["accepted_manifest_sha256"] != cache.accepted_manifest_sha256):
-                _invalid("BAMF_EXACT_MISS_REPLAY_CURRENTNESS_DRIFT")
-            if miss["capability_id"] == capability:
-                available[miss["exact_miss_sha256"]] = miss
-    return tuple(
-        available[key] for key in sorted(available) if key not in attempted)
+    return _current_projection(run_dir, parent, cache).validated_exact_misses(
+        capability, cache, _invalid)
 
 
-def authenticated_rejection_event(event, parent, manifest_sha256):
+def authenticated_rejection_event(event, parent, manifest_sha256, *,
+                                  allow_missing_legacy_history=False):
     """Validate one persisted C16.3 rejection against its accepted generation."""
     cache = SimpleNamespace(
         run_id=parent.run_id,
@@ -249,7 +245,9 @@ def authenticated_rejection_event(event, parent, manifest_sha256):
         accepted_manifest_sha256=manifest_sha256,
         _correction_registry=rejection_registry(parent.correction_frontier),
     )
-    return _validated_rejection(event, parent, cache) is not None
+    return _validated_rejection(
+        event, parent, cache,
+        allow_missing_legacy_history=allow_missing_legacy_history) is not None
 
 
 def ordered_rejections(run_dir, parent, cache):
@@ -332,8 +330,6 @@ def candidate_step_horizon(run_dir, parent, cache, capability, configured_steps)
 __all__ = (
     "authenticated_rejection_event", "candidate_step_horizon",
     "current_rejections", "current_rejection_outcomes", "current_exact_misses",
-    "ordered_rejections",
-    "current_structural_weaknesses",
-    "rejection_attempt_ordinals",
+    "ordered_rejections", "current_structural_weaknesses", "rejection_attempt_ordinals",
     "rejection_pressure", "rejection_recency",
 )

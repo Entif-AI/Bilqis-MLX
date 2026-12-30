@@ -216,11 +216,13 @@ def factory_evaluation_instruments(
                     release_prevalidated=release_prevalidated)
                     for compiled_case, row, row_each in zip(
                         cached, rows, each_values))
-    instruments = _compile_instruments(
-        source_context, candidate, artifact_path, rows, each_values,
-        seed=seed, authenticated=authenticated,
-        release_prevalidated=release_prevalidated,
-        prepared_source_rows=prepared_source_rows)
+    from bilqis_mlx.semantics.frame_adapters.registry import assessment_pinned_graph_scope
+    with assessment_pinned_graph_scope(enabled=learning_first_prevalidated):
+        instruments = _compile_instruments(
+            source_context, candidate, artifact_path, rows, each_values,
+            seed=seed, authenticated=authenticated,
+            release_prevalidated=release_prevalidated,
+            prepared_source_rows=prepared_source_rows)
     if source_cohort_sha256 is not None and not learning_first_prevalidated:
         artifacts = tuple(seal_compiled_case(
             source_context.run_dir, item.compiled_case) for item in instruments)

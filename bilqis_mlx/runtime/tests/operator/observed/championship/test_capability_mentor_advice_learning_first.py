@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from bilqis_mlx.runtime.championship_advisers import (
     championship_mentor_supervision, prepare_championship_adviser_pool,
+    prepare_championship_mentor_instruments,
 )
 from bilqis_mlx.runtime.tests.operator.observed.championship.capability_championship_support import (
     CAPABILITY, NativeChampionshipCase, capability_cohort, measurement,
@@ -46,6 +47,8 @@ class LearningFirstChampionshipAdviceTests(NativeChampionshipCase):
             pool = prepare_championship_adviser_pool(Path(temp), titled, self.context, "atlas", cache, reserve_gib=0)
             rows = ({"id": "row:one", "capability": CAPABILITY},)
             first_advice = championship_mentor_supervision(pool, rows, source_seed=1, teacher_strategy={"distill": 1.0})
+            self.assertIsNone(prepare_championship_mentor_instruments(
+                pool, rows, source_seed=1, prepared_source_inputs=object()))
             second_pool = prepare_championship_adviser_pool(Path(temp), titled, self.context, "atlas", cache, reserve_gib=0)
             second_advice = championship_mentor_supervision(second_pool, rows, source_seed=1, teacher_strategy={"distill": 0.25})
             third = championship_mentor_supervision(second_pool, ({"id": "row:two", "capability": CAPABILITY},),

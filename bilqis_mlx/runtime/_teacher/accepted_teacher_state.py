@@ -106,23 +106,26 @@ def _require_current_c03_lineage(parent: CompleteStudent, state: Mapping):
 
 
 def _c03_projection(parent: CompleteStudent, *, legacy_receipt, adaptation,
-                    prior_region) -> TeacherCustodyProjection:
+                    prior_region, with_epoch=False):
     state = dict(parent.teacher_state)
     if "c03_lineage" in state:
         if any(value is not None for value in (legacy_receipt, adaptation, prior_region)):
             invalid("TEACHER_BOOTSTRAP_ALREADY_COMPLETE")
-        _require_current_c03_lineage(parent, state)
-        return TeacherCustodyProjection(
+        epoch = _require_current_c03_lineage(parent, state)
+        projection = TeacherCustodyProjection(
             state, state["teacher_identity"], state["teacher_epoch"])
+        return (projection, epoch) if with_epoch else projection
     can_bootstrap = (
         parent.generation == 0 or _prebootstrap_transition_eligible(parent, state))
     if (not can_bootstrap or not isinstance(legacy_receipt, Mapping)
             or not isinstance(adaptation, Mapping)
             or not isinstance(prior_region, str) or not prior_region):
         invalid("TEACHER_BOOTSTRAP_REQUIRED")
-    return initialize_teacher_lineage(
+    projection = initialize_teacher_lineage(
         legacy_receipt, _student_reference(parent), adaptation, prior_region=prior_region,
         next_seed=state["next_seed"], cursor=state["cursor"])
+    return ((projection, restore_teacher_lineage(projection.teacher_state))
+            if with_epoch else projection)
 
 
 def rebind_accepted_teacher_custody(

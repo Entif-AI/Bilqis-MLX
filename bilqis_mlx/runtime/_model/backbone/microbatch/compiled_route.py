@@ -11,6 +11,7 @@ import mlx.core as mx
 
 from ..atlas_model_contracts import _invalid
 from .route_kernel import route_microbatch_loss_and_trajectory
+from bilqis_mlx.learning.atlas_readout.semantic_candidates import semantic_head_frozen
 
 
 _CACHE_LIMIT = 8
@@ -48,6 +49,7 @@ def _decision_signature(decision):
         decision.decision_id,
         decision.kind.value,
         tuple(decision.legal_values),
+        tuple(decision.semantic_candidates),
         tuple(decision.depends_on),
         decision.occurrence,
     )
@@ -58,6 +60,7 @@ def _route_digest(answer_plans, targets, masks) -> str:
     for plan, row_targets, mask in zip(answer_plans, targets, masks):
         payload.append({
             "execution_order": tuple(plan.execution_order),
+            "active_semantics": getattr(getattr(plan, "snapshot", None), "active_set_sha256", None),
             "decisions": tuple(_decision_signature(item) for item in plan.decisions),
             "targets": tuple(
                 (item.decision_id, item.value) for item in row_targets),
@@ -79,6 +82,8 @@ def stable_route_compile_key(backend, row_batches, answer_plans, targets, masks,
         tuple(kernel.lengths.shape),
         tuple(tuple(value.shape) for value in kernel.candidate_vectors),
         bool(kernel.has_salience),
+        semantic_head_frozen(),
+        getattr(kernel, "boolean_pairs", ()),
     )
     return StableRouteCompileKey(
         semantic_release=first.compiled.features.semantic_release,

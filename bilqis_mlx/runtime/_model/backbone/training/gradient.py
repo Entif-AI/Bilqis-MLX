@@ -1,7 +1,7 @@
 """Scalar B11 gradient execution behind the stable training facade."""
 from __future__ import annotations
 
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 import mlx.core as mx
 
@@ -60,7 +60,7 @@ def _gradient_execution_rebinder(params, cache, *, spec, extents, generation):
 def _gradient_preflight(
         backend, params, compiled_batch, answer_plan, targets, mask, cache,
         salience_supervision, source_loss_multiplier):
-    started = time.perf_counter()
+    started = diagnostic_clock()
     _require_finite_tensor_tree(params, "B11_PARAMETER_NONFINITE")
     rebind_execution = _gradient_execution_rebinder(
         params, cache, spec=backend.topology, extents=compiled_batch.compiled.extents,
@@ -79,7 +79,7 @@ def _gradient_preflight(
         source_loss_multiplier=source_loss_multiplier)
     return (
         rebind_execution, preflight_output, preflight_execution,
-        time.perf_counter() - started,
+        diagnostic_clock() - started,
     )
 
 
@@ -145,11 +145,11 @@ def _learning_first_value_and_grad_impl(
                 holder["execution"] = execution
                 return execution.loss.total
 
-        autodiff_started = time.perf_counter()
+        autodiff_started = diagnostic_clock()
         loss_total, gradients = mx.value_and_grad(objective)(
             mlx_autodiff_parameter_tree(params))
         mx.eval(loss_total, gradients)
-        autodiff_wall_seconds = time.perf_counter() - autodiff_started
+        autodiff_wall_seconds = diagnostic_clock() - autodiff_started
     _require_finite_tensor_tree(gradients, "B11_GRADIENT_NONFINITE")
     validate_bamf_parameters(
         backend.topology, compiled_batch.compiled.extents, gradients)
@@ -220,12 +220,12 @@ def _bamf_value_and_grad_impl(
         from bilqis_mlx.runtime.b11_source_execution_authority import (
             b11_source_authority_launch_epoch,
         )
-        autodiff_started = time.perf_counter()
+        autodiff_started = diagnostic_clock()
         with b11_source_authority_launch_epoch((compiled_batch,)):
             loss_total, gradients = mx.value_and_grad(objective)(
                 mlx_autodiff_parameter_tree(params))
         mx.eval(loss_total, gradients)
-        autodiff_wall_seconds = time.perf_counter() - autodiff_started
+        autodiff_wall_seconds = diagnostic_clock() - autodiff_started
     return _finalize_gradient_execution(
         backend, compiled_batch, holder.get("execution"), preflight_output,
         preflight_execution, loss_total, gradients, {

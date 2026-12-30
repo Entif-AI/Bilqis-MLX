@@ -9,6 +9,7 @@ from bilqis_mlx.semantics.atlas.snapshot import AtlasArtifactSelection
 from bilqis_mlx.semantics.context_eligibility import ApprovedContextProjection
 from bilqis_mlx.semantics.frame_schema import FrameInstance
 from .common import FactorGate, _invalid
+from .memo import active_memo
 from .requests import ChildFrameRequest, FeatureRequest, FrameConstituentRequest
 from .composition import (
     _factor_vector, _released_factor_terms, _source_qualified_feature_row,
@@ -88,13 +89,15 @@ def _child_categorical_factors(parameters, request, features):
 
 def _child_factor_terms(parameters, request, features):
     schema, role, type_mean = _child_categorical_factors(parameters, request, features)
-    gates = mx.sigmoid(parameters["features.gates"])
-    type_role = (
-        gates[FactorGate.TYPE]
-        * (type_mean @ parameters["features.project_type"].T)
-        + gates[FactorGate.ROLE]
-        * (role @ parameters["features.project_role"].T))
-    return schema, role, type_role
+    memo = active_memo(parameters, features)
+    def project():
+        gates = mx.sigmoid(parameters["features.gates"])
+        return (
+            gates[FactorGate.TYPE]
+            * (type_mean @ parameters["features.project_type"].T)
+            + gates[FactorGate.ROLE]
+            * (role @ parameters["features.project_role"].T))
+    return schema, role, project() if memo is None else memo.child(request, project)
 
 def child_frame_source_context(
     parameters: Mapping[str, mx.array],
@@ -125,13 +128,20 @@ def frame_factor_terms(
     validate_frame_members(requests)
     _validate_feature_parameters(parameters, features, extents)
     values = []
+    memo = active_memo(parameters, features)
+    coordinates = [] if memo is not None else None
     for request in requests:
         if type(request) is ChildFrameRequest:
             values.append(_child_factor_terms(parameters, request, features))
+            if coordinates is not None:
+                coordinates.append(memo.child_coordinates(request))
             continue
         row = _source_qualified_feature_row(
             features, request, atlas_selection, source_execution_authority)
         terms = _released_factor_terms(parameters, row)
+        if coordinates is not None:
+            coordinates.append(((row.schema_row, row.schema_overflow),
+                                (row.role_row, row.role_overflow)))
         values.append((
             _factor_vector(
                 parameters["features.schema"], row.schema_row,
@@ -140,11 +150,14 @@ def frame_factor_terms(
                 parameters["features.role"], row.role_row,
                 row.role_overflow),
             terms[FactorGate.TYPE] + terms[FactorGate.ROLE]))
-    return FrameFactorTerms(
+    factors = FrameFactorTerms(
         values[0][0],
         mx.mean(mx.stack([item[1] for item in values]), axis=0),
         mx.mean(mx.stack([item[2] for item in values]), axis=0),
         requests, features.digest, features.semantic_release)
+    if memo is not None:
+        memo.remember(factors, tuple(coordinates))
+    return factors
 
 @dataclass(frozen=True)
 class EmptyFrameFactorTerms:

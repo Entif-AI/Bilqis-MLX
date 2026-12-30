@@ -1,12 +1,12 @@
 """C08 execution of source-bound Factory rows as scalar or true MLX microbatches."""
 from __future__ import annotations
 
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 import mlx.core as mx
 
 from bilqis_mlx.b11_observation import attach_performance_observation
-from bilqis_mlx.errors import ErrorBus, SCHOOL
+from bilqis_mlx.errors import BilqisError, ErrorBus, SCHOOL, SEMANTIC_FRAME
 from bilqis_mlx.runtime.atlas_model import (
     bamf_microbatch_value_and_grad, bamf_value_and_grad, microbatch_compatible,
 )
@@ -43,7 +43,7 @@ from bilqis_mlx.runtime.atlas_training_authority import extend_training_dependen
 from bilqis_mlx.runtime.atlas_resources import partition_logical_batch
 
 
-def _learning_first_task_goals(source_context, row, semantic_release):
+def _learning_first_task_goals(source_context, row, semantic_release, *, cache=None):
     row = task_source_row(row)
     capability = source_context.release.execution_plan.capability_map.get(
         row.get("capability"))
@@ -52,16 +52,27 @@ def _learning_first_task_goals(source_context, row, semantic_release):
             SCHOOL.BAMF_TRAINING_ADAPTER.INVALID,
             reason="FACTORY_TRAINING_CAPABILITY_MISMATCH")
     lower, resolve = learning_first_task_goal_lowerer(capability.provider_id)
+    registry = source_context.operator_registry_for(semantic_release)
+    if cache is not None:
+        registry = cache.visit_operator_registry(registry)
     kwargs = {
         "semantic_release": semantic_release,
         "source_root": source_context.source_root,
         "graph": source_context.graph,
         "release": source_context.release,
         "capability": capability,
-        "operator_registry": source_context.operator_registry_for(semantic_release),
+        "operator_registry": registry,
     }
-    goal, binding = lower(_source_view(row), **kwargs)
-    return goal, resolve(row, goal, binding, **kwargs)
+    try:
+        goal, binding = lower(_source_view(row), **kwargs)
+    except BilqisError as error:
+        if (error.spec is not SEMANTIC_FRAME.BINDING.INVALID
+                or error.context.get("reason") != "BAMF_OPERATOR_IMPLEMENTATION_DRIFT"):
+            raise
+        # A transient source read may be inconsistent. Retry against the SAME
+        # declaration, never regenerate authority from potentially changed code.
+        goal, binding = lower(_source_view(row), **kwargs)
+    return goal, resolve(row, goal, binding, **kwargs), binding
 
 
 def prepare_learning_first_task_route(source_context, row, semantic_release, *, cache=None):
@@ -70,8 +81,9 @@ def prepare_learning_first_task_route(source_context, row, semantic_release, *, 
         row, semantic_release, source_context.release.release_sha256))
     prepared = None if cache is None else cache.get_task_inputs(key)
     if prepared is None:
-        goal, resolved = _learning_first_task_goals(source_context, row, semantic_release)
-        prepared = prepare_task_goal_route(goal, resolved)
+        goal, resolved, binding = _learning_first_task_goals(
+            source_context, row, semantic_release, cache=cache)
+        prepared = prepare_task_goal_route(goal, resolved, binding=binding)
         if cache is not None:
             cache.put_task_inputs(key, prepared)
     return prepared
@@ -137,13 +149,13 @@ def execute_factory_logical_batch(
     learning_first_cache = getattr(prepared, "learning_first_cache", None)
     task_hits_before = int(getattr(learning_first_cache, "task_hits", 0)) if strict else 0
     task_misses_before = int(getattr(learning_first_cache, "task_misses", 0)) if strict else 0
-    row_inputs_started = time.perf_counter() if strict else None
+    row_inputs_started = diagnostic_clock() if strict else None
     rows = tuple(_row_execution_inputs(
         source_context, compiled, feature_snapshot, generation,
         learning_first_cache=learning_first_cache)
         for compiled in prepared.compiled_rows)
     row_execution_inputs_wall_seconds = (
-        time.perf_counter() - row_inputs_started if strict else 0.0)
+        diagnostic_clock() - row_inputs_started if strict else 0.0)
     bound = tuple(item[0] for item in rows)
     authorities = tuple(item[1] for item in rows)
     targets = tuple(item[2] for item in rows)

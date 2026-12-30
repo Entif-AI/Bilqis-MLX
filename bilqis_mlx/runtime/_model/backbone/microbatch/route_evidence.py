@@ -93,10 +93,14 @@ def _compact_loss_participation(plan, targets, mask, selected, record):
                 relevant.add(parent)
                 pending.append(parent)
 
+    from bilqis_mlx.learning.atlas_readout.semantic_candidates import semantic_candidate_rows, semantic_head_frozen
     semantic = set()
     role_denominator = set()
     for decision_id in supervised:
         item = specs[decision_id]
+        if not semantic_head_frozen():
+            semantic.update(row for row in semantic_candidate_rows(
+                item, plan.snapshot) if row is not None)
         if item.kind is DecisionKind.VALUE and type(item.legal_values[0]) is ConceptRef:
             semantic.update(
                 divmod(value.abi_index, ModelTopologySpecV2.semantic_bank_rows)

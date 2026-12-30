@@ -218,8 +218,8 @@ def _learning_first_optimizer_inputs(candidate, executions, group_eligible, spec
 
 def learning_first_candidate_step(
         candidate: CandidateTransaction, gradients, loss_executions: tuple,
-        group_eligible, teacher_hparams, *, training_source_coordinates, spec, extents,
-        max_norm: float) -> CandidateTransaction:
+        group_eligible, teacher_hparams, *, training_source_coordinates, primary_delivery=(), spec, extents,
+        max_norm: float, numeric_observation=None) -> CandidateTransaction:
     """Apply one proofless numerical optimizer step from actual loss ancestry."""
     if (type(candidate) is not CandidateTransaction or not candidate.learning_first
             or type(loss_executions) is not tuple or not loss_executions
@@ -231,7 +231,8 @@ def learning_first_candidate_step(
     optimizer = _adamw_update(
         candidate.optimizer, gradients, update_mask, teacher_hparams,
         decay=decay, loss_bearing=True, max_norm=max_norm,
-        participation_authority=authority, learning_first=True)
+        participation_authority=authority, learning_first=True,
+        numeric_observation=numeric_observation)
     if optimizer is candidate.optimizer:
         return candidate
     return _issue_transaction(
@@ -239,6 +240,7 @@ def learning_first_candidate_step(
         candidate.update_steps + 1,
         parent_identity_sha256=candidate._parent_identity_sha256,
         parent_guard=candidate._parent_guard, learning_first=True,
+        primary_delivery=candidate.primary_delivery if candidate.update_steps else primary_delivery,
         training_source_coordinates=tuple(sorted(set(
             candidate.training_source_coordinates + training_source_coordinates))))
 

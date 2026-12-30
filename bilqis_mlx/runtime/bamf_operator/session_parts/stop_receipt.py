@@ -43,6 +43,8 @@ def _accepted_pointer(run_dir: Path) -> dict:
 
 
 def _resume_state(status: str) -> tuple[bool, str]:
+    if status == "OPERATOR_RESTART_REQUIRED":
+        return False, "RESUME_AFTER_OPERATOR_RESTART"
     if status in {"ACTION_REQUIRED", "ADMISSION_LEASE_REQUIRED"}:
         return False, "ACTION_REQUIRED"
     if status == "DISK_RESERVE_REACHED":

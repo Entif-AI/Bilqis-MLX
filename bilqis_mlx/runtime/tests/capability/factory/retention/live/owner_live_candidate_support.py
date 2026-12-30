@@ -72,7 +72,7 @@ def _execute_source_owned_candidate_step_evidence(
     feature_context = authenticate_bamf_execution_feature_context(
         parent, str(artifact), source_context.run_dir)
     plan = task_goal_route_plan(
-        authority.goal, live_batch, feature_context.snapshot, generation)
+        authority.goal, live_batch, feature_context.snapshot, generation, binding=authority.binding)
     targets, mask = _source_targets(
         source_context, parent, artifact, row, authority)
     gradient = bamf_value_and_grad(

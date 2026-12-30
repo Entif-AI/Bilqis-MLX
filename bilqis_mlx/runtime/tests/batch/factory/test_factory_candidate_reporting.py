@@ -168,7 +168,7 @@ class FactoryCandidateReportingTests(unittest.TestCase):
         with patch(
                 "bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode."
                 "strict_evidence_enabled", return_value=False), patch(
-                "bilqis_mlx.runtime.factory_candidate_training.time.perf_counter",
+                "time.perf_counter",
                 return_value=2.0):
             cost = _realized_candidate_cost(
                 1.0, 0.75, loss, prepared, resource, budget, transaction,
@@ -206,7 +206,7 @@ class FactoryCandidateReportingTests(unittest.TestCase):
         with patch(
                 "bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode."
                 "strict_evidence_enabled", return_value=False), patch(
-                "bilqis_mlx.runtime.factory_candidate_training.time.perf_counter",
+                "time.perf_counter",
                 return_value=2.0):
             terminal = _realized_candidate_cost(
                 1.0, 0.75, loss, prepared, resource, budget, transaction,

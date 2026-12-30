@@ -114,8 +114,10 @@ def _protected_evidence(
 def _comparable_baselines(ordered, predecessor, release, policy, scope):
     if predecessor is None or scope is None:
         return ()
+    from .grade_certification_request import LEGACY_REQUEST_SCHEMA
     comparable = (
-        predecessor.factory_release_sha256 == release.release_sha256
+        getattr(predecessor, "schema", None) != LEGACY_REQUEST_SCHEMA
+        and predecessor.factory_release_sha256 == release.release_sha256
         and predecessor.semantic_catalog_sha256 == release.semantic_catalog_sha256
         and predecessor.policy_epoch == policy.policy_epoch
         and predecessor.policy_sha256 == policy.policy_sha256

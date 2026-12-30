@@ -55,6 +55,50 @@ The native training baseline is a single Apple Silicon Mac. Portable tests and m
 
 **FOUNDATION_EVIDENCE_POLICY_ACTIVE:** Foundation-stage acceptance currently permits teacher-forced acquisition, exact taught recall, memorization/replay, and taught-composition replication. Bilqis is expected to acquire and retain semantics that have actually been taught before transfer to untaught semantics becomes an expected competence. Independent assessment requires source-authorized truth and honest scoring, not unseen inputs: the learner/solver receives no answer gold, while the scorer retains source-authorized gold to evaluate the returned answer. Taught semantics and previously shown specimens may be scored independently, while novelty/generalization remains `MEASURE_ONLY`. A future fixed generalization gate requires explicit human admission. ADR-157 is the current retention-recovery clarification. The machine-readable policy is [developmental_evidence_policy.json](docs/specifications/developmental_evidence_policy.json); the retention-recovery interpretation and pinned-v1 behavioral map are in [retention_recovery_learning_contract.md](docs/specifications/retention_recovery_learning_contract.md).
 
+## Quick student commands
+
+After completing the [operator setup](docs/operations/OPERATOR_GUIDE.md),
+initialize a fresh student and resume it from the repository root:
+
+```sh
+npm run student:init -- ascendant
+npm run student:resume -- ascendant
+```
+
+Initialization creates generation zero; it does not start training. If the
+student already exists, confirm replacement with Y (or N to keep it). Active
+students cannot be replaced.
+
+Fresh students initialize active semantic identities independently with expected
+unit norm. The encoder adds structural features once. Resuming preserves the
+existing learned identity rows.
+
+Resume without a name to choose an initialized student interactively:
+
+```sh
+npm run student:resume
+```
+
+The default run collection is `$HOME/Code/bilqis-mlx-runs`. Set `RUN_DIR`
+or pass `--run-dir` to choose a collection or a specific student. An individual
+student path resumes that student when no name is supplied; an explicit name
+selects that student in the same collection.
+
+```sh
+RUN_DIR="$HOME/Code/bilqis-mlx-runs" npm run student:resume
+npm run student:resume -- --run-dir "$HOME/Code/bilqis-mlx-runs"
+RUN_DIR="$HOME/Code/bilqis-mlx-runs/ascendant" npm run student:resume -- ascendant
+npm run student:resume -- ascendant --minutes 90 --no-profile-sampling
+```
+
+Initialization defaults: BAMF-0.2 topology, seed 543, AdamW learning rate
+0.0007, betas 0.88/0.97, epsilon 1e-7, weight decay 0.03, and two source-prefetch
+workers. Resume defaults: five minutes, 16 steps per visit, batch 32, reserve
+100 GiB, memory ceiling 12 GiB, two source-prefetch workers, sampling on,
+reduced learning rate and taught reference panel on, reference rehearsal off,
+and mastery-debt minimum utility 0. See the operator guide for details and
+overrides.
+
 ## Requirements
 
 For the current native operator environment:

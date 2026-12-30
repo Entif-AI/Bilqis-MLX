@@ -43,9 +43,14 @@ def _attempted_steps(visit) -> int:
 def _update_session_state(board, session_visits, terminal_visits) -> None:
     if bamf_command_accounting_active(board):
         accounting = board._bamf_command_accounting
-        running_steps = sum(
-            _attempted_steps(visit) for visit in session_visits
-            if visit.get("outcome") == "RUNNING")
+        current = session_visits[-1] if session_visits else {}
+        observation = current.get("observation_id")
+        running = (current.get("outcome") == "RUNNING"
+                   and not accounting.get("stopped")
+                   and (observation is None or observation != accounting.get("closed_observation")))
+        if running:
+            accounting["live_visit"] = (observation, current.get("visit_id"))
+        running_steps = _attempted_steps(current) if running else 0
         board.state.update(
             visits=accounting["visits"],
             retained_visits=accounting["retained_visits"],
@@ -73,6 +78,31 @@ def _curriculum_visits(retained, recent):
     return (*retained, *live)
 
 
+def _merge_visit_history(board, visits):
+    """Keep bounded terminal rows in journal order across redraws."""
+    history = getattr(board, "_bamf_terminal_observed_history", {})
+    # A RUNNING snapshot is not historical evidence. A fast boundary may
+    # overwrite it without the dashboard ever observing its terminal overlay.
+    for key in tuple(history):
+        if history[key].get("outcome") == "RUNNING":
+            del history[key]
+    for visit in visits:
+        identity = logical_visit_identity(visit)
+        observation_id = visit.get("observation_id")
+        if identity[0] in {"event", "visit"} and isinstance(observation_id, str):
+            history.pop(("observation", observation_id), None)
+            history.pop(observation_id, None)
+        if (identity[0] == "event" and visit.get("visit_id")
+                and isinstance(observation_id, str) and not observation_id.startswith("durable:")):
+            history.pop(("visit", visit["visit_id"]), None)
+        history.pop(identity, None)
+        history[identity] = visit
+    limit = board.rows["CANDIDATES"].maxlen or 512
+    while len(history) > limit:
+        history.pop(next(iter(history)))
+    return tuple(history.values())
+
+
 def refresh_bamf_terminal_projection(board) -> None:
     """Update display-only rows; malformed input preserves the last good view."""
     hint = getattr(board, "log_hint", "")
@@ -85,6 +115,8 @@ def refresh_bamf_terminal_projection(board) -> None:
     if loaded is None:
         return
     run_id, visits, durable = loaded
+    from .dashboard_summary import refresh_checkpoint_metadata
+    refresh_checkpoint_metadata(board, run_dir)
     prior_run = getattr(board, "_bamf_terminal_observed_run_id", None)
     if prior_run != run_id:
         if prior_run is not None:
@@ -106,18 +138,7 @@ def refresh_bamf_terminal_projection(board) -> None:
     if token == getattr(board, "_bamf_terminal_projection_token", None):
         return
     current = visits[-1]
-    history = getattr(board, "_bamf_terminal_observed_history", {})
-    for visit in visits:
-        identity = logical_visit_identity(visit)
-        observation_id = visit.get("observation_id")
-        if identity[0] == "visit" and isinstance(observation_id, str):
-            history.pop(("observation", observation_id), None)
-            history.pop(observation_id, None)
-        history[identity] = visit
-    limit = board.rows["CANDIDATES"].maxlen or 512
-    while len(history) > limit:
-        history.pop(next(iter(history)))
-    projected_visits = tuple(history.values())
+    projected_visits = _merge_visit_history(board, visits)
     identities = {logical_visit_identity(visit) for visit in projected_visits}
     baseline = getattr(board, "_bamf_session_visit_baseline", None)
     if baseline is None:
@@ -133,6 +154,13 @@ def refresh_bamf_terminal_projection(board) -> None:
         if visit.get("outcome") in {"ACCEPTED", "REJECTED"})
     _update_session_state(board, session_visits, terminal_visits)
     _clear_owned(board)
+    command_seen = getattr(board, "_bamf_command_accounting", {}).get("seen", set())
+    for visit in projected_visits:
+        identity = logical_visit_identity(visit)
+        visit["_dashboard_session"] = (
+            identity in command_seen or (identity not in baseline and
+            not visit.get("_durable_terminal_history"))
+            if bamf_command_accounting_active(board) else identity not in baseline)
     board.rows["CANDIDATES"].extend(
         candidate_row(visit) for visit in projected_visits)
     board.rows["SENTINEL & RETENTION"].extend(
@@ -146,6 +174,8 @@ def refresh_bamf_terminal_projection(board) -> None:
         growth.observe(visit)
     growth.apply_rows(summaries, families)
     growth.publish(board)
+    from .dashboard_summary import publish_curriculum_summary
+    publish_curriculum_summary(board, durable, families)
     board.rows["GRADES & MASTERY"].extend(summaries)
     board.rows["BRIDGE FAMILIES"].extend(families)
     board.rows["SYSTEM & QUALIFICATION"].extend(

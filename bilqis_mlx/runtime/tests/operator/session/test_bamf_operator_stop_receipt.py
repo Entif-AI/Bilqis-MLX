@@ -70,6 +70,7 @@ class NativeRunStopReceiptTests(unittest.TestCase):
             ("FIXED_POINT", True, "RESUME_WHEN_WORK_AVAILABLE", True),
             ("DISK_RESERVE_REACHED", False, "RESUME_AFTER_RESOURCE_RECOVERY", False),
             ("ADMISSION_LEASE_REQUIRED", False, "ACTION_REQUIRED", True),
+            ("OPERATOR_RESTART_REQUIRED", False, "RESUME_AFTER_OPERATOR_RESTART", True),
         )
         for status, safe, disposition, sufficient in cases:
             with self.subTest(status=status), TemporaryDirectory() as temporary:
@@ -161,6 +162,44 @@ class NativeRunStopReceiptTests(unittest.TestCase):
         self.assertIsNone(result.admission_status)
         self.assertEqual(result.admission_advances, 0)
         self.assertEqual(recorded.call_args.kwargs["status"], "VISIT_LIMIT")
+
+    def test_operator_drift_stops_without_counting_or_persisting_candidate(self):
+        from bilqis_mlx.errors import BilqisError, SEMANTIC_FRAME
+        current = SimpleNamespace(
+            generation=2, retained_state=SimpleNamespace(optimizer_step=5))
+        recorded, persisted = Mock(return_value="c" * 64), Mock()
+        observer = SimpleNamespace(finish=Mock(), update=Mock())
+        visit = Mock(side_effect=BilqisError(
+            SEMANTIC_FRAME.BINDING.INVALID,
+            {"reason": "BAMF_OPERATOR_IMPLEMENTATION_DRIFT"}))
+        messages = []
+        with TemporaryDirectory() as temporary:
+            result = operate(
+                Path(temporary), minutes=1, max_visits=1, steps_per_visit=4,
+                reserve_gib=0.0, source_prefetch_workers=0, progress=messages.append,
+                max_horizon=16, worker_counts=(0, 1, 2), invalid=Mock(),
+                metrics_type=SourcePrefetchMetrics,
+                source_pool_factory=lambda _workers: nullcontext(None),
+                null_context=nullcontext, operator_lock=lambda _run: nullcontext(),
+                visit_fn=visit, observer_type=lambda *_: nullcontext(observer),
+                emit_progress=lambda callback, message: callback(message),
+                monotonic=lambda: 0, load_generation=Mock(return_value=current),
+                result_type=__import__(
+                    "bilqis_mlx.runtime.bamf_operator.session_parts.session_support",
+                    fromlist=["BamfOperatorResult"]).BamfOperatorResult,
+                resource_snapshot=lambda *_: {
+                    "free_bytes": 10, "reserve_bytes": 0,
+                    "estimated_write_bytes": 0, "sufficient": True},
+                record_stop=recorded, before_stop=persisted)
+        self.assertEqual(result.status, "OPERATOR_RESTART_REQUIRED")
+        self.assertEqual((result.visits, result.accepted, result.rejected), (0, 0, 0))
+        self.assertEqual(result.stop_receipt_sha256, "c" * 64)
+        self.assertEqual(recorded.call_args.args[1], current)
+        self.assertEqual(recorded.call_args.kwargs["status"], result.status)
+        self.assertTrue(any("Restart with --resume" in message for message in messages))
+        observer.finish.assert_called_once_with("INTERRUPTED")
+        persisted.assert_not_called()
+        visit.assert_called_once()
 
     def test_error_termination_does_not_emit_normal_stop_receipt(self):
         recorded = Mock()

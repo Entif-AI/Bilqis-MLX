@@ -12,6 +12,8 @@ from bilqis_mlx.runtime.retention.local_preflight import require_preflight
 from bilqis_mlx.runtime.capability_evaluation import _answer_identity
 from bilqis_mlx.semantics.domains import contract_digest
 
+from ..feature.historical_custody import HistoricalBamfBundle
+from ..feature.receipt import is_digest
 from ..records import canonical, invalid, sha
 from .storage import _live_bundle_manifest, _pointer_lock, _read_pointer
 
@@ -20,6 +22,10 @@ PREFLIGHT_EXHAUSTED = "PREFLIGHT_EXHAUSTED"
 EVENT = "BAMF_PERFECT_TARGET_SKIPPED"
 SCHEMA = "bilqis.bamf.c05-perfect-target-skip/v1"
 _REPLAY_REFERENCE_PREFIX = "bamf-perfect-target-skip-v1:"
+
+
+class HistoricalPerfectSkipUnavailable(Exception):
+    """Historical skip is structurally valid but its C03 witness is absent."""
 
 
 def _evidence(preflight):
@@ -48,12 +54,18 @@ def _evidence(preflight):
     }
 
 
-def _check_evidence(evidence, parent, manifest):
+def _check_evidence(evidence, parent, manifest, *, allow_missing_historical_witness=False):
     if not isinstance(evidence, dict):
         invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
     from bilqis_mlx.learning._atlas_candidate.identity_binding import (
         candidate_identity_for_canonical_consumer,
     )
+    if isinstance(parent, HistoricalBamfBundle):
+        student_identity = parent.accepted_candidate_identity_sha256
+        if not is_digest(student_identity):
+            invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
+    else:
+        student_identity = candidate_identity_for_canonical_consumer(parent.retained_state)
     identity = TeacherVisitIdentity.from_record(evidence.get("teacher_visit"))
     comparison = BaselineComparisonIdentity.from_record(evidence.get("comparison"))
     capability = evidence.get("capability")
@@ -68,8 +80,7 @@ def _check_evidence(evidence, parent, manifest):
             or identity.cursor != parent.teacher_state.get("cursor")
             or identity.generation != parent.generation
             or identity.accepted_manifest_sha256 != manifest
-            or identity.student_sha256 != candidate_identity_for_canonical_consumer(
-                parent.retained_state)
+            or identity.student_sha256 != student_identity
             or comparison.capability_id != capability
             or comparison.correction_frontier_sha256 != contract_digest(parent.correction_frontier)
             or comparison.evaluation_contract_sha256 != contract_digest(parent.evaluation_contract)
@@ -88,7 +99,12 @@ def _check_evidence(evidence, parent, manifest):
             or any(item["answer_sha256"] != item["gold_sha256"]
                    for item in cases)):
         invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
-    return require_teacher_visit_receipt(identity)
+    receipt = require_teacher_visit_receipt(
+        identity, allow_missing=(allow_missing_historical_witness
+                                 and isinstance(parent, HistoricalBamfBundle)))
+    if receipt is None:
+        raise HistoricalPerfectSkipUnavailable
+    return receipt
 
 
 def _retain_replay_objects(plane, digest, raw, teacher_receipt):
@@ -143,7 +159,8 @@ def record_perfect_target_skip(run_dir, parent, preflight):
         return digest
 
 
-def authenticate_perfect_target_skip(event, parent, manifest):
+def authenticate_perfect_target_skip(event, parent, manifest, *,
+                                     allow_missing_historical_witness=False):
     from bilqis_mlx.runtime import checkpoint_outbox
     if event.get("event") != EVENT:
         invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
@@ -151,15 +168,16 @@ def authenticate_perfect_target_skip(event, parent, manifest):
         "run_id", "generation", "student_manifest_sha256", "optimizer_step", "evidence")}
     raw = canonical(authority)
     digest = sha(raw)
+    optimizer_step = (parent.optimizer_step if isinstance(parent, HistoricalBamfBundle)
+                      else parent.retained_state.optimizer_step)
     if (authority["run_id"] != parent.run_id
             or authority["generation"] != parent.generation
             or authority["student_manifest_sha256"] != manifest
-            or authority["optimizer_step"] != parent.retained_state.optimizer_step
+            or authority["optimizer_step"] != optimizer_step
             or event.get("preflight_authority_sha256") != digest
             or not checkpoint_outbox.ordinary_outbox_lineage(
                 {"run_id": parent.run_id, "generation": parent.generation}, [event])):
         invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
-    teacher_receipt = _check_evidence(authority["evidence"], parent, manifest)
     plane = data_plane()
     try:
         stored = plane.get_object(digest)
@@ -167,10 +185,14 @@ def authenticate_perfect_target_skip(event, parent, manifest):
         missing = f"{DataPlaneError.OBJECT_MISSING.value}:{digest}"
         if str(exc) != missing:
             raise
-        plane.put_object(digest, raw)
-        stored = plane.get_object(digest)
-    if stored != raw:
+        stored = None
+    if stored is not None and stored != raw:
         invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
+    teacher_receipt = _check_evidence(
+        authority["evidence"], parent, manifest,
+        allow_missing_historical_witness=allow_missing_historical_witness)
+    if stored is None:
+        plane.put_object(digest, raw)
     _retain_replay_objects(plane, digest, raw, teacher_receipt)
     return authority["evidence"]
 

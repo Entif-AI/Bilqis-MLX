@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import replace
-import hashlib
+from types import SimpleNamespace
 from pathlib import Path
 
 from bilqis_mlx.factory import assessment_scope_contract
@@ -36,12 +36,6 @@ from .grade_certification_contracts import (
 )
 from .grade_certification_common import _invalid
 from .grade_certification_execution import CertificationMeasurement
-
-
-def _seed(request: GradeCertificationRequest, purpose: str) -> int:
-    raw = hashlib.sha256(
-        f"{request.attempt_sha256}:{purpose}".encode()).digest()
-    return int.from_bytes(raw[:8], "big") & ((1 << 63) - 1)
 
 
 class GradeCertificationMeasurementBackend:
@@ -88,47 +82,28 @@ class GradeCertificationMeasurementBackend:
         self.feature_context = authenticate_bamf_execution_feature_context(
             accepted_student, artifact_path, self.run_dir)
 
-    def _enrollment_seeds(self):
-        from .grade_certification_enrollment import enrollment_seeds
-        return enrollment_seeds(self.run_dir, self.request)
+    def recall_ready(self):
+        from .grade_certification_enrollment import taught_panels
+        self._panels = taught_panels(
+            self.run_dir, self.request.factory_release_sha256,
+            self.request.assessment_capabilities)
+        return bool(self._panels)
 
     def _draw(self, capabilities, purpose):
-        from .grade_certification_enrollment import draw_enrollment
-        from .grade_certification_execution_support import _attempt_path
-        from .grade_certification_custody_common import _root
-        directory = _root(self.run_dir) / "enrollments" / self.request.attempt_sha256
-        # Preserve the draw protocol of an already-started historical sweep.
-        if directory.exists() or not _attempt_path(self.run_dir, self.request).exists():
-            return draw_enrollment(
-                self.run_dir, self.request, self.source_context,
-                capabilities, self._enrollment_seeds())
-        return self._legacy_draw(capabilities, purpose)
+        from .grade_certification_enrollment import record_panel
 
-    def _legacy_draw(self, capabilities, purpose):
-        from bilqis_mlx.runtime.assessment import (
-            _draw_executable_scope_cohort,
-            _persist_executable_cohort,
-        )
-        cohort, contract = _draw_executable_scope_cohort(
-            self.source_context.source_root,
-            self.source_context.graph,
-            self.source_context.release,
-            self.source_context.source_registry,
-            capabilities=tuple(capabilities),
-            seed=_seed(self.request, purpose),
-        )
-        _persist_executable_cohort(
-            self.run_dir,
-            {"manifest_sha256": self.request.accepted_manifest_sha256},
-            contract,
-            cohort,
-        )
-        return cohort
+        if not getattr(self, "_panels", None) and not self.recall_ready():
+            _invalid("BAMF_GRADE_CERTIFICATION_ENROLLMENT_DRIFT")
+        panels = {cap: self._panels[cap] for cap in capabilities}
+        rows = tuple(row for cap, panel in panels.items()
+                     for row in panel.draw(self.source_context, cap))
+        return SimpleNamespace(
+            rows=rows, seeds={cap: panel.seed for cap, panel in panels.items()},
+            digest=record_panel(self.run_dir, self.request, panels))
 
     def _prepare(self, row, cohort_seed: int) -> PreparedFactoryEvaluation:
         capability = row["capability"]
-        source_each = self.source_context.execution_for(
-            capability).exam_item_count
+        source_each = self._panels[capability].each
         compiled = compile_factory_evaluation_batch(
             self.source_context,
             self.student,
@@ -148,7 +123,7 @@ class GradeCertificationMeasurementBackend:
             authority.goal,
             compiled,
             self.feature_context.snapshot,
-            self.execution_binding.generation_digest,
+            self.execution_binding.generation_digest, binding=authority.binding,
         )
         return PreparedFactoryEvaluation(
             replace(compiled, task_authority=authority), plan, authority)

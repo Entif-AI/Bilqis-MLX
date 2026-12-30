@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from pathlib import Path
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.factory.teaching import describe_delivered_teaching
 from bilqis_mlx.runtime import state
@@ -243,9 +243,9 @@ class CandidateEvidenceCapture:
         if not path.parent.is_dir():
             _invalid("BAMF_C16_3_EVIDENCE_ROOT_INVALID")
         existed = path.is_file()
-        started = time.perf_counter()
+        started = diagnostic_clock()
         reference = store_sidecar(self.run_dir, payload)
-        elapsed = max(0.0, time.perf_counter() - started)
+        elapsed = max(0.0, diagnostic_clock() - started)
         if reference.get("sha256") != digest:
             _invalid("BAMF_C16_3_EVIDENCE_REFERENCE_DRIFT")
         persistence = {

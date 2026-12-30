@@ -10,7 +10,9 @@ class SnapshotsView:
         now=self.clock()
         if type(step) is not int:
             return
-        elapsed=now-self.started
+        elapsed=self.state.get("_bamf_rate_elapsed_seconds")
+        if not isinstance(elapsed,(int,float)) or elapsed<=0:
+            elapsed=now-self.started
         if elapsed>0:
             self._steps_per_min=step/elapsed*60
             self._rate_step,self._rate_time=step,now
@@ -61,6 +63,7 @@ class SnapshotsView:
             'exam':latest.get('attempt','-'),
             'grades':len(full),
             'capabilities':(
+                self.state["_bamf_caps"] if self.state.get("_bamf_caps") is not None else
                 sum(row.get('row_type')!='summary' for row in rows
                     if row.get('_bamf_terminal_observed') is not True)
                 if any(row.get('row_type')!='summary' and

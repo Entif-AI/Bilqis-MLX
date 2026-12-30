@@ -1,8 +1,11 @@
 """Candidate neural execution and optimizer admission."""
 from __future__ import annotations
 
+from dataclasses import replace
+import os
 from pathlib import Path
 import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.runtime.bamf_bundle import is_authenticated_generation_feature_context
 from bilqis_mlx.runtime.bamf_bundle.admission import (
@@ -24,7 +27,7 @@ from ..factory_candidate_components import _invalid
 
 
 def _learning_first_admit(parent, cache, candidate, gradient, teacher_hparams,
-                          max_norm, prepared):
+                          max_norm, prepared, numeric_observation=None):
     from bilqis_mlx.learning._atlas_candidate.step import (
         learning_first_candidate_step,
     )
@@ -46,6 +49,7 @@ def _learning_first_admit(parent, cache, candidate, gradient, teacher_hparams,
     from bilqis_mlx.runtime.atlas_training_contracts import BamfLearningRowMetadata
     capability = prepared.training_batch.delivery_capability
     coordinates = []
+    primary = []
     for row in prepared.training_batch.rows:
         metadata = row.provenance
         if (type(metadata) is not BamfLearningRowMetadata
@@ -54,12 +58,21 @@ def _learning_first_admit(parent, cache, candidate, gradient, teacher_hparams,
                 or not isinstance(metadata.episode_id, str)
                 or not metadata.episode_id):
             _invalid("FACTORY_LEARNING_FIRST_SOURCE_COORDINATES_REQUIRED")
+        if (not candidate.update_steps and metadata.capability_id == capability
+                and metadata.rehearsal is None and metadata.auxiliary_role is None
+                and metadata.source_row_content_sha256):
+            primary.append((capability, metadata.source_family_id, metadata.episode_id,
+                            metadata.row_id, metadata.source_row_content_sha256))
         coordinates.append((capability, metadata.source_family_id, metadata.episode_id))
+    if os.environ.get("BILQIS_REDUCED_LEARNING_RATE") == "1":
+        teacher_hparams = replace(
+            teacher_hparams, learning_rate=teacher_hparams.learning_rate / 3)
     return learning_first_candidate_step(
         candidate, gradient.gradients, loss_executions, group_eligible,
-        teacher_hparams, training_source_coordinates=tuple(sorted(set(coordinates))),
+        teacher_hparams, primary_delivery=tuple(primary),
+        training_source_coordinates=tuple(sorted(set(coordinates))),
         spec=parent.topology, extents=parent.extents,
-        max_norm=max_norm)
+        max_norm=max_norm, numeric_observation=numeric_observation)
 
 
 def _realized_candidate_cost(*args, **kwargs):
@@ -114,7 +127,7 @@ def _execute_distributed_batch(
 def _execute_training_and_admission(
         run_dir, source_context, parent, prepared, feature_context, generation, cache, resource_plan,
         teacher_hparams, max_norm, candidate, currentness_transaction,
-        salience_supervision, mentor_supervision, distributed_profile, distributed_executor):
+        salience_supervision, mentor_supervision, distributed_profile, distributed_executor, numeric_observation=None):
     parameters = _candidate_parameters(parent, candidate)
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import strict_evidence_enabled
     strict = strict_evidence_enabled()
@@ -127,7 +140,7 @@ def _execute_training_and_admission(
             mentor_supervision=mentor_supervision,
             learning_first_cache=getattr(prepared, "learning_first_cache", None))
         authorities, target_rows = (authority,), (targets,)
-        optimizer_started = time.perf_counter() if strict else None
+        optimizer_started = diagnostic_clock() if strict else None
         transaction = (
             admit_uninterrupted_candidate_step(
                 Path(run_dir), parent, loss_bearing_target=True,
@@ -137,7 +150,8 @@ def _execute_training_and_admission(
             if strict else
             _learning_first_admit(
                 parent, cache, candidate, gradient, teacher_hparams, max_norm,
-                prepared)
+                prepared, **({"numeric_observation": numeric_observation}
+                              if numeric_observation is not None else {}))
         )
         loss_total = gradient.loss_total
         c08_metrics = (1, 0, 1, 0, None)
@@ -145,19 +159,22 @@ def _execute_training_and_admission(
         if (distributed_profile is None) != (distributed_executor is None):
             _invalid("FACTORY_DISTRIBUTED_CONFIGURATION_INCOMPLETE")
         if distributed_profile is None:
+            batch_started = time.perf_counter() if numeric_observation is not None else None
             gradient, authorities, target_rows = execute_factory_logical_batch(
                 parameters, prepared, source_context, feature_context.snapshot,
                 generation, neural_cache, resource_plan,
                 salience_supervision=salience_supervision,
                 mentor_supervision=mentor_supervision)
             logical_batch_wall_seconds = gradient.wall_seconds if strict else 0.0
+            if batch_started is not None:
+                numeric_observation["c08_logical_batch_wall_seconds"] = time.perf_counter() - batch_started
         else:
             gradient, authorities, target_rows, logical_batch_wall_seconds = (
                 _execute_distributed_batch(
                     run_dir, source_context, parent, prepared, feature_context,
                     generation, parameters, neural_cache, resource_plan, salience_supervision,
                     mentor_supervision, distributed_profile, distributed_executor))
-        optimizer_started = time.perf_counter() if strict else None
+        optimizer_started = diagnostic_clock() if strict else None
         transaction = (
             admit_uninterrupted_candidate_step(
                 Path(run_dir), parent, loss_bearing_target=True,
@@ -170,11 +187,12 @@ def _execute_training_and_admission(
             if strict or distributed_profile is not None else
             _learning_first_admit(
                 parent, cache, candidate, gradient, teacher_hparams, max_norm,
-                prepared)
+                prepared, **({"numeric_observation": numeric_observation}
+                              if numeric_observation is not None else {}))
         )
         loss_total = gradient.weighted_mean_loss
         c08_metrics = (gradient.gradient_launches, gradient.vectorized_microbatches,
                        gradient.materialization_barriers, gradient.scalar_fallback_rows,
                        logical_batch_wall_seconds)
     return (gradient, authorities, target_rows, transaction, loss_total, c08_metrics,
-            time.perf_counter() - optimizer_started if strict else 0.0)
+            diagnostic_clock() - optimizer_started if strict else 0.0)

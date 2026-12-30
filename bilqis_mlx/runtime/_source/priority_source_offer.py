@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import hashlib
 import json
 import math
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 from pathlib import Path
 
 from bilqis_mlx.runtime.source_execution import SourceBatchAuthority, SourceExecutionContext, _invalid_source_batch
@@ -156,17 +156,17 @@ class PreparedPrioritySourceOffer:
                     not in source_context.release.execution_plan.capability_map):
                 _invalid_source_batch('BAMF_PRIORITY_SOURCE_OFFER_STALE')
             return self.rows() if prepared_rows is None else tuple(prepared_rows)
-        stage_started = time.perf_counter()
+        stage_started = diagnostic_clock()
         self._validate()
-        offer_validate_seconds = time.perf_counter() - stage_started
-        stage_started = time.perf_counter()
+        offer_validate_seconds = diagnostic_clock() - stage_started
+        stage_started = diagnostic_clock()
         require_generation = (
             _require_planning_generation
             if strict else _require_planning_generation_identity)
         cache, _authenticated = require_generation(
             self._planning_generation, source_context, parent)
-        planning_generation_seconds = time.perf_counter() - stage_started
-        stage_started = time.perf_counter()
+        planning_generation_seconds = diagnostic_clock() - stage_started
+        stage_started = diagnostic_clock()
         if (Path(source_context.run_dir).resolve() != self._run_dir
                 or cache.accepted_manifest_sha256 != self.accepted_manifest_sha256
                 or cache.generation_binding != self.generation_binding
@@ -175,20 +175,20 @@ class PreparedPrioritySourceOffer:
                 or contract_digest(source_context.release.source_bindings.by_capability[self.capability_id])
                 != self.source_binding_digest):
             _invalid_source_batch('BAMF_PRIORITY_SOURCE_OFFER_STALE')
-        static_binding_seconds = time.perf_counter() - stage_started
-        stage_started = time.perf_counter()
+        static_binding_seconds = diagnostic_clock() - stage_started
+        stage_started = diagnostic_clock()
         rows = self.rows() if prepared_rows is None else tuple(prepared_rows)
-        row_decode_seconds = time.perf_counter() - stage_started
-        stage_started = time.perf_counter()
+        row_decode_seconds = diagnostic_clock() - stage_started
+        stage_started = diagnostic_clock()
         source_context.require_bound_rows(rows, self.source_authority)
-        row_authority_seconds = time.perf_counter() - stage_started
-        stage_started = time.perf_counter()
+        row_authority_seconds = diagnostic_clock() - stage_started
+        stage_started = diagnostic_clock()
         if _canonical_rows(rows) != self._rows_json:
             _invalid_source_batch('BAMF_PRIORITY_SOURCE_OFFER_ROWS_DRIFT')
-        row_canonical_seconds = time.perf_counter() - stage_started
-        stage_started = time.perf_counter()
+        row_canonical_seconds = diagnostic_clock() - stage_started
+        stage_started = diagnostic_clock()
         self._qualification_owner.require()
-        qualification_owner_seconds = time.perf_counter() - stage_started
+        qualification_owner_seconds = diagnostic_clock() - stage_started
         object.__setattr__(self, "_performance_observation", {
             "source_currentness_offer_validate_wall_seconds": float(
                 offer_validate_seconds),

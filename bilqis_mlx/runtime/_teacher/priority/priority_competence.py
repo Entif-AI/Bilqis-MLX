@@ -233,6 +233,14 @@ def current_competence(parent, cache, release, program, members, rejections):
                 target_scores[cap] = score
                 continue
             prior = reference.get(cap)
+            if prior is not None and prior.total != score.total:
+                from bilqis_mlx.runtime.retention.semantic_panel import SIZES
+                from bilqis_mlx.runtime._factory_retention_support import C05_PROBE_EACH
+                if {prior.total, score.total} == {C05_PROBE_EACH, SIZES.get(cap)}:
+                    if prior.total == SIZES.get(cap):
+                        continue
+                    conflicts.discard(cap)
+                    prior = None
             if prior is not None and (prior.correct, prior.total) != (
                     score.correct, score.total):
                 # Conflicting fixed scores at one checkpoint are not authority.
@@ -263,13 +271,21 @@ def current_competence(parent, cache, release, program, members, rejections):
     }
 
 
-def priority_competence_snapshot(run_dir, parent, cache, release, program, members):
+def priority_competence_snapshot(run_dir, parent, cache, release, program, members, *, frontier=None):
     """Project competence and recency from one authenticated rejection read."""
     if program is None:
         return {}, None
     from .priority_rejection_replay import rejection_priority_snapshot
     snapshot = rejection_priority_snapshot(run_dir, parent, cache)
-    return current_competence(parent, cache, release, program, members, snapshot[2]), snapshot
+    result = current_competence(parent, cache, release, program, members, snapshot[2])
+    if frontier is not None:
+        from bilqis_mlx.runtime.retention.local_screen_support import promotion_scores
+        state = promotion_scores(run_dir, parent, cache, frontier)
+        for cap, correct, total in state.get("scores", ()):
+            if cap in result:
+                result[cap] = CapabilityCompetence(reference=CompetenceScore(
+                    correct, total, "FIXED_REFERENCE", state["digest"]))
+    return result, snapshot
 
 
 def with_failed_obligations(competence, epoch, checkpoint_sha256, optimizer_step):

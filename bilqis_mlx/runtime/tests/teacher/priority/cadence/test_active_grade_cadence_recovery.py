@@ -222,6 +222,41 @@ def test_reissue_rejects_corruption_in_historical_cadence_record(tmp_path):
         _record_attempt(tmp_path, issued, "A")
         assert issue_active_grade_cadence(tmp_path, epoch, frontier).authorized_capability_ids == ("B",)
         genesis = tmp_path / "active-grade-cadence" / "states" / (issued.state.cadence_sha256 + ".json")
-        genesis.write_text("{}\n", encoding="utf-8")
+        # A warm read must detect even a same-size historical edit.
+        original = genesis.read_text(encoding="utf-8")
+        altered = original.replace('"revision": 0', '"revision": 1')
+        assert altered != original and len(altered) == len(original)
+        genesis.write_text(altered, encoding="utf-8")
         with pytest.raises(BilqisError):
             issue_active_grade_cadence(tmp_path, epoch, frontier)
+
+
+def test_session_advances_without_scanning_history_and_recovers_failed_pointer(tmp_path):
+    from bilqis_mlx.runtime import active_grade_cadence_custody as custody
+    from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
+
+    frontier = _frontier((_capability("A"), _capability("B")))
+    epoch = _epoch({"A": 1, "B": 1})
+    with _obligation_patch(epoch):
+        issued = issue_active_grade_cadence(tmp_path, epoch, frontier)
+        with evidence_mode(strict=False), custody.cadence_session(), patch.object(
+                custody, "_state_chain_tip", wraps=custody._state_chain_tip) as scan:
+            assert read_current_cadence(tmp_path).revision == 0
+            _record_attempt(tmp_path, issued, "A")
+            assert read_current_cadence(tmp_path).revision == 1
+            second = issue_active_grade_cadence(tmp_path, epoch, frontier)
+            assert scan.call_count == 1
+            with patch.object(custody, "_write_pointer", side_effect=OSError), pytest.raises(OSError):
+                _record_attempt(tmp_path, second, "B")
+            assert read_current_cadence(tmp_path).revision == 2
+            assert scan.call_count == 2
+            with evidence_mode(strict=True):
+                assert read_current_cadence(tmp_path).revision == 2
+                assert scan.call_count == 3
+            with custody.cadence_session():
+                assert read_current_cadence(tmp_path).revision == 2
+                assert scan.call_count == 4
+            states = tmp_path / "active-grade-cadence/states"
+            (states / ("f" * 64 + ".json")).write_text("{}\n")
+            with pytest.raises(BilqisError):
+                read_current_cadence(tmp_path)

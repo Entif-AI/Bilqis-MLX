@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import mlx.core as mx
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.b11_observation import attach_performance_observation
 from .atlas_model_contracts import (
@@ -140,37 +140,37 @@ def finalize_microbatch_gradient(
             executions, mean_loss, gradients,
             finite_attested=numerical_finite_attested)
 
-    finalize_started = time.perf_counter()
+    finalize_started = diagnostic_clock()
     from bilqis_mlx.learning.atlas_readout.decoder.prediction import (
         attest_issued_outputs,
     )
 
-    stage_started = time.perf_counter()
+    stage_started = diagnostic_clock()
     executions, reference_executions, validation_sync_count = _resolve_postflight_evidence(
         row_batches, preflight_executions, executions, answer_plans=answer_plans,
         route_trajectory=route_trajectory, learning_first=learning_first)
-    trajectory_validation_seconds = time.perf_counter() - stage_started
+    trajectory_validation_seconds = diagnostic_clock() - stage_started
     if type(executions) is not tuple or len(executions) != len(row_batches):
         _invalid("B11_MICROBATCH_EXECUTION_MISSING")
-    stage_started = time.perf_counter()
+    stage_started = diagnostic_clock()
     if (not learning_first
             and not attest_issued_outputs(tuple(
                 execution.output for execution in executions))):
         _invalid("B11_MICROBATCH_OUTPUT_ATTESTATION_FAILED")
     output_attestation_seconds = (
-        time.perf_counter() - stage_started if not learning_first else 0.0)
-    stage_started = time.perf_counter()
+        diagnostic_clock() - stage_started if not learning_first else 0.0)
+    stage_started = diagnostic_clock()
     validation_sync_count += _validate_postflight_loss(
         mean_loss, reference_executions, learning_first=learning_first)
-    loss_validation_seconds = time.perf_counter() - stage_started
-    stage_started = time.perf_counter()
+    loss_validation_seconds = diagnostic_clock() - stage_started
+    stage_started = diagnostic_clock()
     validate_bamf_parameters(
         backend.topology, batch.compiled.extents, gradients)
-    gradient_structure_seconds = time.perf_counter() - stage_started
-    stage_started = time.perf_counter()
+    gradient_structure_seconds = diagnostic_clock() - stage_started
+    stage_started = diagnostic_clock()
     result = _issue_microbatch_gradient(
         executions, mean_loss, gradients, finite_attested=numerical_finite_attested)
-    result_construction_seconds = time.perf_counter() - stage_started
+    result_construction_seconds = diagnostic_clock() - stage_started
     observation = {
         "b11_postflight_trajectory_validation_wall_seconds": float(
             trajectory_validation_seconds),
@@ -188,7 +188,7 @@ def finalize_microbatch_gradient(
     }
     measured = sum(observation.values())
     observation["b11_postflight_other_wall_seconds"] = float(max(
-        0.0, time.perf_counter() - finalize_started - measured))
+        0.0, diagnostic_clock() - finalize_started - measured))
     attach_performance_observation(result, observation)
     return result
 

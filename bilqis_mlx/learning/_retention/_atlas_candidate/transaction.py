@@ -51,6 +51,7 @@ class CandidateTransaction:
     step_proofs: tuple = ()
     training_authorities: tuple = ()
     training_source_coordinates: tuple = ()
+    primary_delivery: tuple = ()
     motif_transition: CandidateMotifAllocationTransition | None = None
     learning_first: bool = False
     training_objective_ref: str = field(init=False)
@@ -182,7 +183,7 @@ def _issue_transaction(parent, optimizer, teacher_requests_full, update_steps=0,
                        step_proofs=(), training_authorities=(), *, allocations=None,
                        motif_transition=None, parent_identity_sha256=None,
                        parent_guard=None, learning_first=False,
-                       training_source_coordinates=()):
+                       training_source_coordinates=(), primary_delivery=()):
     """Continue one candidate; B07 allocation state is terminal when present."""
     candidate = object.__new__(CandidateTransaction)
     allocations = parent.allocations if allocations is None else allocations
@@ -211,6 +212,7 @@ def _issue_transaction(parent, optimizer, teacher_requests_full, update_steps=0,
             ('teacher_requests_full', teacher_requests_full), ('update_steps', update_steps),
             ('step_proofs', tuple(step_proofs)),
             ('training_authorities', tuple(training_authorities)),
+            ('primary_delivery', tuple(primary_delivery)),
             ('training_source_coordinates', tuple(training_source_coordinates)),
             ('motif_transition', motif_transition),
             ('learning_first', bool(learning_first)),

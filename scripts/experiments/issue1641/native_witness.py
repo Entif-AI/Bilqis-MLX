@@ -51,7 +51,7 @@ def _phase_runtime():
         selection_teacher,
     )
     from bilqis_mlx.runtime.tests.operator.pre_neural.pre_neural_journey_support import (
-        COMBINED_REGISTRY, _teacher_authority,
+        COMBINED_REGISTRY,
     )
     from native_witness_runtime import (
         SKIP, prepare_candidate, publish_baseline_fixture, record_real_skip,
@@ -63,7 +63,7 @@ def _phase_runtime():
         retention_throughput_profile=retention_throughput_profile,
         host_source_authority_patch=host_source_authority_patch,
         selection_teacher=selection_teacher, COMBINED_REGISTRY=COMBINED_REGISTRY,
-        teacher_authority=_teacher_authority, SKIP=SKIP,
+        SKIP=SKIP,
         prepare_candidate=prepare_candidate, publish_baseline_fixture=publish_baseline_fixture,
         record_real_skip=record_real_skip, resource_holds=resource_holds,
     )
@@ -76,10 +76,8 @@ def _phase_context(stage: Path, rt):
     if not artifact.is_dir() or not source.is_dir():
         raise SystemExit("retained A01 artifact and pinned legacy source are required")
     with rt.host_source_authority_patch(rt.COMBINED_REGISTRY), rt.patch(
-            "bilqis_mlx.runtime.foundation_teacher_owner.live_authority",
-            return_value=(
-                rt.teacher_authority(), "d" * 40,
-                {"teacher": rt.selection_teacher()})), rt.patch(
+            "bilqis_mlx.compatibility.historical_teacher_policy.initial_teacher",
+            side_effect=rt.selection_teacher), rt.patch(
             "bilqis_mlx.runtime.bamf_bundle._darwin_salience_signer."
             "read_host_system_source_authority_signer",
             side_effect=lambda registry: rt.HostSourceAuthoritySigner(

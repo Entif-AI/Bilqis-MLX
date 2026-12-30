@@ -99,7 +99,8 @@ def test_explicit_rebuild_requires_authenticated_rejection_owner(tmp_path):
     finally:
         plane.close()
     assert attempts == ((cadence, "cap", "REJECTED"),)
-    authenticate.assert_called_once_with(event, parent, "a" * 64)
+    authenticate.assert_called_once_with(
+        event, parent, "a" * 64, allow_missing_legacy_history=False)
 
 
 @pytest.mark.parametrize("reason", (

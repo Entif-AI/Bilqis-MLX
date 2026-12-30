@@ -60,7 +60,7 @@ def _record(run_dir: _pathlib.Path, event: dict):
         note_fsync(len(encoded.encode("utf-8")))
         after = _os.fstat(stream.fileno())
     from bilqis_mlx.runtime.priority_rejection_journal import note_journal_append
-    note_journal_append(path, before, after, len(encoded.encode("utf-8")))
+    note_journal_append(path, before, after, encoded.encode("utf-8"))
     if _event_view.get() is None:
         print(_json.dumps(event, sort_keys=True), flush=True)
     else:

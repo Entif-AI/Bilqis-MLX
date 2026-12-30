@@ -1,7 +1,7 @@
 """Candidate cost reporting helpers."""
 from __future__ import annotations
 
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.learning._atlas_candidate.identity_binding import candidate_identity_metrics_delta
 from .execution import _realized_candidate_cost
@@ -26,7 +26,7 @@ def _candidate_cost(
         - stage_metrics["optimizer_admission_wall_seconds"]
         - stage_metrics["motif_staging_wall_seconds"],
     )
-    reporting_started = time.perf_counter()
+    reporting_started = diagnostic_clock()
     cost = _realized_candidate_cost(
         start, stage_metrics["candidate_step_started_at"], loss_total,
         prepared, resource_plan, memory_budget, transaction,
@@ -36,5 +36,5 @@ def _candidate_cost(
         cost["c08_oom_retries"] = retry.retries_used
         cost["c08_original_microbatch_size"] = retry.original_plan.microbatch_size
     cost.update(candidate_identity_metrics_delta(identity_before))
-    cost["candidate_reporting_wall_seconds"] = time.perf_counter() - reporting_started
+    cost["candidate_reporting_wall_seconds"] = diagnostic_clock() - reporting_started
     return cost

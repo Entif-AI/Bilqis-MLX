@@ -77,6 +77,16 @@ def reason(visit):
 
 
 def warnings(visit):
+    panel = visit.get("target_panel")
+    label = "UNKNOWN"
+    if panel:
+        label = ("REF" if panel["kind"] == "reference"
+                 else "TEACH/" + panel["reason"].upper())
+    signals = _health_warnings(visit)
+    return label if signals in (NOT_MEASURED, "NONE") else f"{label} {signals}"
+
+
+def _health_warnings(visit):
     health = visit.get("learning_health")
     if not isinstance(health, dict):
         return NOT_MEASURED
@@ -108,6 +118,15 @@ def latest_step_number(visit, field):
     return None
 
 
+def display_visit(visit):
+    ordinal = visit.get("_terminal_ordinal")
+    if type(ordinal) is int:
+        return ordinal
+    if visit.get("visit_id"):
+        return "LIVE"
+    return visit.get("visit_index", "-")
+
+
 def candidate_row(visit):
     measured = score(visit)
     strategy = selected_policy(visit)
@@ -119,15 +138,18 @@ def candidate_row(visit):
         number(visit.get("loss_total"))
         if number(visit.get("loss_total")) is not None
         else latest_step_number(visit, "loss_total"))
+    norm = number(visit.get("gradient_norm"))
+    reward = number(visit.get("reward"))
     return {
         MARKER: True, "grade": grade(visit),
         "capability": visit.get("capability_id") or "-",
-        "attempt": visit.get("visit_index", "-"), "strategy": policy(visit),
+        "attempt": display_visit(visit), "strategy": policy(visit),
         "lr": _scaled_lr(strategy.get("lr")),
-        "score_line": score_line, "reward": NOT_MEASURED,
+        "score_line": score_line, "reward": _display(reward) if reward is not None else NOT_MEASURED,
         "loss": _display(loss) if loss is not None else NOT_MEASURED,
-        "gradient": NOT_MEASURED, "method": "BAMF", "old": _whole(strategy.get("old")),
+        "gradient": _display(norm) if norm is not None else NOT_MEASURED, "method": "BAMF", "old": _whole(strategy.get("old")),
         "result": str(visit.get("outcome") or "-"),
+        "scope": "RUN" if visit.get("_dashboard_session") else "HIST",
         "reason": reason(visit), "warnings": warnings(visit),
     }
 
@@ -162,7 +184,7 @@ def retention_row(visit):
     return {
         MARKER: True, "grade": grade(visit),
         "capability": visit.get("capability_id") or "-",
-        "attempt": visit.get("visit_index", "-"), "target": target,
+        "attempt": display_visit(visit), "target": target,
         "target_delta": (
             f"{delta:+d}" if type(delta) is int else
             PENDING if visit.get("retention_decision") is None else NOT_MEASURED),
@@ -207,14 +229,14 @@ def teacher_row(visit, history=None):
     return {
         MARKER: True, "grade": grade(visit),
         "capability": visit.get("capability_id") or "-",
-        "attempt": visit.get("visit_index", "-"), "policy": policy(visit),
+        "attempt": display_visit(visit), "policy": policy(visit),
         "lr": _scaled_lr(strategy.get("lr")),
         "depth": _whole(strategy.get("depth")),
-        "contrast": _whole(strategy.get("contrast")),
+        "contrast": _display(strategy.get("contrast"), decimals=1),
         "old": _whole(strategy.get("old")),
         "preview": _display(strategy.get("preview")),
         "distill": _display(strategy.get("distill")),
-        "credit": NOT_MEASURED,
+        "credit": (_display(visit["credit"]) if number(visit.get("credit")) is not None else NOT_MEASURED),
         "p_ret": projected.get("p_ret", PENDING if retention_pending else NOT_MEASURED),
         "health": projected_health,
     }
@@ -248,7 +270,8 @@ def mastery_rows(visits):
             "before": f"{measured[0]}/{measured[2]}",
             "after": f"{measured[1]}/{measured[2]}",
             "gain": f"{measured[1] - measured[0]:+d}",
-            "attempt": visit.get("visit_index", "-"),
+            "attempt": display_visit(visit),
+            "source_visit": str(visit.get("visit_id") or "-")[:8],
             "step": visit.get("candidate_optimizer_step", "-"),
             "outcome": ("STALE PAIR" if visit is not accepted else
                         "RETAINED PAIR" if visit.get("_durable_terminal_history") else
@@ -262,7 +285,7 @@ def mastery_rows(visits):
         summaries.append({
             MARKER: True, "grade": owner, "visit": visit.get("visit_index", "-"),
             "step": visit.get("candidate_optimizer_step", "-"),
-            "attempt": visit.get("visit_index", "-"),
+            "attempt": display_visit(visit),
             "start": f"{complete[0]}/{complete[2]}" if complete else NOT_MEASURED,
             "latest": f"{complete[1]}/{complete[2]}" if complete else NOT_MEASURED,
             "best": NOT_MEASURED, "to100": NOT_MEASURED,
@@ -278,6 +301,9 @@ def system_rows(current, visits):
     step = steps[-1] if isinstance(steps, list) and steps else {}
     activity = str(current.get("activity") or current.get("phase") or "-")
     elapsed = number(current.get("activity_elapsed_ms"))
+    if current.get("phase") == "COMPLETED":
+        activity = "COMPLETED"
+        elapsed = number(current.get("elapsed_ms"))
     activity_time = (
         f"{elapsed / 1000:.1f}s" if elapsed is not None else NOT_MEASURED)
     progress = (
@@ -286,6 +312,13 @@ def system_rows(current, visits):
     accepted = sum(visit.get("outcome") == "ACCEPTED" for visit in visits)
     rejected = sum(visit.get("outcome") == "REJECTED" for visit in visits)
     owner = grade(current)
+    if activity.startswith("CERT | "):
+        stage, _, score = activity[7:].partition(" | ")
+        return [
+            {MARKER: True, "kind": "CERT", "grade": owner, "detail": stage},
+            {MARKER: True, "kind": "SCORE", "grade": owner, "detail": score or "Pending"},
+            {MARKER: True, "kind": "TIME", "grade": owner, "detail": f"This stage {activity_time}"},
+        ]
     return [
         {MARKER: True, "kind": "WINDOW", "grade": owner,
          "detail": f"terminal observed visits {len(visits)} | accepted {accepted} | rejected {rejected}"},
@@ -299,9 +332,9 @@ def system_rows(current, visits):
              f"publish {seconds(current.get('publishing_wall_seconds'))}")},
         {MARKER: True, "kind": "STEP PERF", "grade": owner,
          "detail": (
-             f"{progress} | wall {seconds(step.get('candidate_step_wall_seconds'))} | "
+             f"{progress} | wall {seconds(step.get('candidate_step_wall_seconds') or current.get('candidate_step_wall_seconds'))} | "
              f"B11 {seconds(step.get('b11_autodiff_wall_seconds'))} | "
-             f"batch {seconds(step.get('c08_logical_batch_wall_seconds'))}")},
+             f"batch {seconds(step.get('c08_logical_batch_wall_seconds') or current.get('c08_logical_batch_wall_seconds'))}")},
         {MARKER: True, "kind": "ACTIVITY", "grade": owner,
          "detail": f"{activity} | {activity_time}"},
     ]

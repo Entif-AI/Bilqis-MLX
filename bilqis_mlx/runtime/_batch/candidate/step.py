@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from functools import partial
 import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.errors import BilqisError
 from bilqis_mlx.learning._atlas_candidate.identity_binding import (
@@ -59,7 +60,7 @@ def _capture_candidate_result(
         strict_mode_enabled,
     )
     strict = strict_mode_enabled()
-    evidence_started = time.perf_counter() if strict else None
+    evidence_started = diagnostic_clock() if strict else None
     capture_realized_delivery(
         prepared.training_batch, source_context, observation.capture,
         capability, observation.step, tuple(delivered_rows),
@@ -67,12 +68,12 @@ def _capture_candidate_result(
         priority=observation.priority, preservation=observation.preservation,
         support=observation.support, enrichment=observation.enrichment,
         guidance=observation.guidance, controls=observation.controls,
-        seed=observation.seed, cost=cost, prior=observation.prior,
+        seed=observation.seed, cost=cost if strict else {}, prior=observation.prior,
         exact_replay=observation.exact_replay,
         fresh_support=observation.fresh_support,
         mentors=observation.mentors)
     if strict:
-        cost["evidence_capture_wall_seconds"] = time.perf_counter() - evidence_started
+        cost["evidence_capture_wall_seconds"] = diagnostic_clock() - evidence_started
         cost["wall_seconds"] = time.perf_counter() - start
         cost["candidate_step_wall_seconds"] = (
             time.perf_counter() - candidate_step_started_at)
@@ -97,7 +98,6 @@ def _capture_candidate_result(
             0.0, cost["candidate_step_wall_seconds"] - exclusive_wall_seconds)
         diagnostics = _reporting_diagnostics(gradient, capture_diagnostics)
     else:
-        cost = {}
         diagnostics = None
     return FactoryCandidateStep(
         prepared, resource_plan,
@@ -111,13 +111,15 @@ def _execute_candidate_plan(
         generation, cache, teacher_hparams, max_norm, candidate,
         currentness_transaction, salience_supervision, mentor_supervision,
         distributed_profile, distributed_executor, finalize_candidate,
-        memory_budget):
+        memory_budget, numeric_observation=None):
+    if numeric_observation is not None:
+        numeric_observation.clear()
     (gradient, authorities, target_rows, transaction, loss_total, c08_metrics,
      optimizer_seconds) = _execute_training_and_admission(
         run_dir, source_context, parent, prepared, feature_context, generation,
         cache, plan, teacher_hparams, max_norm, candidate, currentness_transaction,
         salience_supervision, mentor_supervision, distributed_profile,
-        distributed_executor)
+        distributed_executor, numeric_observation=numeric_observation)
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
         strict_evidence_enabled,
     )
@@ -125,13 +127,13 @@ def _execute_candidate_plan(
     if not strict_evidence and distributed_profile is None:
         issue_learning_first_step_authority(
             cache, parent, transaction, source_context)
-    motif_started = time.perf_counter() if strict_evidence else None
+    motif_started = diagnostic_clock() if strict_evidence else None
     if finalize_candidate and strict_evidence:
         transaction = _stage_retained_motifs(
             run_dir, parent, cache, transaction, prepared, plan, memory_budget,
             currentness_transaction=currentness_transaction)
     motif_seconds = (
-        time.perf_counter() - motif_started
+        diagnostic_clock() - motif_started
         if finalize_candidate and motif_started is not None else 0.0)
     return (
         gradient, authorities, target_rows, transaction, loss_total,
@@ -170,7 +172,7 @@ def _execute_prepared_candidate(
         "candidate_step_started_at": (stage_metrics or {}).get(
             "candidate_step_started_at", 0.0)
     }
-    mentor_evidence_started = time.perf_counter() if strict else None
+    mentor_evidence_started = diagnostic_clock() if strict else None
     if mentor_supervision is not None:
         try:
             mentor_supervision.require_evidence(
@@ -179,21 +181,22 @@ def _execute_prepared_candidate(
             _invalid("FACTORY_MENTOR_EVIDENCE_DRIFT")
     if strict:
         stage_metrics["mentor_evidence_validation_wall_seconds"] = (
-            time.perf_counter() - mentor_evidence_started
+            diagnostic_clock() - mentor_evidence_started
             if mentor_supervision is not None else 0.0)
     identity_before = candidate_identity_metrics_snapshot() if strict else None
     step_authority_before = (
         learning_first_step_authority_metrics_snapshot() if strict else None)
-    resource_plan_started = time.perf_counter() if strict else None
+    resource_plan_started = diagnostic_clock() if strict else None
     resource_plan, memory_budget = _resource_plan(prepared, parent, memory_budget)
     if strict:
         stage_metrics["resource_plan_wall_seconds"] = (
-            time.perf_counter() - resource_plan_started)
-    feature_context_started = time.perf_counter() if strict else None
+            diagnostic_clock() - resource_plan_started)
+    feature_context_started = diagnostic_clock() if strict else None
     feature_context = _prepared_feature_context(prepared, semantic_context)
     if strict:
         stage_metrics["prepared_feature_context_wall_seconds"] = (
-            time.perf_counter() - feature_context_started)
+            diagnostic_clock() - feature_context_started)
+    numeric_observation = {} if not strict else None
     execute = partial(
         _execute_candidate_plan,
         run_dir=run_dir, source_context=source_context, parent=parent,
@@ -202,20 +205,20 @@ def _execute_prepared_candidate(
         candidate=candidate, currentness_transaction=currentness_transaction,
         salience_supervision=salience_supervision,
         mentor_supervision=mentor_supervision,
-        distributed_profile=distributed_profile,
-        distributed_executor=distributed_executor,
-        finalize_candidate=finalize_candidate, memory_budget=memory_budget)
+        distributed_profile=distributed_profile, distributed_executor=distributed_executor,
+        finalize_candidate=finalize_candidate, memory_budget=memory_budget,
+        numeric_observation=numeric_observation)
     require_current = partial(
         _require_current_candidate, run_dir=run_dir, source_context=source_context,
         parent=parent, candidate=candidate,
         currentness_transaction=currentness_transaction,
         accepted_cache=accepted_cache)
 
-    retry_started = time.perf_counter() if strict else None
+    retry_started = diagnostic_clock() if strict else None
     result, resource_plan, retry = execute_with_oom_retry(
         execute, resource_plan, parent=parent, candidate=candidate, prepared=prepared,
         budget=memory_budget, cache=cache, require_current=require_current)
-    retry_wall_seconds = time.perf_counter() - retry_started if strict else 0.0
+    retry_wall_seconds = diagnostic_clock() - retry_started if strict else 0.0
     (gradient, authorities, target_rows, transaction, loss_total, c08_metrics,
      optimizer_wall_seconds, motif_seconds) = result
     if strict:
@@ -230,7 +233,7 @@ def _execute_prepared_candidate(
         from .step_authority import learning_first_step_authority_metrics_delta
         cost.update(learning_first_step_authority_metrics_delta(step_authority_before))
     else:
-        cost = {}
+        cost = {"loss_total": float(loss_total.item()), **numeric_observation}
     return _capture_candidate_result(
         prepared, resource_plan, authorities, target_rows, gradient, transaction,
         cost, source_context, observation, capability, delivered_rows, generation,

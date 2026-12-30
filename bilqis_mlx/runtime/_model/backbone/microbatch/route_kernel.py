@@ -5,7 +5,8 @@ from dataclasses import dataclass
 import mlx.core as mx
 
 from bilqis_mlx.learning.atlas_readout import DecisionKind, DecisionOutput
-from bilqis_mlx.learning.atlas_readout.causal_training import encode_feedback_value
+from bilqis_mlx.learning.atlas_readout.causal_training import encode_decision_values
+from bilqis_mlx.learning.atlas_readout.semantic_candidates import semantic_candidate_rows
 from bilqis_mlx.learning.atlas_readout.decoder.feedback import occurrence_vector
 from bilqis_mlx.runtime.model_topology_v2 import ModelTopologySpecV2
 
@@ -33,6 +34,8 @@ class RouteMicrobatchKernel:
     features: object
     extents: object
     dependency_masks: tuple[mx.array, ...] = ()
+    candidate_bank_groups: tuple = ()
+    boolean_pairs: tuple = ()
 
 
 def _ordered(plan):
@@ -75,7 +78,7 @@ def route_microbatch_compatible(row_batches, answer_plans, targets, masks) -> bo
 def _padded_candidates(items):
     vectors = tuple(
         mx.zeros((1, _WIDTH), dtype=mx.float32) if item is None else
-        mx.stack(tuple(encode_feedback_value(value) for value in item.legal_values))
+        mx.stack(encode_decision_values(item, item.legal_values))
         for item in items)
     width = max(value.shape[0] for value in vectors)
     padded = tuple(
@@ -86,6 +89,23 @@ def _padded_candidates(items):
         (True,) * value.shape[0] + (False,) * (width - value.shape[0])
         for value in vectors), dtype=mx.bool_)
     return mx.stack(padded), mask
+
+
+def _candidate_bank_groups(decisions, plans, width):
+    addresses = tuple(
+        (() if item is None else semantic_candidate_rows(item, getattr(plan, "snapshot", None)))
+        for item, plan in zip(decisions, plans, strict=True))
+    banks = sorted({address[0] for row in addresses for address in row if address is not None})
+    groups = []
+    for bank in banks:
+        indices, masks = [], []
+        for row in addresses:
+            padded = row + (None,) * (width - len(row))
+            indices.append(tuple(address[1] if address is not None and address[0] == bank
+                                 else 0 for address in padded))
+            masks.append(tuple(address is not None and address[0] == bank for address in padded))
+        groups.append((bank, mx.array(indices, dtype=mx.int32), mx.array(masks, dtype=mx.bool_)))
+    return tuple(groups)
 
 
 def _dependency_mask(ordered, decisions, index):
@@ -116,6 +136,7 @@ def prepare_route_microbatch_kernel(
     steps = max(len(items) for items in ordered)
     operator_masks, operand_masks, dependency_masks = [], [], []
     occurrences, feedback, candidates, candidate_masks, target_indices = [], [], [], [], []
+    bank_groups = []
     for index in range(steps):
         decisions = tuple(
             items[index] if index < len(items) else None for items in ordered)
@@ -133,6 +154,7 @@ def prepare_route_microbatch_kernel(
         vectors, candidate_mask = _padded_candidates(decisions)
         candidates.append(vectors)
         candidate_masks.append(candidate_mask)
+        bank_groups.append(_candidate_bank_groups(decisions, answer_plans, vectors.shape[1]))
         target_indices.append(mx.array(tuple(
             0 if item is None else item.legal_values.index(target_map[item.decision_id])
             for item, target_map in zip(decisions, target_maps)), dtype=mx.int32))
@@ -157,7 +179,7 @@ def prepare_route_microbatch_kernel(
         mx.array(tuple(sum(item.kind is DecisionKind.OPERAND for item in items)
                        for items in ordered), dtype=mx.int32),
         tuple(salience_targets), has_salience, row_batches[0].compiled.features,
-        row_batches[0].compiled.extents, tuple(dependency_masks))
+        row_batches[0].compiled.extents, tuple(dependency_masks), tuple(bank_groups))
 
 
 def prepare_route_microbatch_inference_kernel(row_batches, answer_plans):

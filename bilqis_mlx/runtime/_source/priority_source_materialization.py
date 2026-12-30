@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.runtime.source_execution import _invalid_source_batch
 from bilqis_mlx.runtime.priority_source_materialization_cache import (
@@ -50,23 +50,23 @@ class PreparedPrioritySourceMaterialization:
             _invalid_source_batch("BAMF_PRIORITY_SOURCE_MATERIALIZATION_INVALID")
 
     def require_current(self):
-        started = time.perf_counter()
+        started = diagnostic_clock()
         self.__post_init__()
-        stage_started = time.perf_counter()
+        stage_started = diagnostic_clock()
         self.feature_owner.require(self.semantic_context.features)
-        feature_owner_seconds = time.perf_counter() - stage_started
-        stage_started = time.perf_counter()
+        feature_owner_seconds = diagnostic_clock() - stage_started
+        stage_started = diagnostic_clock()
         self.source_owner.require()
-        source_owner_seconds = time.perf_counter() - stage_started
-        stage_started = time.perf_counter()
+        source_owner_seconds = diagnostic_clock() - stage_started
+        stage_started = diagnostic_clock()
         for source in self.b11_sources:
             source.require_current()
-        b11_sources_seconds = time.perf_counter() - stage_started
-        stage_started = time.perf_counter()
+        b11_sources_seconds = diagnostic_clock() - stage_started
+        stage_started = diagnostic_clock()
         for prefix in self.prefixes:
             self.packed_owner.require_row(prefix)
-        packed_frames_seconds = time.perf_counter() - stage_started
-        total_seconds = time.perf_counter() - started
+        packed_frames_seconds = diagnostic_clock() - stage_started
+        total_seconds = diagnostic_clock() - started
         measured_seconds = (
             feature_owner_seconds + source_owner_seconds
             + b11_sources_seconds + packed_frames_seconds)
@@ -140,22 +140,22 @@ def _build_prepared_artifacts(
     from bilqis_mlx.runtime.factory_training_bridge import _prepare_factory_source_rows
 
     timings = {}
-    stage_started = time.perf_counter()
+    stage_started = diagnostic_clock()
     source_context._source_preparation_metrics.source_context_builds += 1
     adapter, manifest, profile, source_rows = _prepare_factory_source_rows(
         source_context, authenticated, rows, capability=offer.capability_id,
         source_seed=offer.source_seed, source_each=offer.source_each,
         source_authority=offer.source_authority)
     timings["source_materialization_factory_source_wall_seconds"] = (
-        time.perf_counter() - stage_started)
+        diagnostic_clock() - stage_started)
     if len({tuple(item.row["tokens"]) for item in source_rows}) != len(rows):
         _invalid_source_batch("FACTORY_TRAINING_AMBIGUOUS_SOURCE_PREFIX")
 
-    stage_started = time.perf_counter()
+    stage_started = diagnostic_clock()
     model_sources, b11_configs = _prepare_model_sources(
         source_context, authenticated, manifest, source_rows)
     timings["source_materialization_model_source_wall_seconds"] = (
-        time.perf_counter() - stage_started)
+        diagnostic_clock() - stage_started)
     if (len(model_sources) != len(source_rows)
             or len(b11_configs) != len(source_rows)):
         _invalid_source_batch("BAMF_PRIORITY_SOURCE_MATERIALIZATION_INVALID")
@@ -174,11 +174,11 @@ def _prepared_artifacts(offer, source_context, authenticated, rows):
     identity = (
         priority_source_materialization_identity(offer)
         if cache is not None else ())
-    lookup_started = time.perf_counter()
+    lookup_started = diagnostic_clock()
     artifacts = None if cache is None else cache.get(identity)
     timings = {
         "source_materialization_cache_lookup_wall_seconds": (
-            time.perf_counter() - lookup_started),
+            diagnostic_clock() - lookup_started),
         "source_materialization_cache_hit": int(artifacts is not None),
         "source_materialization_wait_wall_seconds": 0.0,
     }
@@ -199,7 +199,7 @@ def _prepared_artifacts(offer, source_context, authenticated, rows):
 def _register_and_require(offer, materialized):
     registration_seconds = 0.0
     if not materialized._registered:
-        started = time.perf_counter()
+        started = diagnostic_clock()
         registrar = offer._planning_generation._target_registrar
         for kind, owner in (
                 ("ATLAS_FEATURE", materialized.feature_owner),
@@ -207,7 +207,7 @@ def _register_and_require(offer, materialized):
                 ("SALIENCE_EVIDENCE", materialized.source_owner)):
             registrar.register(kind, owner)
         object.__setattr__(materialized, "_registered", True)
-        registration_seconds = time.perf_counter() - started
+        registration_seconds = diagnostic_clock() - started
     materialized = materialized.require_current()
     observation = dict(
         getattr(materialized, "_performance_observation", {}) or {})
@@ -234,7 +234,7 @@ def _attach_currentness_observation(
         "source_currentness_materialized_other_wall_seconds",
         "source_currentness_registration_wall_seconds",
     ))
-    finished = time.perf_counter()
+    finished = diagnostic_clock()
     total_seconds = max(0.0, finished - started)
     observation["source_currentness_internal_other_wall_seconds"] = float(max(
         0.0, total_seconds - qualification_seconds - direct_currentness_seconds))
@@ -246,11 +246,11 @@ def _attach_currentness_observation(
 def prepare_priority_source_materialization(
         offer, source_context, parent, *, prepared_rows=None):
     """Build source AST/formal/prefix state once after the option is selected."""
-    started = time.perf_counter()
-    stage_started = time.perf_counter()
+    started = diagnostic_clock()
+    stage_started = diagnostic_clock()
     rows = offer.require_qualified_current(
         source_context, parent, prepared_rows=prepared_rows)
-    qualification_seconds = time.perf_counter() - stage_started
+    qualification_seconds = diagnostic_clock() - stage_started
     qualification_observation = dict(
         getattr(offer, "_performance_observation", {}) or {})
     cached = offer._materialized.get("value")
@@ -268,7 +268,7 @@ def prepare_priority_source_materialization(
     from bilqis_mlx.runtime.factory_training_bridge import (
         _motif_planning_input, _prepare_b11_source_binding,
     )
-    b11_started = time.perf_counter()
+    b11_started = diagnostic_clock()
     b11_sources = tuple(
         _prepare_b11_source_binding(
             source_context, authenticated, profile, item,
@@ -279,8 +279,8 @@ def prepare_priority_source_materialization(
             source_rows, artifacts.model_sources, artifacts.b11_configs)
     )
     materialization_observation["source_materialization_b11_binding_wall_seconds"] = (
-        time.perf_counter() - b11_started)
-    motif_started = time.perf_counter()
+        diagnostic_clock() - b11_started)
+    motif_started = diagnostic_clock()
     motif_inputs = tuple(_motif_planning_input(
         source_context, authenticated, item.source_adapter,
         getattr(item, "profile", profile), item,
@@ -288,23 +288,23 @@ def prepare_priority_source_materialization(
         source_each=getattr(item, "source_each", offer.source_each))
         for item in source_rows)
     materialization_observation["source_materialization_motif_planning_wall_seconds"] = (
-        time.perf_counter() - motif_started)
-    owner_started = time.perf_counter()
+        diagnostic_clock() - motif_started)
+    owner_started = diagnostic_clock()
     feature_owner, packed_owner, source_owner = _owners(
         offer, authenticated, rows, artifacts.prefixes)
     materialization_observation["source_materialization_owner_build_wall_seconds"] = (
-        time.perf_counter() - owner_started)
+        diagnostic_clock() - owner_started)
     materialized = PreparedPrioritySourceMaterialization(
         offer, rows, adapter, artifacts.manifest, profile,
         source_rows, artifacts.model_sources, motif_inputs,
         b11_sources, artifacts.prefixes, authenticated, feature_owner,
         packed_owner, source_owner)
     offer._materialized["value"] = materialized
-    currentness_started = time.perf_counter()
+    currentness_started = diagnostic_clock()
     materialized = _register_and_require(offer, materialized)
     materialization_observation[
         "source_materialization_registration_currentness_wall_seconds"] = (
-            time.perf_counter() - currentness_started)
+            diagnostic_clock() - currentness_started)
     return _attach_currentness_observation(
         materialized, qualification_seconds, qualification_observation, started,
         materialization_observation)

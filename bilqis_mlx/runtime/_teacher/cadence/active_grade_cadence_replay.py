@@ -1,15 +1,18 @@
 """Durable authenticated terminal-attempt projection for #1333 cadence recovery."""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
+from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import strict_mode_enabled
+
 from .active_grade_cadence_projection_store import (
-    _LEGACY_PROJECTION_SCHEMA, _PROJECTION_KEY, _PROJECTION_SCHEMA,
-    _pending_attempts, _remember_projection, _restore_legacy_projection,
-    _restore_projection,
+    _LEGACY_PROJECTION_SCHEMA, _PREVIOUS_PROJECTION_SCHEMA, _PROJECTION_KEY,
+    _PROJECTION_SCHEMA, _ProjectionReceipts, _pending_attempts,
+    _remember_projection, _restore_legacy_projection, _restore_projection,
 )
 from .active_grade_cadence_replay_support import (
-    _REBUILD_REQUIRED, _canonical, _incremental_attempts, _invalid,
+    _REBUILD_REQUIRED, _canonical, _current_accepted_events, _incremental_attempts, _invalid,
 )
 
 
@@ -102,39 +105,65 @@ def _authenticated_cadence_attempts(root: Path, cadence_state):
     from bilqis_mlx.data_plane import data_plane
 
     plane = data_plane()
-    state = plane.event_projection_state(root, _PROJECTION_KEY, _PROJECTION_SCHEMA)
-    attempts, seen, anchor = (), set(), None
+    version = _PROJECTION_SCHEMA
+    state = plane.event_projection_state(root, _PROJECTION_KEY, version)
+    if state is None:
+        version = _PREVIOUS_PROJECTION_SCHEMA
+        state = plane.event_projection_state(root, _PROJECTION_KEY, version)
+    if state is None:
+        version = _LEGACY_PROJECTION_SCHEMA
+        state = plane.event_projection_state(root, _PROJECTION_KEY, version)
+    attempts, historical, anchor = (), (), None
+    missing_historical_attempts = 0
     offset = 0
     identity = None
     pointer, student = _current_accepted(root)
-    if state is None:
-        legacy = plane.event_projection_state(
-            root, _PROJECTION_KEY, _LEGACY_PROJECTION_SCHEMA)
-        if legacy is not None:
-            restored = _restore_legacy_projection(legacy["payload"])
+    if state is not None:
+        record = state["payload"]
+        if not isinstance(record, dict) or record.get("schema") != version:
+            _invalid(_REBUILD_REQUIRED)
+        if version == _LEGACY_PROJECTION_SCHEMA:
+            restored = _restore_legacy_projection(record)
             if restored is None:
                 _invalid(_REBUILD_REQUIRED)
-            attempts, seen, anchor = restored
-            offset = legacy["indexed_bytes"]
-            identity = legacy["ledger_identity"]
-        elif student.generation != 0 or cadence_state is not None:
-            _invalid(_REBUILD_REQUIRED)
-    if state is not None:
-        restored = _restore_projection(state["payload"])
-        if restored is None:
-            _invalid(_REBUILD_REQUIRED)
-        attempts, seen, anchor = restored
-        attempts = _pending_attempts(attempts, cadence_state)
+            attempts, historical, anchor = restored
+        else:
+            restored = _restore_projection(record)
+            if restored is None:
+                _invalid(_REBUILD_REQUIRED)
+            attempts, historical, anchor, missing_historical_attempts = restored
+            if missing_historical_attempts and strict_mode_enabled():
+                _invalid(_REBUILD_REQUIRED)
         offset = state["indexed_bytes"]
         identity = state["ledger_identity"]
+        del record, restored
+    elif student.generation != 0 or cadence_state is not None:
+        _invalid(_REBUILD_REQUIRED)
+    seen = _ProjectionReceipts(
+        plane, root, historical, reset=version != _PROJECTION_SCHEMA)
+    del historical, state
+    pending = _pending_attempts(attempts, cadence_state)
     tail = plane.indexed_event_tail(root, offset)
     if identity is not None and (
             tail["rebuilt"] or tail["ledger_identity"] != identity):
         _invalid(_REBUILD_REQUIRED)
     _require_incremental_anchor(pointer, student, anchor)
+    current_accounted = (anchor is not None and anchor[1] == student.generation
+                         and version != _LEGACY_PROJECTION_SCHEMA)
+    if current_accounted and version == _PREVIOUS_PROJECTION_SCHEMA:
+        # V3 could remove a delivered outbox key; its anchor nevertheless proves
+        # the current accepted outbox has already been credited.
+        for key in _current_accepted_events(student):
+            seen.add(key)
+    if (version == _PROJECTION_SCHEMA and current_accounted
+            and not tail["events"] and tail["indexed_bytes"] == offset
+            and pending == attempts):
+        return pending
     projected, seen = _incremental_attempts(
-        root, tail["events"], pointer, student, list(attempts), seen, anchor)
-    _remember_projection(plane, root, tail, projected, pointer, student, seen)
+        root, tail["events"], pointer, student, list(pending), seen, anchor,
+        current_accounted=current_accounted)
+    _remember_projection(plane, root, tail, projected, pointer, student, seen,
+                         missing_historical_attempts)
     return projected
 
 
@@ -144,9 +173,12 @@ def rebuild_authenticated_cadence_attempts(run_dir: Path):
     if not (root / "bamf-state.json").exists():
         return ()
     from bilqis_mlx.data_plane import data_plane
-    from .priority_rejection_replay import authenticated_rejection_event
+    from .priority_rejection_replay import (
+        HistoricalLegacyRejectionUnavailable, authenticated_rejection_event,
+    )
     from bilqis_mlx.runtime.bamf_bundle.publication.preflight import (
-        EVENT, PERFECT_TARGET_SKIPPED, authenticate_perfect_target_skip,
+        EVENT, PERFECT_TARGET_SKIPPED, HistoricalPerfectSkipUnavailable,
+        authenticate_perfect_target_skip,
     )
 
     plane = data_plane()
@@ -155,6 +187,9 @@ def rebuild_authenticated_cadence_attempts(run_dir: Path):
     accepted = _accepted_cadence_events(chain)
     seen = set()
     attempts = []
+    missing_historical_attempts = 0
+    tip_generation = max(chain, default=-1)
+    allow_degraded_history = not strict_mode_enabled()
     for event in tail["events"]:
         if not isinstance(event, dict):
             continue
@@ -176,16 +211,24 @@ def rebuild_authenticated_cadence_attempts(run_dir: Path):
         parent = chain.get(event.get("generation"))
         if parent is None:
             _invalid("BAMF_ACTIVE_GRADE_CADENCE_REJECTION_GENERATION_INVALID")
-        if event.get("event") == EVENT:
-            authenticate_perfect_target_skip(event, parent[0], parent[1])
-            outcome = PERFECT_TARGET_SKIPPED
-        else:
-            if not authenticated_rejection_event(event, parent[0], parent[1]):
-                _invalid("BAMF_ACTIVE_GRADE_CADENCE_REJECTION_EVENT_INVALID")
-            outcome = "REJECTED"
         capability = evidence.get("capability")
         if capability not in cadence.get("authorized_capability_ids", ()):
             _invalid("BAMF_ACTIVE_GRADE_CADENCE_REJECTION_EVENT_INVALID")
+        allow_missing = allow_degraded_history and event["generation"] < tip_generation
+        try:
+            if event.get("event") == EVENT:
+                authenticate_perfect_target_skip(
+                    event, parent[0], parent[1], allow_missing_historical_witness=allow_missing)
+                outcome = PERFECT_TARGET_SKIPPED
+            else:
+                if not authenticated_rejection_event(
+                        event, parent[0], parent[1], allow_missing_legacy_history=allow_missing):
+                    _invalid("BAMF_ACTIVE_GRADE_CADENCE_REJECTION_EVENT_INVALID")
+                outcome = "REJECTED"
+        except (HistoricalLegacyRejectionUnavailable, HistoricalPerfectSkipUnavailable):
+            # Never count unproved historical attempts as terminal exposure.
+            missing_historical_attempts += 1
+            continue
         attempts.append((cadence, capability, outcome))
     for key, (generation, event) in sorted(
             accepted.items(), key=lambda item: item[1][0]):
@@ -199,7 +242,15 @@ def rebuild_authenticated_cadence_attempts(run_dir: Path):
             or current[0].run_id != student.run_id):
         _invalid(_REBUILD_REQUIRED)
     projected = tuple(attempts)
-    _remember_projection(plane, root, tail, projected, pointer, student, seen)
+    _remember_projection(plane, root, tail, projected, pointer, student,
+                         _ProjectionReceipts(plane, root, seen, reset=True),
+                         missing_historical_attempts)
+    if missing_historical_attempts:
+        logging.getLogger(__name__).warning(
+            "CADENCE HISTORY DEGRADED: omitted %d historical terminal attempt(s) "
+            "with unavailable CAS witnesses; accepted custody and current "
+            "rejection verification preserved. Strict replay requires original evidence.",
+            missing_historical_attempts)
     return projected
 
 

@@ -218,6 +218,12 @@ def main(argv=None):
         else nullcontext()
     )
     with interrupt_guard:
+        if (args.action == "train" and args.human_run and not args.dry_run
+                and args.profile_sampling):
+            from bilqis_mlx.profiling import diagnostic_profile
+            from .sampling_profile import profile_training
+            with diagnostic_profile(), profile_training(args.run_dir):
+                return _main(args)
         return _main(args)
 
 

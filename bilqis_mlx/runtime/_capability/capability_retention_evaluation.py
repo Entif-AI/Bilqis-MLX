@@ -1,7 +1,7 @@
 """Owner-run C05 cohort evaluation and retention scorecard projection."""
 from __future__ import annotations
 
-import time
+from bilqis_mlx.profiling import diagnostic_clock
 
 from bilqis_mlx.runtime.bamf_operator.telemetry import emit
 
@@ -36,9 +36,9 @@ def _observed_retention_pairs(
                               else cohort.kind.value)
             emit(observer, retention_completed=completed, retention_total=total,
                  retention_subject=cohort.kind.value, retention_role=role)
-            started = time.perf_counter()
+            started = diagnostic_clock()
             assessments.append(evaluate_capabilities(solver, cohort, generation))
-            elapsed = max(0.0, time.perf_counter() - started)
+            elapsed = max(0.0, diagnostic_clock() - started)
             completed += 1
             emit(observer, retention_completed=completed, retention_total=total,
                  retention_subject=cohort.kind.value, retention_role=role,

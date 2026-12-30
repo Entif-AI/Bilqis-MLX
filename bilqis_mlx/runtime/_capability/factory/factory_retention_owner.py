@@ -30,7 +30,8 @@ from ._factory_identity_evaluation import (
 from .retention.screen import (
     bind_factory_baseline_successor, bind_factory_evaluation_issuer,
 )
-from .retention.local_screen_support import split_cached_rows
+from .retention.semantic_panel import reference_draw
+from .retention.local_screen_support import split_cached_rows, _local_retention_seed
 from .retention.protection_plan_compiler import (
     bind_retention_protection_plan,
     policy_epoch_sha256,
@@ -49,7 +50,7 @@ def candidate_identity_digest(state):
 from ._factory_retention_support import (
     C05_FRESH_LESSON_SEED_OFFSET, C05_FRESH_TARGET_SEED_OFFSET,
     C05_MAX_FRESH_DRAWS, C05_PROBE_EACH, C05_PROTECTED_REFERENCE_LOSS,
-    _candidate_from_bound_parent, _candidate_from_live_parent, _cohort, _fresh_rows, _instruments,
+    _candidate_from_bound_parent, _candidate_from_live_parent, _cohort, _instruments,
     _owner_seed, _package_import_from_live_parent,
     _training_capabilities, _training_exclusions,
 )
@@ -84,24 +85,13 @@ def _fixed_school_instruments(
 del _raw_issue_owner_evaluation
 
 
-def _local_retention_seed(cache, release, capability_id: str) -> int:
-    digest = contract_digest({
-        "schema": "bilqis.mlx.c05-local-retention-seed/v1",
-        "run_id": cache.run_id,
-        "factory_release_sha256": release.release_sha256,
-        "semantic_catalog_sha256": release.semantic_catalog_sha256,
-        "capability_id": capability_id,
-    })
-    return int(digest[:16], 16)
-
-
 def _local_retention_instruments(
         source_context, candidate_bundle, artifact_path, cached_rows, target_plan):
     instruments = []
     for capability, seed, rows in cached_rows:
         instruments.extend(_instruments(
             source_context, candidate_bundle, artifact_path, rows,
-            seed=seed, each=C05_PROBE_EACH, release_prevalidated=True))
+            seed=seed, each=len(rows), release_prevalidated=True))
     return tuple(instruments)
 
 
@@ -125,9 +115,8 @@ def bind_current_retention_source_rows(source_context, cache, capability_id):
     bound = []
     for capability in target_plan.evaluated_capability_ids:
         seed = _local_retention_seed(cache, source_context.release, capability)
-        draw = _fresh_rows(
-            source_context, (capability,), seed=seed, training=((), ()),
-            require_independent=False)
+        draw = reference_draw(source_context, capability, seed,
+                              getattr(cache, "_instruction_panel", {}).get("enabled", False))
         bound.append((capability, draw.seed, draw.rows))
     result = tuple(bound)
     store[key] = result
@@ -195,7 +184,7 @@ def measure_current_retention_shadow_target(
             accepted_parent, execution_cache))
     instruments = tuple(_instruments(
         source_context, candidate_bundle, artifact_path, rows,
-        seed=seed, each=C05_PROBE_EACH, release_prevalidated=True))
+        seed=seed, each=len(rows), release_prevalidated=True))
     cases = tuple(item.case for item in instruments)
     policy_sha256 = contract_digest({
         "schema": "bilqis.bamf.multifidelity-target-sentinel-policy/v1",
@@ -313,7 +302,7 @@ def evaluate_factory_retention_candidate(
             release, plan, target_plan, training, cached_rows, cache,
             parent_identity_sha256=candidate._parent_identity_sha256,
             mastery_debt_min_utility=mastery_debt_min_utility,
-            **({"preflight": preflight} if preflight is not None else {}),
+            **({"preflight": preflight, "primary_delivery": getattr(candidate, "primary_delivery", ())} if preflight is not None else {}),
             **({"observer": observer} if observer is not None else {}))
     instruments = _local_retention_instruments(
         source_context, candidate_bundle, artifact_path, cached_rows, target_plan)
