@@ -191,6 +191,94 @@ def initial_generation_trust_sha256(run_id: str) -> str:
     return payload_sha256
 
 
+def read_clone_genesis_trust(checkpoint) -> bytes:
+    """Select an existing exact run-scoped genesis witness, never mint trust."""
+    from .accepted_authority_checkpoint import AcceptedAuthorityCheckpoint
+
+    if type(checkpoint) is not AcceptedAuthorityCheckpoint or checkpoint.kind != "GENESIS":
+        invalid("BAMF_INITIAL_GENERATION_TRUST_ROOT_INVALID")
+    stored = _stored_trust(checkpoint.run_id)
+    if stored is None:
+        invalid("BAMF_INITIAL_GENERATION_TRUST_ROOT_REQUIRED")
+    generation, manifest, digest, raw = stored
+    if (generation != 0 or manifest != checkpoint.manifest_sha256
+            or digest != checkpoint.genesis_trust_sha256 or sha(raw) != digest):
+        invalid("BAMF_INITIAL_GENERATION_TRUST_ROOT_DRIFT")
+    try:
+        record = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        invalid("BAMF_INITIAL_GENERATION_TRUST_ROOT_INVALID")
+    expected = {
+        "schema": GENESIS_TRUST_SCHEMA, "run_id": checkpoint.run_id,
+        "generation": 0, "manifest_sha256": checkpoint.manifest_sha256,
+        "acceptance_sha256": checkpoint.acceptance_sha256,
+        "run_identity_sha256": checkpoint.run_identity_sha256,
+        # The genesis trust identifies the original prepared canonical candidate;
+        # B13 checkpoint candidate identity binds the acceptance-side state.
+        "topology_digest": checkpoint.topology_sha256,
+        "extents_digest": checkpoint.extents_sha256,
+        "implementation_sha256": checkpoint.implementation_sha256,
+        "factory_release_sha256": checkpoint.factory_release_sha256,
+    }
+    if (not isinstance(record, dict) or canonical(record) != raw
+            or any(record.get(key) != value for key, value in expected.items())):
+        invalid("BAMF_INITIAL_GENERATION_TRUST_ROOT_DRIFT")
+    return raw
+
+
+def stage_current_genesis_clone_authority(
+        run_dir: Path, checkpoint, *, operator_custody, source_plane, destination_plane,
+        destination_custody) -> None:
+    """Transfer already-authenticated B13 genesis authority to one empty staged plane.
+
+    The source must still be the operator-owned current native accepted genesis.
+    This owner method never accepts caller-supplied trust bytes or publishes a
+    destination filesystem pointer. The private clone stage owns failure cleanup.
+    """
+    from bilqis_mlx.data_plane import DataPlane, bind_existing_source_data_plane
+    from bilqis_mlx.runtime.bamf_operator.locking import bamf_operator_lock_covers
+    from .clone.census import capture_current_run_authority
+    from .clone.staging import claim_private_stage_authority, require_private_stage_custody
+
+    require_private_stage_custody(destination_custody, destination_plane)
+    run_dir = Path(run_dir)
+    if (type(destination_plane) is not DataPlane or source_plane is destination_plane
+            or source_plane.path.resolve() == destination_plane.path.resolve()
+            or not bamf_operator_lock_covers(operator_custody, run_dir)):
+        invalid("BAMF_CLONE_GENESIS_DESTINATION_CUSTODY_REQUIRED")
+    with bind_existing_source_data_plane(source_plane):
+        census = capture_current_run_authority(
+            run_dir, expected_manifest_sha256=checkpoint.manifest_sha256,
+            expected_checkpoint_sha256=checkpoint.digest, operator_custody=operator_custody,
+            source_plane=source_plane, max_checkpoints=1)
+        if census.tip != checkpoint or checkpoint.kind != "GENESIS":
+            invalid("BAMF_ACCEPTED_AUTHORITY_CLONE_CURRENT_TIP_REQUIRED")
+        # Source native accepted custody and exact object bytes are authenticated
+        # without hydrating or modifying optimizer tensors. Independent ordinary
+        # cold hydration is a subsequent destination qualification requirement.
+        raw = read_clone_genesis_trust(checkpoint)
+        claim_private_stage_authority(destination_custody, destination_plane, source_run=run_dir,
+                                      source_plane=source_plane, checkpoint_sha256=checkpoint.digest)
+        # Destination is the new private staging plane. Use the protected B13
+        # persistence APIs, not generic references or caller-fabricated records.
+        with destination_plane.transaction():
+            if (destination_plane._db.execute("SELECT 1 FROM bamf_genesis_trust LIMIT 1").fetchone()
+                    or destination_plane._db.execute("SELECT 1 FROM bamf_accepted_authority_checkpoints LIMIT 1").fetchone()
+                    or destination_plane._db.execute("SELECT 1 FROM bamf_accepted_authority_tips LIMIT 1").fetchone()):
+                invalid("BAMF_CLONE_GENESIS_DESTINATION_AUTHORITY_NOT_EMPTY")
+            destination_plane._db.execute(
+                "INSERT INTO bamf_genesis_trust(run_id,generation,manifest_sha256,payload_sha256,payload) "
+                "VALUES(?,?,?,?,?)", (checkpoint.run_id, 0, checkpoint.manifest_sha256,
+                                      checkpoint.genesis_trust_sha256, raw))
+            destination_plane._store_accepted_authority_checkpoint(
+                checkpoint.digest, checkpoint.run_id, 0, checkpoint.manifest_sha256, None, checkpoint.payload)
+            destination_plane._compare_and_swap_accepted_authority_tip(
+                checkpoint.run_id, None, checkpoint.digest)
+            if (destination_plane._accepted_authority_tip(checkpoint.run_id) != (checkpoint.digest, 0)
+                    or destination_plane._accepted_authority_checkpoint(checkpoint.digest)[-1] != checkpoint.payload):
+                invalid("BAMF_CLONE_GENESIS_DESTINATION_AUTHORITY_DRIFT")
+
+
 __all__ = (
     "initial_generation_trust_sha256", "publish_initial_generation_trust_root",
     "require_initial_generation_trust_root",

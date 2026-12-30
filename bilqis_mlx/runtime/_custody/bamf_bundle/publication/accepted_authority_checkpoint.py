@@ -290,15 +290,13 @@ def accepted_authority_tip_extends_checkpoint(
             return True
         if current.kind != "INCREMENTAL" or current.parent_checkpoint_sha256 is None:
             return False
-        parent = load_accepted_authority_checkpoint(current.parent_checkpoint_sha256)
-        _require_incremental_parent(current, parent.digest)
-        current = parent
+        current = _require_incremental_parent(current, current.parent_checkpoint_sha256)
     return False
 
 
 def _require_incremental_parent(
         checkpoint: AcceptedAuthorityCheckpoint,
-        expected_checkpoint_sha256: str) -> None:
+        expected_checkpoint_sha256: str) -> AcceptedAuthorityCheckpoint:
     parent = load_accepted_authority_checkpoint(expected_checkpoint_sha256)
     if (checkpoint.kind != "INCREMENTAL"
             or checkpoint.run_id != parent.run_id
@@ -309,6 +307,7 @@ def _require_incremental_parent(
             or checkpoint.parent_acceptance_sha256 != parent.acceptance_sha256
             or checkpoint.genesis_trust_sha256 != parent.genesis_trust_sha256):
         invalid("BAMF_ACCEPTED_AUTHORITY_PARENT_DRIFT")
+    return parent
 
 
 def compare_and_swap_protected_accepted_authority_tip(
