@@ -8,7 +8,7 @@ class DataPlaneEventMixin:
     def _event_ledger_state(self, key, stat):
         with self._lock:
             prior = self._db.execute(
-                "SELECT st_dev,st_ino,indexed_bytes,mtime_ns,ctime_ns "
+                "SELECT st_dev,st_ino,indexed_bytes,mtime_ns,ctime_ns,indexed_events "
                 "FROM event_ledgers WHERE run_dir=?", (key,)).fetchone()
             stream_frontier = self._db.execute(
                 "SELECT COALESCE(MAX(end_byte),0) FROM event_stream WHERE run_dir=?",
@@ -23,10 +23,18 @@ class DataPlaneEventMixin:
         return prior, rebuild
 
     def _event_count(self, key):
-        with self._lock:
-            return self._db.execute(
-                "SELECT COUNT(*) FROM event_index WHERE run_dir=?", (key,)
-            ).fetchone()[0]
+        """Read cardinality in the caller's write transaction; hydrate old rows once."""
+        row = self._db.execute(
+            "SELECT indexed_events FROM event_ledgers WHERE run_dir=?", (key,)
+        ).fetchone()
+        if row is not None and row[0] is not None:
+            return row[0]
+        count = self._db.execute(
+            "SELECT COUNT(*) FROM event_index WHERE run_dir=?", (key,)
+        ).fetchone()[0]
+        self._db.execute("UPDATE event_ledgers SET indexed_events=? WHERE run_dir=?",
+                         (count, key))
+        return count
 
     def _clear_event_projection(self, key):
         self._db.execute("DELETE FROM event_index WHERE run_dir=?", (key,))
@@ -43,17 +51,19 @@ class DataPlaneEventMixin:
                 "INSERT INTO event_index(run_dir,event_id,payload_sha256,"
                 "occurrences,conflicted) VALUES(?,?,?,?,?)",
                 (key, event_id, digest, 1, False))
-            return
+            return 1
         conflicted = bool(row[2]) or row[0] != digest
         self._db.execute(
             "UPDATE event_index SET occurrences=?,conflicted=? "
             "WHERE run_dir=? AND event_id=?",
             (row[1] + 1, conflicted, key, event_id))
+        return 0
 
     def _commit_event_tail(self, key, observed, end, fresh, rebuild):
         with self.transaction():
             if rebuild:
                 self._clear_event_projection(key)
+            count = 0 if rebuild else self._event_count(key)
             sequence = self._db.execute(
                 "SELECT COALESCE(MAX(sequence),0) FROM event_stream WHERE run_dir=?",
                 (key,)).fetchone()[0]
@@ -64,14 +74,14 @@ class DataPlaneEventMixin:
                     "payload_sha256,payload) VALUES(?,?,?,?,?,?,?)",
                     (key, sequence, line_start, line_end, event_id, digest, payload))
                 if digest is not None:
-                    self._index_event_observation(key, event_id, digest)
+                    count += self._index_event_observation(key, event_id, digest)
             self._db.execute(
                 "INSERT OR REPLACE INTO event_ledgers("
-                "run_dir,st_dev,st_ino,indexed_bytes,mtime_ns,ctime_ns"
-                ") VALUES(?,?,?,?,?,?)",
+                "run_dir,st_dev,st_ino,indexed_bytes,mtime_ns,ctime_ns,indexed_events"
+                ") VALUES(?,?,?,?,?,?,?)",
                 (key, fresh.st_dev, fresh.st_ino, end,
-                 fresh.st_mtime_ns, fresh.st_ctime_ns))
-            return self._event_count(key)
+                 fresh.st_mtime_ns, fresh.st_ctime_ns, count))
+            return count
 
     def sync_event_ledger(self, run_dir: Path) -> dict:
         """Index only the unseen append-only JSONL tail for one run."""
@@ -92,7 +102,10 @@ class DataPlaneEventMixin:
         prior, rebuild = self._event_ledger_state(key, stat)
         start = 0 if rebuild else prior[2]
         if start == stat.st_size and not rebuild:
-            count = self._event_count(key)
+            count = prior[5]
+            if count is None:
+                with self.transaction():
+                    count = self._event_count(key)
             return {"run_dir": key, "indexed_bytes": start, "scanned_bytes": 0,
                     "indexed_events": count, "rebuilt": False}
 
