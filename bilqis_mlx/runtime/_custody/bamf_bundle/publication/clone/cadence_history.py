@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 
+from bilqis_mlx.data_plane import SHA256_HEX_LENGTH
 from bilqis_mlx.runtime.active_grade_cadence_contracts import (
     ActiveGradeCadenceDisposition, ActiveGradeCadencePhase,
     CADENCE_POINTER_SCHEMA, CADENCE_POLICY_EPOCH, CADENCE_SCHEMA,
@@ -127,7 +128,7 @@ def _read_state_chain(run_dir, payload, run_id):
         invalid("BAMF_CLONE_CADENCE_STATE_LIMIT")
     chain = []
     for path in entries:
-        if path.suffix != ".json" or len(path.stem) != 64:
+        if path.suffix != ".json" or len(path.stem) != SHA256_HEX_LENGTH:
             invalid("BAMF_CLONE_CADENCE_PATH_INVALID")
         state = cadence_state_from_record(_selected_record(payload, run_dir, path))
         if state.cadence_sha256 != path.stem or state.run_id != run_id:
