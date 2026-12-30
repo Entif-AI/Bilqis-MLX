@@ -23,6 +23,7 @@ BAMF_READINESS_TARGETS = (
     'bilqis_mlx/runtime/tests/operator/pre_neural/test_pre_neural_journey.py',
     'bilqis_mlx/runtime/tests/model/training_objective/test_contract.py',
     'bilqis_mlx/runtime/tests/model/training_objective/test_identity_bindings.py',
+    'bilqis_mlx/runtime/tests/teacher/outcomes/test_rejection_custody.py',
 )
 
 

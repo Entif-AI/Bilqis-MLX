@@ -19,8 +19,9 @@ class SystemTests(unittest.TestCase):
                 [(column.name, column.width) for column in tables["SOUP & TEACHER"]],
                 [
                     ("CAPABILITY", 10), ("VISIT", 5), ("POLICY", 10),
-                    ("LR", 2), ("D", 1), ("C", 1), ("OLD", 3),
-                    ("DSTIL", 5), ("CREDIT", 7), ("P(RET)", 6), ("HEALTH", 9),
+                    ("LR", 2), ("D", 1), ("C", 3), ("OLD", 3),
+                    ("DSTIL", 5), ("CREDIT", 7), ("H(RET)", 6), ("HEALTH", 9),
+                    ("REGIME G/R", 26),
                 ],
             )
             self.assertEqual(

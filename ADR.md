@@ -4586,6 +4586,14 @@ Only addresses, not checkpoint tensors, are cached. Preserve the existing
 typed features for modalities without an active canonical identity.
 No retention-policy, parameter-shape, or checkpoint-format change.
 
+**Outcome-evidence extension ([#1752](https://github.com/Entif-AI/Bilqis-MLX/issues/1752)).**
+Record the declared numerical readout version, scoped implementing-source digest
+and semantic-head mode in each new authenticated HOW outcome. The historical
+teacher policy aggregate has no readout partition and must remain labelled
+historical; the native cockpit separately displays same-regime and exact-context
+measured positive target gains and actual retentions over its bounded terminal
+window. Preserve older receipts and existing selection/credit/retention rules.
+See [`READOUT_REGIME_TEACHER_EVIDENCE.md`](docs/architecture/READOUT_REGIME_TEACHER_EVIDENCE.md).
 
 ## ADR-167 | 2026-12-28 | Self-contained fresh teacher and student commands
 

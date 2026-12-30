@@ -2,12 +2,14 @@
 from collections import OrderedDict
 from functools import lru_cache
 import math
-import os
 
 import mlx.core as mx
 import numpy as np
 
 from bilqis_mlx.runtime.model_topology_v2 import ModelTopologySpecV2
+from bilqis_mlx.learning.readout_regime import bind_readout_source, semantic_head_frozen
+
+bind_readout_source()
 
 _WIDTH = ModelTopologySpecV2.width
 _SYMBOL_CACHE_LIMIT = 4
@@ -107,8 +109,3 @@ def semantic_candidate_rows(decision, snapshot, values=None):
                 symbol = "cogal.operator." + value
         result.append(lookup.get(symbol))
     return tuple(result)
-
-
-def semantic_head_frozen():
-    """Opt-in diagnostic: suppress output-only updates to shared semantic rows."""
-    return os.environ.get("BILQIS_FROZEN_SEMANTIC_HEAD", "0") == "1"

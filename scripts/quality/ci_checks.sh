@@ -105,6 +105,7 @@ case "${1:-}" in
       bilqis_mlx/factory/tests/curriculum/test_historical_generalization.py \
       bilqis_mlx/runtime/tests/operator/test_admission.py \
       bilqis_mlx/runtime/tests/operator/test_admission_cold_readback.py \
+      bilqis_mlx/presentation/tests/bamf_terminal/test_readout_regime_evidence.py \
       scripts/tests/tooling/test_pre_push_ci.py
     ;;
   semantic-plan)

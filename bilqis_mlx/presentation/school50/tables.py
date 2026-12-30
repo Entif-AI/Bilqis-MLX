@@ -40,7 +40,9 @@ LETTER_TABLES = (
         Column("C", 3, "contrast", right=True),
         Column("OLD", 3, "old", optional=True, right=True),
         Column("DSTIL", 5, "distill", optional=True, right=True),
-        Column("CREDIT", 7, "credit", right=True), Column("P(RET)", 6, "p_ret", optional=True, right=True), Column("HEALTH", 9, "health", optional=True))),
+        Column("CREDIT", 7, "credit", right=True), Column("H(RET)", 6, "p_ret", optional=True, right=True),
+        Column("HEALTH", 9, "health", optional=True),
+        Column("REGIME G/R", 26, "regime_outcomes"))),
     ("GRADES & MASTERY", (
         Column("CAPABILITY", 10, "subject"),
         Column("WAS/TOP/NOW/ALL", 15, "score_line", right=True),
