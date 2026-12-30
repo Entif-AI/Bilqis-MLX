@@ -6,6 +6,8 @@ import sys
 import tempfile
 from unittest.mock import patch
 
+from .fixture import fixture_account, provision_fixture_account
+
 
 def verify_geometry(cap, trace):
     # Loose floors for this fixed seed only. Never applied to operator runs.
@@ -140,19 +142,23 @@ def measure(root):
 
 
 def command(root, *args):
-    result = subprocess.run([sys.executable, "-m", "bilqis_mlx.cli", "train", "--human-run",
-                    "--run-dir", str(root), *args], timeout=420, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    result = subprocess.run(
+        [sys.executable, "-B", "-m", "scripts.quality.learning.fixture",
+         "governed", str(root), *args],
+        timeout=420, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if result.returncode:
         raise RuntimeError(result.stdout[-1600:].decode(errors="replace"))
 
 
 if __name__ == "__main__":
     from bilqis_mlx.presentation.student_commands import CREATE_DEFAULTS
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(prefix="bilqis-learning-safety-") as tmp:
         root = Path(tmp) / "student"
         os.environ.update(BILQIS_DATA_PLANE=str(Path(tmp) / "plane.sqlite3"),
                           BILQIS_REDUCED_LEARNING_RATE="1", BILQIS_TAUGHT_REFERENCE_PANEL="1",
                           BILQIS_REFERENCE_REHEARSAL="0", BILQIS_FRESH_PRIMARY_PER_STEP="0",
                           BILQIS_FROZEN_SEMANTIC_HEAD="0", BILQIS_BOOLEAN_CONTRAST="0")
+        provision_fixture_account(root)
         command(root, "--run-id", "learning-safety-543", *CREATE_DEFAULTS)
-        measure(root)
+        with fixture_account(root):
+            measure(root)
