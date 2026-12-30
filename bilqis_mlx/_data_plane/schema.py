@@ -168,7 +168,8 @@ CREATE TABLE IF NOT EXISTS event_ledgers(
     st_ino INTEGER NOT NULL,
     indexed_bytes INTEGER NOT NULL,
     mtime_ns INTEGER NOT NULL,
-    ctime_ns INTEGER NOT NULL
+    ctime_ns INTEGER NOT NULL,
+    indexed_events INTEGER CHECK(indexed_events >= 0)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS event_index(
     run_dir TEXT NOT NULL,
