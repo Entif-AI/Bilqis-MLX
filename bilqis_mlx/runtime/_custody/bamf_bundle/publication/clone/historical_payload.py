@@ -8,11 +8,13 @@ from bilqis_mlx.data_plane import DataPlane, bind_existing_source_data_plane
 from bilqis_mlx.runtime.state import _canonical as canonical_event
 
 from ...feature.historical_acceptance import iter_historical_bamf_history
-from ...records import invalid
+from ...records import canonical, invalid, sha
+from ...source_authority_custody import HOST_SYSTEM_SOURCE_AUTHORITY_ORIGIN, resolve_source_authority_registry
 from ..genesis_trust import read_clone_genesis_trust
 from ..storage import _pointer_read_lock
 from .census import AcceptedAuthorityCloneCensus, capture_current_run_authority
 from .payload import ClonePayloadDependency, _Payload
+from .historical_feature_factory import select_historical_feature_factory
 from .source_paths import preflight_bundle_metadata_source, preflight_current_bundle_source, require_source_file
 
 
@@ -56,8 +58,22 @@ def _matches_checkpoint(checkpoint, manifest, acceptance, bundle, binding):
             and binding.candidate_identity_sha256 == checkpoint.candidate_identity_sha256)
 
 
+def require_historical_source_registry(run_dir, checkpoint, bundle):
+    """Require each embedded historic public root to be independently trusted."""
+    frontier = bundle.correction_frontier
+    if ("source_authority_registry" in frontier or "source_authority_registry_sha256" in frontier):
+        if frontier.get("source_authority_registry_origin") != HOST_SYSTEM_SOURCE_AUTHORITY_ORIGIN:
+            invalid("BAMF_C09_CLONE_RUN_LOCAL_TRUST_UNSUPPORTED")
+    trusted = resolve_source_authority_registry(run_dir, frontier)
+    digest = sha(canonical(None)) if trusted is None else trusted.digest
+    if digest != checkpoint.source_authority_registry_sha256:
+        invalid("BAMF_C09_CLONE_SOURCE_AUTHORITY_HISTORY_UNSUPPORTED")
+
+
 def _preflight_history(run_dir: Path, authority: AcceptedAuthorityCloneCensus):
     for checkpoint in authority.checkpoints:
+        if checkpoint.cadence_projection_sha256 is not None or checkpoint.teacher_authority_sha256 is not None:
+            invalid("BAMF_CLONE_HISTORICAL_ADDITIONAL_AUTHORITY_UNSUPPORTED")
         preflight_bundle_metadata_source(run_dir, checkpoint)
         require_source_file(run_dir / "bamf-acceptance" / f"{checkpoint.manifest_sha256}.json", run_dir)
 
@@ -92,7 +108,9 @@ def _select_history(payload: _Payload, run_dir: Path, source_plane: DataPlane,
         if item is None or not _matches_checkpoint(checkpoint, *item):
             invalid("BAMF_CLONE_HISTORICAL_AUTHORITY_DRIFT")
         _manifest, _acceptance, bundle, _binding = item
+        require_historical_source_registry(run_dir, checkpoint, bundle)
         _select_metadata(payload, run_dir, source_plane, checkpoint, bundle)
+        select_historical_feature_factory(payload, run_dir, checkpoint, bundle)
         nodes.append(HistoricalNodeLineage(checkpoint.manifest_sha256, checkpoint.generation,
                                            checkpoint.parent_manifest_sha256))
         outboxes.append(HistoricalOutbox(checkpoint.generation, checkpoint.manifest_sha256,

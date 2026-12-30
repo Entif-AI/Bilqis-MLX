@@ -105,7 +105,10 @@ external learner clone or extra assessment is part of structural qualification.
 authenticates every genesis-rooted B13 checkpoint against native tensor-thin
 historical acceptance, lineage, release and the B12 node index. It selects
 exact historical manifests, sidecars, acceptance files, node and checkpoint
-objects and genesis trust; only the current accepted detached tensor is
+objects and genesis trust, each checkpoint-bound feature commitment and
+artifact with exact predecessor or reuse lineage, and its sealed birth Factory
+release. No external Atlas/source artifact or adopted different Factory release
+is qualified by this source profile. Only the current accepted detached tensor is
 selected. An obsolete ancestor tensor may be absent. A foreign or contradictory
 node index, unsafe path, acceptance mismatch or payload drift is refused.
 
@@ -121,16 +124,38 @@ at a destination.
 these source-only proofs under live B13 operator and existing pointer/C09
 locks. The exact ledger includes every native accepted outbox byte in generation
 and event order and every exact signed C09 correction at a complete accepted
-outbox boundary for its generation. Journal order, identities, bytes and
-authority are rechecked; one cumulative byte bound includes selected history
-and journal. Missing, duplicate, noncanonical, out-of-order, unknown and
-nonaccepted terminal rows fail closed. The scope qualifies accepted outbox and
-signed correction history only; it does not establish full C03 teacher,
-cadence, human/trainer rejection, feature/factory or destination custody. It
-never creates a destination stage or launches a learner.
+outbox boundary for its generation. A native C16.3 rejection in that boundary
+is admitted only with exact historical accepted registry and mature C03 visit
+identity, native rejection receipt, native per-generation journal and attempt
+ordering, and an ordinary HOW fold (when present) under strict replay. Portable
+signed rejections use their inline authority and exact receipt identity; legacy
+requires all three original CAS authority, rejection and visit objects. The
+source performs no event-index/projection rebuild. Bootstrap C03 visits,
+candidate horizon/strict evidence, exact-miss and exact-replay dependencies,
+perfect skips, resource rejections and other unsupported event families are
+refused. Every historical embedded registry must match the independently
+trusted exact B13 root. Non-null separately committed teacher/cadence authority
+references remain unsupported until their own owner closure.
+
+The optional cadence source witness observes exact canonical current pointer
+and existing state ancestry for the initial native MAIN phase, explaining each
+consumed transition or one pending terminal with authenticated accepted or
+rejection evidence. This is a **structural** chronology witness. It does not
+independently establish the initial active-grade/Factory lawful frontier and
+therefore any nonempty cadence requires that additional owner authority before
+import. Recovery, boundary, grade/context switches and other terminal families
+are refused. No source pointer healing or projection writes occur.
+
+Journal order, identities, bytes and authority are rechecked; one cumulative
+byte bound includes selected history, journal, rejection CAS dependencies and
+cadence files. Missing, duplicate, noncanonical, out-of-order or unsupported
+rows fail closed. This source profile does not establish full teacher/cadence,
+external Atlas/source/Factory adoption or destination custody and never creates
+a destination stage or launches a learner.
 
 Synthetic proof uses a real native accepted genesis, native signed correction,
-and native accepted successor; old fixture tensor omission, source index drift,
+native accepted successor, exact C03-issued native portable and legacy rejection
+with a strict ordinary HOW fold, and initial MAIN cadence structural evidence; old fixture tensor omission, source index drift,
 missing existing lock, prepared correction transaction, foreign/duplicate/
 uncommitted or unsigned records, unsafe historical acceptance and malformed
 journal chronology are refused. The source journal is unchanged by a successful
@@ -143,7 +168,8 @@ staging allocation capability before any writes, exact bounded destination and
 export rights, and a supported final publication/ordinary resume contract.
 Incremental accepted history and signed correction source witnesses have the
 limited scope above; path-bound destination correction reissue, remaining
-C09/event families, cadence/teacher/rejection, feature/factory and explicit
+C09/event families, cadence initial owner root/context, bootstrap and additional teacher/rejection
+dependencies, external source/Factory adoption and explicit
 shared reference selection still need canonical owner proof. A source beyond the qualified
 first profile is refused, not truncated to genesis or an incomplete dependency
 graph. Issue #1773 remains open for the advanced accepted-current-tip path; this

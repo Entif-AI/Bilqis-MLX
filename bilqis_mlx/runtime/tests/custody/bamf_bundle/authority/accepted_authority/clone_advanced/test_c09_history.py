@@ -214,3 +214,15 @@ class AdvancedCorrectionCloneTests(TestCase):
             with self.assertRaises(BilqisError):
                 self.capture_journal(None)
             native_lock.assert_not_called()
+
+
+    def test_historical_registry_must_match_protected_checkpoint(self):
+        from bilqis_mlx.runtime.bamf_bundle.publication.clone import historical_payload
+        with bamf_operator_lock(self.run) as custody, patch.object(
+                historical_payload, "resolve_source_authority_registry", return_value=None):
+            with self.assertRaises(BilqisError) as refused:
+                capture_historical_clone_payload(
+                    self.run, expected_manifest_sha256=self.tip.manifest_sha256,
+                    expected_checkpoint_sha256=self.tip.digest, operator_custody=custody,
+                    source_plane=self.plane, max_checkpoints=4, max_payload_bytes=2_000_000)
+        self.assertEqual(refused.exception.context["reason"], "BAMF_C09_CLONE_SOURCE_AUTHORITY_HISTORY_UNSUPPORTED")

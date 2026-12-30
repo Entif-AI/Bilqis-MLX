@@ -44,8 +44,8 @@ class GenesisClonePayloadCensus:
 
 
 class _Payload:
-    def __init__(self, maximum: int):
-        if type(maximum) is not int or maximum <= 0:
+    def __init__(self, maximum: int, *, allow_zero: bool = False):
+        if type(maximum) is not int or maximum < (0 if allow_zero else 1):
             invalid("BAMF_CLONE_PAYLOAD_BUDGET_INVALID")
         self.maximum = maximum
         self.used = 0

@@ -1,4 +1,4 @@
-"""Closed accepted-outbox and signed correction journal source profile."""
+"""Closed accepted-outbox, signed correction and native rejection source profile."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -7,11 +7,14 @@ from pathlib import Path
 from bilqis_mlx.data_plane import DataPlane, bind_existing_source_data_plane
 from bilqis_mlx.runtime.accepted_correction_storage import existing_readonly_ledger_lock, ledger_path
 from bilqis_mlx.runtime.bamf_operator.locking import bamf_operator_lock_covers
+from bilqis_mlx.runtime.state import _canonical as canonical_event
 
 from ...records import invalid, sha
 from ..storage import _pointer_read_lock
 from .c09_history import AcceptedCorrectionCloneCensus, _decode_record, _read_pinned, capture_current_correction_history
+from .cadence_history import NativeCadenceCloneCensus, capture_cadence_history
 from .historical_payload import HistoricalClonePayloadCensus, capture_historical_clone_payload
+from .rejection_history import NativeRejectionCloneCensus, capture_native_rejection_history
 
 
 @dataclass(frozen=True)
@@ -27,10 +30,13 @@ class AcceptedJournalCloneCensus:
     history: HistoricalClonePayloadCensus
     corrections: AcceptedCorrectionCloneCensus
     journal: tuple[JournalEventWitness, ...]
+    rejections: NativeRejectionCloneCensus
+    cadence: NativeCadenceCloneCensus
 
     @property
     def payload_bytes(self) -> int:
-        return self.history.payload_bytes + self.corrections.ledger_bytes
+        return (self.history.payload_bytes + self.corrections.ledger_bytes
+                + self.rejections.payload_bytes + self.cadence.payload_bytes)
 
 
 def _expectations(history, corrections):
@@ -51,6 +57,7 @@ def _close_journal(raw, history, corrections):
     position = 0
     seen = set()
     result = []
+    rejection_records = []
     current_generation = None
     incomplete_outbox = False
     for line in raw.splitlines(keepends=True):
@@ -70,23 +77,30 @@ def _close_journal(raw, history, corrections):
             if not incomplete_outbox:
                 current_generation = generation
             family = "ACCEPTED_OUTBOX"
+        elif record.get("event") == "BAMF_CANDIDATE_REJECTED":
+            generation = record.get("generation")
+            if (type(generation) is not int or generation != current_generation or incomplete_outbox
+                    or line != canonical_event(record).encode("utf-8") + b"\n"):
+                invalid("BAMF_CLONE_JOURNAL_REJECTION_CHRONOLOGY_DRIFT")
+            rejection_records.append(record)
+            family = "NATIVE_C16_3_REJECTION"
         else:
             invalid("BAMF_CLONE_JOURNAL_EVENT_AUTHORITY_UNSUPPORTED")
         seen.add(event_id)
         result.append(JournalEventWitness(event_id, generation, family, sha(line)))
     if position != len(accepted) or signed:
         invalid("BAMF_CLONE_JOURNAL_EVENT_MISSING")
-    return tuple(result)
+    return tuple(result), tuple(rejection_records)
 
 
 def capture_accepted_journal_lineage(
         run_dir: Path, *, expected_manifest_sha256: str, expected_checkpoint_sha256: str,
         operator_custody, source_plane: DataPlane, max_checkpoints: int,
         max_payload_bytes: int, max_ledger_bytes: int) -> AcceptedJournalCloneCensus:
-    """Prove all journal rows derive from exact accepted outboxes or signed C09.
+    """Prove exact accepted outboxes, signed C09 and supported native rejections.
 
-    Unsupported nonaccepted terminal events are refused. This census is not
-    an import, and does not qualify C03 teacher/cadence or additional dependencies.
+    Other nonaccepted terminal events and advanced rejection dependency families
+    are refused. This census is not an import or full C03/cadence qualification.
     """
     run_dir = Path(run_dir)
     if (run_dir.resolve() != run_dir or not run_dir.is_dir()
@@ -103,9 +117,19 @@ def capture_accepted_journal_lineage(
             invalid("BAMF_CLONE_JOURNAL_DEPENDENCY_DRIFT")
         raw, identity = _read_pinned(ledger_path(run_dir), run_dir, max_ledger_bytes,
                                      expected=corrections.ledger_sha256)
-        journal = _close_journal(raw, history, corrections)
+        journal, rejection_records = _close_journal(raw, history, corrections)
+        remaining = max_payload_bytes - history.payload_bytes - corrections.ledger_bytes
+        rejections = capture_native_rejection_history(
+            run_dir, history, rejection_records, source_plane, maximum=remaining)
+        cadence = capture_cadence_history(run_dir, history, raw, rejections,
+            maximum=remaining - rejections.payload_bytes)
         if (len(raw) != corrections.ledger_bytes
                 or capture_historical_clone_payload(run_dir, **args, max_payload_bytes=max_payload_bytes) != history
+                or capture_cadence_history(run_dir, history, raw, rejections,
+                    maximum=remaining - rejections.payload_bytes) != cadence
                 or _read_pinned(ledger_path(run_dir), run_dir, max_ledger_bytes) != (raw, identity)):
             invalid("BAMF_CLONE_JOURNAL_DEPENDENCY_DRIFT")
-        return AcceptedJournalCloneCensus(history, corrections, journal)
+        for entry in rejections.dependencies:
+            if sha(source_plane.get_object(entry.identifier)) != entry.sha256:
+                invalid("BAMF_CLONE_JOURNAL_DEPENDENCY_DRIFT")
+        return AcceptedJournalCloneCensus(history, corrections, journal, rejections, cadence)
