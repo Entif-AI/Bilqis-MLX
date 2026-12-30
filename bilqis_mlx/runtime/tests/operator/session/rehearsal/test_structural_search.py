@@ -107,22 +107,26 @@ def test_scoped_composite_search_does_not_invent_width_three_rows(context):
         scoped, weakness, (_seed(i) for i in range(512)), minimum_each=4)) == ()
 
 
-def test_preservation_does_not_repeat_historical_row_even_with_matching_hint(context):
+def test_preservation_reuses_only_unreserved_historical_match_after_exhaustion(context):
     cap = "B.COMPOSITE"
     seed = _seed(10)
     historical = next(row for row in context.draw_rows(
         seed=seed, capability=cap, each=12) if row["composition_width"] == 3)
     weakness = _class(context, cap, historical)
-    # The provider can suggest the exact rejected seed, but cannot authorize that
-    # historical row as a fresh equivalent.
+    # Reserve every alternative so the only possible match is the historical row.
     plan = _plan(cap, ((weakness, historical),))
     from unittest.mock import patch
     execution, adapter, admitted = _provider_for_context(context, cap)
     repeated = replace(adapter, weakness_draw_hint=lambda *_args, **_kwargs: ((seed, 12),))
     with patch("bilqis_mlx.runtime.structural_weakness_capture._provider_for_context",
                return_value=(execution, repeated, admitted)):
-        result = materialize_rehearsal_rows(context, plan, 1)
-    assert all(row["id"] != historical["id"] for row in result.preservation)
+        rows = tuple(context.draw_rows(seed=seed, capability=cap, each=12))
+        others = tuple(r for r in rows if r["id"] != historical["id"])
+        result = materialize_rehearsal_rows(context, plan, 1, reserved_rows=others)
+        blocked = materialize_rehearsal_rows(context, plan, 1, reserved_rows=rows)
+    assert result.preservation == (historical,)
+    assert historical["id"] in result.authorities_by_id
+    assert not blocked.preservation
 
 
 def test_advisory_search_bounds_actual_draws_and_rejects_outside_admission():

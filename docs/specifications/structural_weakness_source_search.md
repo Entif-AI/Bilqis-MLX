@@ -37,13 +37,16 @@ capabilities search full admitted cohorts without structural schedule filtering.
 Every selected specimen remains a real source row generated through
 `draw_bound_rows`, independently checked and classified against the admitted
 provider descriptor. Only an exact requested class digest may be selected;
-known historical rows and rows already reserved for the lesson are excluded.
+rows already reserved for the lesson are always excluded. Across all capabilities,
+the first eligible historical match is held in reserve while the bounded search
+continues. If no fresh match is found, that row fills the same preservation slot
+using its current draw authority. Rehearsal does not certify weakness resolution.
 The source owner binds the selected row as an authorized subset. The hint does
 not modify the constructor, oracle, classifier, release identity, admitted
 operator domain, evidence policy or exact-miss replay contract. Constructor and
 classifier digests remain unchanged.
 
-An exhausted bounded search emits
+A search with neither a fresh nor an eligible historical match emits
 `BAMF_REHEARSAL_WEAKNESS_SPECIMEN_UNAVAILABLE` with the capability and first
 12 hexadecimal characters of the weakness class digest, then skips that
 optional row only. This records search exhaustion without asserting that

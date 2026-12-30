@@ -65,6 +65,9 @@ npm run student:init -- ascendant
 npm run student:resume -- ascendant
 ```
 
+See [Trainer switches](#trainer-switches) for shuffle, operand swaps, rehearsal,
+profiling, resource limits and the differences between launch commands.
+
 Initialization creates generation zero; it does not start training. If the
 student already exists, confirm replacement with Y (or N to keep it). Active
 students cannot be replaced.
@@ -91,15 +94,116 @@ RUN_DIR="$HOME/Code/bilqis-mlx-runs/ascendant" npm run student:resume -- ascenda
 npm run student:resume -- ascendant --minutes 90 --no-profile-sampling
 ```
 
-Initialization defaults: BAMF-0.2 topology, seed 543, AdamW learning rate
-0.0007, betas 0.88/0.97, epsilon 1e-7, weight decay 0.03, and two source-prefetch
-workers. Resume defaults: five minutes, 16 steps per visit, batch 32, reserve
-100 GiB, memory ceiling 12 GiB, two source-prefetch workers, sampling on,
-reduced learning rate and taught reference panel on, reference rehearsal off,
-and mastery-debt minimum utility 0. See the operator guide for details and
-overrides. Structural weakness rehearsal uses [bounded, provider-directed source
-search](docs/specifications/structural_weakness_source_search.md) automatically;
-no new launch flags or checkpoint migration are required.
+## Trainer switches
+
+`npm run student:resume` is the short launcher. The **direct CLI** below means
+`npm run train -- --human-run --resume --run-dir "$RUN_DIR"` or the equivalent
+`python3 -m bilqis_mlx.cli train` with those arguments. For direct commands,
+`RUN_DIR` must name the **student directory**. For student commands it normally
+names the **parent directory**, defaulting to `~/Code/bilqis-mlx-runs`.
+
+### Training experiments
+
+Prefix the launch command with environment variables. Use `1` to enable or
+`0` to disable, including when overriding a launcher default. A prefix applies
+to that invocation. Exported variables persist in your shell and take
+precedence over the student launcher defaults. Record them with each sample.
+
+```sh
+# Shuffle only
+BILQIS_SHUFFLE_QUESTIONS=1 npm run student:resume -- ascendant
+
+# Both presentation experiments plus reference rehearsal
+BILQIS_SHUFFLE_QUESTIONS=1 BILQIS_SWAP_OPERANDS=1 BILQIS_REFERENCE_REHEARSAL=1 \
+  npm run student:resume -- ascendant --minutes 20 --steps-per-visit 8
+
+# Restore the nominal teacher rate and disable both performance caches
+BILQIS_REDUCED_LEARNING_RATE=0 BILQIS_FRAME_FACTOR_MEMO=0 BILQIS_PARENT_QUESTION_CACHE=0 \
+  npm run student:resume -- ascendant --no-profile-sampling
+```
+
+| Environment variable | student:resume | Direct CLI | Effect when enabled |
+|---|---:|---:|---|
+| `BILQIS_SHUFFLE_QUESTIONS` | 0 | 0 | Permute primary questions each step. Keep the same questions and answers. |
+| `BILQIS_SWAP_OPERANDS` | 0 | 0 | Randomly swap operands of AND, OR, XOR and IFF in training inputs, including eligible nested expressions. Leave NOT and IMPLIES argument order intact. Adds input compilation work. |
+| `BILQIS_REFERENCE_REHEARSAL` | 0 | 0 | Use parent-correct questions in existing support slots. One slot per other grade rotates through established capabilities across steps, starting with its protected capability. Fall back to ordinary rehearsal when unavailable. Adds preparation work without enlarging the batch. |
+| `BILQIS_TAUGHT_REFERENCE_PANEL` | **1** | **0** | Include the fixed assessment questions in every primary lesson by replacing other rows. The panel can exceed six questions for semantic coverage. |
+| `BILQIS_FRESH_PRIMARY_PER_STEP` | 0 | 0 | Request fresh primary draws each eligible step instead of reusing the visit draw. This changes specimen selection. Shuffling alone only changes order. |
+| `BILQIS_REDUCED_LEARNING_RATE` | **1** | **0** | Apply one third of the teacher-selected rate in learning-first updates. The displayed policy rate stays nominal. |
+| `BILQIS_FROZEN_SEMANTIC_HEAD` | 0 | 0 | Suppress direct output gradients to tied semantic identity rows. Input-side updates and backbone gradients remain possible. |
+| `BILQIS_BOOLEAN_CONTRAST` | 0 | 0 | Add a ranking loss for opposite-answer Boolean pairs within a capability. Changes the loss scale. |
+| `BILQIS_FRAME_FACTOR_MEMO` | 1 | 1 | Reuse frame factors within one invocation. Set to 0 for uncached execution. |
+| `BILQIS_PARENT_QUESTION_CACHE` | 1 | 1 | Reuse accepted-parent evaluations per question until generation change or certification reset. Set to 0 for the original cohort cache. |
+| `BILQIS_MLX_COMPILE_STABLE_KERNEL` | 1 | 1 | Use the compiled MLX route for eligible stable kernels. Set to 0 to disable compilation on that route. |
+
+The first two switches use repeatable step seeds in ordinary training. Strict
+mode, assessment and recall retain canonical presentation. Reference rehearsal,
+taught-panel acquisition and reduced learning rate also require ordinary mode.
+[Provider-directed weakness rehearsal](docs/specifications/structural_weakness_source_search.md)
+runs automatically and is separate from reference rehearsal. Across all capabilities,
+each weakness slot prefers a fresh match, then permits a previously taught match
+if the bounded search runs out. Rows already in the lesson remain excluded.
+
+### Resume options
+
+Place options **after** `npm run student:resume -- NAME`. The short launcher
+also accepts `--run-dir PATH` to override `RUN_DIR`. Both student commands
+support `--help`. Use `npm run train -- --help` for the direct parser.
+
+| Option | student:resume | Direct CLI | Meaning |
+|---|---:|---:|---|
+| `--minutes N` | 5 | 90 | Session window. An in-flight candidate can finish after the deadline. |
+| `--steps-per-visit N` | 16 | 16 | Candidate step ceiling, 1–24. The teacher may shorten a visit. |
+| `--batch-size N` | 32 | 32 | Logical optimizer batch target. |
+| `--source-prefetch-workers N` | 2 | 2 | Host lesson workers, 0, 1 or 2. |
+| `--reserve-gib N` | 100 | 100 | Free disk reserve in GiB. |
+| `--memory-ceiling-gib N` | 12 | 12 | Memory governor ceiling in GiB, maximum 16. |
+| `--retention-mastery-debt-min-utility X` | 0 | 0.05 | A regression-bearing trade must exceed this normalized utility. Zero still requires positive utility. |
+| `--profile-sampling` | on | off | Enable diagnostic probes and sample stacks every 50 ms for up to 120 seconds. Use `--no-profile-sampling` on the short launcher or omit the flag on the direct CLI. Memory protection stays active. |
+| `--strict-mode` | off | off | Enable additional custody, provenance and currentness checks. Held-out generalization remains measurement only. |
+
+### Direct CLI and advanced settings
+
+`student:init` uses BAMF-0.2, seed 543, AdamW rate 0.0007, betas 0.88/0.97,
+epsilon 1e-7, weight decay 0.03 and two prefetch workers. For custom creation
+use the [direct initialization example](#quick-start). Use `--dry-run` for
+preflight, `--human-run` for live authorization and `--resume` for an existing
+student. Creation inputs belong to the new lineage.
+
+The direct parser also recognizes the following options. Availability depends
+on the training path and admitted release. Legacy options do not override
+a pinned BAMF curriculum.
+
+| Scope | Direct CLI options |
+|---|---|
+| Foundation | `--model-topology`, `--run-id`, `--run-seed`, `--learning-rate`, `--adam-beta1`, `--adam-beta2`, `--adam-eps`, `--weight-decay` |
+| Admission | `--admission-policy staged` (default) or `--admission-policy atlas-release` with the authorized lease request in `--atlas-admission-scope PATH`. |
+| Provisioning | `--source-run-dir`, `--atlas-release-manifest`, `--factory-profile-release`, `--legacy-code-root`, `--champion-checkpoint`, `--verify-source` |
+| Scheduling | `--max-visits N` caps completed visits (0 disables the cap). `--timing-trace` requests timing markers. `--flash-mode` requests deferred assessments. `--strict-evidence` aliases `--strict-mode`. |
+| Curriculum | `--autonomous-curriculum`, `--source-teaching-enrichment` (alias `--boolean-association-bridge`), `--issue-349-experiment-root` |
+| Recovery | `--stagnation-grace-grade` and `--stagnation-grace-steps` request temporary quarantine relief. `--admit-next-grade-with-debt` requests one-time admission. |
+| Legacy grade selection | `--full-grade-b`, `--reduced-grade-b` (alias `--minimal-grade-b`), `--numeric-staircase`, `--boolean-composite`, `--boolean-idboolops`, `--triplets` (alias `--triples`) |
+| Retention compatibility | `--retention-probe-each`, `--retention-mature-max-loss`, `--retention-introduction-extra-loss`, `--retention-protected-cap-limit` and the utility option above accept equivalent `--experiment-*` spellings. `--experimental-retention` is a compatibility flag. `--no-retention` is for a separate legacy run only. |
+
+The retention aliases are `--experiment-probe-each`, `--experiment-mature-max-loss`,
+`--experiment-introduction-extra-loss`, `--experiment-protected-cap-limit` and
+`--experiment-mastery-debt-min-utility`.
+
+For human training, `BILQIS_TRAINER_MEMORY_SAMPLE_MS` defaults to 500.
+`BILQIS_TRAINER_MEMORY_WARNING_MARGIN_MIB` and
+`BILQIS_TRAINER_MEMORY_TRIP_MARGIN_MIB` default to 2048 and 1024 MiB below
+the ceiling. Use the CLI to set the ceiling. The launcher manages
+`BILQIS_TRAINER_MEMORY_CEILING_GIB` and `BILQIS_TRAINER_RESOURCE_GOVERNOR`
+for child processes. Distributed workers receive `BILQIS_C08_BACKEND` from
+their execution profile.
+
+`BILQIS_INTEGER_MAX` bounds Grade C lesson operands before admission (default 3).
+The saved release pins the range. See [Runtime data](#runtime-data) for
+`BILQIS_STORAGE_ROOT`, [clone assets](#what-a-clean-clone-supplies) for
+`BILQIS_ATLAS_ARTIFACT_ROOT`, and the [operator guide](docs/operations/OPERATOR_GUIDE.md)
+for `BILQIS_CONTROL_PLANE_SOCKET` (socket override).
+`BILQIS_ACTIVE_CONTROL_PLANE_DIR` relocates active endpoint discovery. For experimental rationale and recovery examples see
+[BAMF continuing training](docs/operations/BAMF_0_2_TRAINING.md).
 
 ## Requirements
 
