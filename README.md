@@ -274,6 +274,7 @@ BILQIS_STORAGE_ROOT changes the default run root. Model bundles and optimizer st
 - **Recover from a hard stop:** [Operator Field Manual](docs/operations/OPERATOR_FIELD_MANUAL.md)
 - **Look up an error:** python -m bilqis_mlx.cli explain CODE and the [Error Field Manual](docs/operations/ERROR_FIELD_MANUAL.md)
 - **Exact BAMF CLI semantics:** [BAMF-0.2 runbook](docs/operations/BAMF_0_2_RUNBOOK.md)
+- **Generated-grade admission:** [Recovering an `ADMISSION_LEASE_REQUIRED` certified successor stop](docs/specifications/certified_successor_lease_stop.md) explains the one-time authorized Atlas enrollment and ordinary resume.
 - **Current desired-state architecture:** [BMF-0.3-SPEC v0.3.8](https://docs.google.com/document/d/1-rQ2U8RuUFNNPFdPOV0kDFMWrcIWPbzNZpNx2E9_6BM/edit)
 - **Historical implementation architecture:** [BAMF-0.2](docs/architecture/BAMF_0_2.md)
 - **Normative specifications:** [docs/specifications](docs/specifications/)
