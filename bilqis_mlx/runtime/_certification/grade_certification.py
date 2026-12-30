@@ -163,7 +163,7 @@ def require_current_grade_certification_request(
     ):
         _invalid("BAMF_GRADE_CERTIFICATION_CURRENTNESS_DRIFT")
     live = _issue_certification_request(
-        **_request_values(request), policy=policy)
+        **_request_values(request), policy=policy, schema=request.schema)
     if live.request_sha256 != request.request_sha256:
         _invalid("BAMF_GRADE_CERTIFICATION_REQUEST_REISSUE_DRIFT")
     return live
@@ -202,6 +202,7 @@ def run_grade_boundary_certification(
     artifact_path: str,
     *,
     policy: GradeCertificationPolicy | None = None,
+    progress=None,
 ):
     """Compose one live #1333 boundary through passive #1334 certification."""
     policy_source = (
@@ -223,21 +224,21 @@ def run_grade_boundary_certification(
     from .grade_certification_measurement import (
         GradeCertificationMeasurementBackend,
     )
+    if progress is not None:
+        progress(f"CERT | Preparing {len(request.active_obligations)} capabilities")
     backend = GradeCertificationMeasurementBackend(
         Path(run_dir), request, source_context, accepted_student, artifact_path)
-    result = execute_grade_certification(
+    if isinstance(request, GradeCertificationRequest) and not backend.recall_ready():
+        return None
+    return execute_grade_certification(
         Path(run_dir),
         request,
         selected_policy,
-        trigger_measure=backend.trigger,
+        trigger_measure=backend.trigger, progress=progress,
         obligation_measure=backend.obligation,
         require_current=lambda: require_current_grade_certification_request(
             Path(run_dir), request, policy_source()),
     )
-    if result.status == "NOT_ELIGIBLE":
-        from dataclasses import replace
-        return replace(result, trigger_seeds=tuple(backend._enrollment_seeds().items()))
-    return result
 
 
 __all__ = (

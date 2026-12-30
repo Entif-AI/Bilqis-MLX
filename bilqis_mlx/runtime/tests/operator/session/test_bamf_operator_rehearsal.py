@@ -316,3 +316,21 @@ def test_reference_panel_does_not_expand_rehearsal():
         taught_reference=(27, each, "e"*64, panel, authority))
     for ordinal in (1, 2, 16):
         assert not materialize_rehearsal_rows(context, plan, ordinal).retention_support
+
+
+def test_unavailable_weakness_skips_only_that_optional_row(caplog):
+    from bilqis_mlx.runtime.bamf_operator.session_parts import rehearsal
+    plan = RehearsalPlan(
+        "B.COMPOSITE", "B", ("A.EDGE",), ("B.NOT",),
+        ({"weakness_class": "rare"}, {"weakness_class": "available"}),
+        "a" * 64, "c" * 64, "d" * 64, "b" * 64)
+    context = _BoundSourceContext()
+    with patch("bilqis_mlx.runtime.structural_weakness_capture._provider_for_context",
+               return_value=(None, None, None)), patch.object(
+            rehearsal.WeaknessClassId, "from_record", side_effect=lambda s: NS(class_sha256=s)), patch.object(
+            rehearsal, "classify_weakness", return_value=NS(class_sha256="available")):
+        rows = materialize_rehearsal_rows(context, plan, 1)
+    assert "BAMF_REHEARSAL_WEAKNESS_SPECIMEN_UNAVAILABLE" in caplog.text
+    assert len(rows.prior) == len(rows.retention_support) == len(rows.preservation) == 1
+    assert len(rows.bindings) == len(rows.authorities) == 3
+    assert set(rows.by_id) == set(rows.authorities_by_id) == set(rows.bindings_by_id)

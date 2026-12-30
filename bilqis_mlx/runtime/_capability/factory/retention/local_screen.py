@@ -76,6 +76,10 @@ def foundation_local_retention_screen(
         and target_pair.parent.cohort.expected_case_digest
         == preflight.assessment.cohort.expected_case_digest)
     panel = _panel_record(preflight, target_pair, taught_reference)
+    refreshed = getattr(cache, "_instruction_panel", {})
+    if panel is not None and refreshed.get("scores"):
+        panel["promotion"] = refreshed["promotion"]
+        panel["parent_baseline"] = [list(row) for row in refreshed["scores"]]
     exact_misses = capture_accepted_parent_exact_misses(
         target_pair.parent, target_instruments,
         run_id=cache.run_id, accepted_generation=cache.generation,

@@ -158,6 +158,8 @@ def prepare_factory_target_preflight(
     groups = ((target, target_plan.target_grade_id),)
     coverage = baseline_coverage(
         BaselineLedger.from_optional_record(parent.baseline_evidence), epoch, groups)
+    from .local_screen_support import promoted_coverage
+    coverage = promoted_coverage(cache, coverage, target, target_plan.target_grade_id)
     (seed, source_each, rows, teaches_reference, reference_authority,
      fallback_panel, reason, requested) = _select_panel(
         source_context, selection, target, reference_seed, reference_rows, strict_mode_enabled())

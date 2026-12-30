@@ -116,6 +116,7 @@ def _new_execution_cache(
         ("_currentness_transaction", None),
         ("_retention_protection_plan", None),
         ("_retention_source_rows", {}),
+        ("_instruction_panel", {}),
     ):
         object.__setattr__(cache, name, value)
     cache.__post_init__()

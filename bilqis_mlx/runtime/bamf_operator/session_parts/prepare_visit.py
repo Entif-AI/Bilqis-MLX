@@ -157,11 +157,12 @@ def prepare_bamf_visit_impl(
         measured = _refresh_recovery_evidence(
             run_dir, selection, context, parent, atlas_path, planning_cache, progress)
         cadence = (getattr(selection, "metadata", None) or {}).get("cadence")
-        if isinstance(cadence, dict) and cadence.get("disposition") == "GRADE_COMPLETE":
+        certifying = isinstance(cadence, dict) and cadence.get("disposition") == "GRADE_COMPLETE"
+        if certifying:
             _stage_observation(runtime_observer, phase="CERTIFICATION", activity="CERTIFICATION")
         return priority_hold_result(
             run_dir, selection, context, parent, atlas_path, reserve_gib,
-            (progress if strict else None), emit_progress=emit_progress,
+            (progress if strict or certifying else None), emit_progress=emit_progress,
             new_measurements=measured, planning_cache=planning_cache)
     _stage_observation(runtime_observer, phase="PREPARING", activity="PREPARING")
     try:

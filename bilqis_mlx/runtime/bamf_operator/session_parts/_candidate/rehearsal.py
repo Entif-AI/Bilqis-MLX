@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import logging
+from functools import lru_cache
 from pathlib import Path
 from typing import Mapping
 
@@ -252,47 +254,47 @@ def _materialize_exact_replay(source_context, plan, reserved_ids):
     return (row,), (binding,), ((row["id"], authority),), None
 
 
-def _materialize_preservation(source_context, plan, ordinal):
+@lru_cache(maxsize=64)
+def _warn_missing(capability, signature):
+    logging.getLogger(__name__).warning(
+        "BAMF_REHEARSAL_WEAKNESS_SPECIMEN_UNAVAILABLE: %s %.12s, skipping optional row",
+        capability, signature)
+
+
+def _materialize_preservation(source_context, plan, ordinal, reserved):
     if not plan.weakness_records:
         return (), (), ()
     from bilqis_mlx.runtime.structural_weakness_capture import _provider_for_context
-    execution, adapter, admitted = _provider_for_context(
-        source_context, plan.target_capability_id)
+    execution, adapter, admitted = _provider_for_context(source_context, plan.target_capability_id)
     preservation, bindings, authorities = [], [], []
     for record in plan.weakness_records:
         weakness = WeaknessClassId.from_record(record["weakness_class"])
-        match = match_authority = match_seed = None
         for attempt in range(16):
-            seed = _seed(
-                plan, "preservation", weakness.class_sha256,
-                ordinal * 16 + attempt)
-            candidates, parent_authority = source_context.draw_bound_rows(
-                seed=seed, capability=plan.target_capability_id,
-                each=_SOURCE_DRAW_EACH)
-            candidates = tuple(candidates)
+            seed = _seed(plan, "preservation", weakness.class_sha256, ordinal * 16 + attempt)
+            drawn, parent = source_context.draw_bound_rows(
+                seed=seed, capability=plan.target_capability_id, each=_SOURCE_DRAW_EACH)
+            candidates = tuple(drawn)
             if (len(candidates) != _SOURCE_DRAW_EACH
-                    or any(row.get("capability") != plan.target_capability_id
-                           for row in candidates)):
+                    or any(row.get("capability") != plan.target_capability_id for row in candidates)):
                 _invalid("BAMF_REHEARSAL_SOURCE_DRAW_INVALID")
             for row in candidates:
-                classified = classify_weakness(
-                    adapter, execution, row, provider_descriptor=admitted)
-                if (classified is not None
-                        and classified.class_sha256 == weakness.class_sha256):
-                    match = row
-                    match_authority = source_context.bind_authorized_subset_rows(
-                        candidates, (row,), parent_authority)
-                    match_seed = seed
-                    break
-            if match is not None:
+                if row["id"] in reserved:
+                    continue
+                classified = classify_weakness(adapter, execution, row, provider_descriptor=admitted)
+                if classified is None or classified.class_sha256 != weakness.class_sha256:
+                    continue
+                authority = source_context.bind_authorized_subset_rows(candidates, (row,), parent)
+                bindings.append(_binding(source_context, row, authority, role="preservation",
+                    capability=plan.target_capability_id, seed=seed, each=1))
+                authorities.append((row["id"], authority))
+                preservation.append(row)
+                reserved.add(row["id"])
                 break
-        if match is None or match_authority is None or match_seed is None:
-            _invalid("BAMF_REHEARSAL_WEAKNESS_SPECIMEN_UNAVAILABLE")
-        preservation.append(match)
-        bindings.append(_binding(
-            source_context, match, match_authority, role="preservation",
-            capability=plan.target_capability_id, seed=match_seed, each=1))
-        authorities.append((match["id"], match_authority))
+            else:
+                continue
+            break
+        else:
+            _warn_missing(plan.target_capability_id, weakness.class_sha256)
     return tuple(preservation), tuple(bindings), tuple(authorities)
 
 
@@ -308,25 +310,23 @@ def _validate_materialized_rows(rows):
 
 
 def materialize_rehearsal_rows(
-        source_context, plan: RehearsalPlan, ordinal: int, *,
-        reserved_rows=()) -> RehearsalRows:
+        source_context, plan: RehearsalPlan, ordinal: int, *, reserved_rows=()) -> RehearsalRows:
     """Materialize fresh rows for an already-compiled plan; never expand its scope."""
-    reserved_ids = {
-        row.get("id") for row in tuple(reserved_rows)
-        if isinstance(row, dict) and isinstance(row.get("id"), str)
-    }
+    reserved_ids = {row["id"] for row in reserved_rows
+                    if isinstance(row, dict) and isinstance(row.get("id"), str)}
     prior_pairs = tuple(_draw_one(source_context, plan, "prior", cap, ordinal)
                         for cap in plan.prior_capability_ids)
     support_pairs = tuple(_draw_one(source_context, plan, "retention_support", cap, ordinal)
                           for cap in plan.retention_support_capability_ids)
     exact_replay, exact_bindings, exact_authorities, exact_replay_unavailable_reason = (
         _materialize_exact_replay(source_context, plan, reserved_ids))
+    reserved_ids.update(row["id"] for row in exact_replay)
+    reserved_ids.update(pair[0]["id"] for pair in (*prior_pairs, *support_pairs))
     preservation, preservation_bindings, preservation_authorities = (
-        _materialize_preservation(source_context, plan, ordinal))
+        _materialize_preservation(source_context, plan, ordinal, reserved_ids))
     target = plan.target_capability_id
     if target in dict(plan.enrolled_support):
         practice = _draw_one(source_context, plan, "retention_support", target, ordinal)
-        reserved_ids.update(row["id"] for row in (*preservation, *exact_replay))
         if practice[0]["id"] not in reserved_ids:
             support_pairs += (practice,)
     prior = tuple(row for row, _binding_record, _authority in prior_pairs)

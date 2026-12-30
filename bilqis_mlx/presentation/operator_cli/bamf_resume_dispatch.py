@@ -65,7 +65,7 @@ def _prepare_bamf_resume_board(args, run_dir: Path):
     from bilqis_mlx.presentation.bamf_terminal.accounting import (
         begin_bamf_command_accounting,
     )
-    begin_bamf_command_accounting(board)
+    begin_bamf_command_accounting(board, run_dir=Path(run_dir))
     board.mode = "BAMF | RESUMING"
     board.state["stop"] = "RUNNING"
     board.draw()

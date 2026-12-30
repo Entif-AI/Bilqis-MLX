@@ -225,7 +225,7 @@ developmental program composes those existing authorities.
 
 Set `BILQIS_TAUGHT_REFERENCE_PANEL=1` on a normal (non-strict) training
 launch to use the existing stable C05 capability reference panel as an
-explicit acquisition lesson. All six exact questions replace ordinary primary
+explicit acquisition lesson. All exact panel questions replace ordinary primary
 specimens on every optimizer step, deduplicated by identity. Primary row count
 and ordinary rehearsal/graduation practice remain unchanged. The original first
 six rows are preserved for fallback; batches too small to fit both panels use
@@ -236,8 +236,12 @@ C05 records comparable target scores in the existing fixed-reference outcome
 fields. If reference authority or delivery does not match, the original taught
 offer remains the acquisition panel. No held-out evidence becomes a gate.
 
-This opt-in trial adds no rows and no additional ordinary retention inference
-pass. Six reference specimens recur per step rather than once per visit. Source
+The student resume command enables this mode by default. It preserves batch size.
+A.LINK uses eight questions to show each link direction at both world sizes.
+B.COMPOSITE uses eight for balanced two- and three-operator compositions.
+B.IDBOOLOPS uses the full twelve-question source cycle, two per operator.
+Other Grade A and B capabilities use six. Allow at least 18 direct primary rows
+for the largest panel plus fallback. The panel recurs each step. Source
 release changes can replace panel identities; do not compare across those
 epochs. The flag is off by default; omit it to restore the prior behavior.
 

@@ -315,8 +315,8 @@ def test_neutral_perfect_skips_exhaust_bounded_cadence_without_training_credit(t
 
 
 @pytest.mark.parametrize("mistakes,expected", [
-    (5, ActiveGradeCadenceDisposition.GRADE_COMPLETE),
-    (6, ActiveGradeCadenceDisposition.TEACHING),
+    (2, ActiveGradeCadenceDisposition.GRADE_COMPLETE),
+    (3, ActiveGradeCadenceDisposition.TEACHING),
 ])
 def test_completed_pass_uses_policy_mean_without_minting_mastery(tmp_path, mistakes, expected):
     from bilqis_mlx.runtime.grade_certification import historical_mean_stability_policy
@@ -326,7 +326,7 @@ def test_completed_pass_uses_policy_mean_without_minting_mastery(tmp_path, mista
     with patch("bilqis_mlx.runtime.active_grade_cadence_policy.obligations_for_capability",
                side_effect=_obligations(epoch)), patch(
             "bilqis_mlx.runtime.active_grade_progression._enrollment_scores",
-            return_value=tuple((k, 12 - int(i < mistakes), 12)
+            return_value=tuple((k, 6 - int(i < mistakes), 6)
                                for i, k in enumerate(members))) as scores, patch(
             "bilqis_mlx.runtime.grade_certification.selected_grade_certification_policy",
             return_value=historical_mean_stability_policy()):

@@ -312,6 +312,13 @@ def system_rows(current, visits):
     accepted = sum(visit.get("outcome") == "ACCEPTED" for visit in visits)
     rejected = sum(visit.get("outcome") == "REJECTED" for visit in visits)
     owner = grade(current)
+    if activity.startswith("CERT | "):
+        stage, _, score = activity[7:].partition(" | ")
+        return [
+            {MARKER: True, "kind": "CERT", "grade": owner, "detail": stage},
+            {MARKER: True, "kind": "SCORE", "grade": owner, "detail": score or "Pending"},
+            {MARKER: True, "kind": "TIME", "grade": owner, "detail": f"This stage {activity_time}"},
+        ]
     return [
         {MARKER: True, "kind": "WINDOW", "grade": owner,
          "detail": f"terminal observed visits {len(visits)} | accepted {accepted} | rejected {rejected}"},

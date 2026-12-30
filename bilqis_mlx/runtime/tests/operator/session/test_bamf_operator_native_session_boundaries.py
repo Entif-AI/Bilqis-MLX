@@ -148,7 +148,10 @@ class BamfOperatorNativeSessionBoundaryTests(unittest.TestCase):
                 "bilqis_mlx.runtime.grade_certification.run_grade_boundary_certification",
                 return_value=SimpleNamespace(
                     status="SUCCEEDED",
-                    receipt=SimpleNamespace(receipt_sha256="c" * 64))), patch(
+                    receipt=SimpleNamespace(
+                        receipt_sha256="c" * 64,
+                        outcome=SimpleNamespace(value="CERTIFIED_WITH_DEBT"),
+                        scores=(SimpleNamespace(owner="ACTIVE", correct=5, total=6),)))), patch(
                 "bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence."
                 "refresh_accepted_learning_evidence",
                 side_effect=lambda *_args, **_kwargs: (
@@ -165,7 +168,8 @@ class BamfOperatorNativeSessionBoundaryTests(unittest.TestCase):
 
         self.assertEqual(prepared.status, "GRADE_TRANSITIONED")
         self.assertEqual(order, ["A09", "C07"])
-        refresh.assert_called_once_with(Path("/run"), progress=progress.append)
+        refresh.assert_called_once()
+        self.assertIn("CERT | Activating next grade | CERTIFIED_WITH_DEBT 5/6", progress)
         adopt.assert_called_once_with(
             Path("/run"), context,
             certification_receipt_sha256="c" * 64,

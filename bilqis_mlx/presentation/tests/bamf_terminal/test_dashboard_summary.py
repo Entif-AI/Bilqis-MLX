@@ -44,3 +44,39 @@ def test_existing_numerical_reporting_values_are_not_discarded():
     assert row["gradient"] == "0.500"
     assert row["reward"] == "0.750"
     assert teacher_row(visit)["credit"] == "0.750"
+
+
+def test_grad_bootstrap_first_sweep_and_repeat(tmp_path):
+    import json
+    from bilqis_mlx.presentation.bamf_terminal.dashboard_summary import _refresh_graduation_metadata
+
+    board = SimpleNamespace(state={})
+    grades = tmp_path / "generated-grades"
+    cert = tmp_path / "grade-certification"
+
+    def write(path, **fields):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(fields))
+
+    def activate(key, previous, capabilities):
+        write(grades / "definitions" / f"{key}.json",
+              members=[{"capability_id": cap} for cap in capabilities])
+        write(grades / "activations" / f"{key}.json", activation_sha256=key,
+              predecessor_activation_sha256=previous, definition_sha256=key,
+              transition_kind="CERTIFICATION" if previous else "BOOTSTRAP")
+        write(grades / "current.json", activation_sha256=key)
+        _refresh_graduation_metadata(board, tmp_path)
+        return board.state["graduations"]
+
+    a, b, repeat = ("a" * 64, "b" * 64, "c" * 64)
+    assert activate(a, None, ["A.EDGE"]) == "0.0.0 / 1.0.0"
+    write(cert / "enrollments" / "probe" / "panel.json")
+    write(cert / "attempts" / "first" / "attempt.json")
+    _refresh_graduation_metadata(board, tmp_path)
+    assert board.state["graduations"] == "0.0.1 / 1.0.1"
+    assert activate(b, a, ["A.EDGE", "B.NOT"]) == "1.1.1 / 2.1.1"
+    write(cert / "attempts" / "again" / "attempt.json")
+    assert activate(repeat, b, ["A.EDGE", "B.NOT"]) == "1.1.2 / 2.1.2"
+    resumed = SimpleNamespace(state={})
+    _refresh_graduation_metadata(resumed, tmp_path)
+    assert resumed.state["graduations"] == "0.0.0 / 2.1.2"

@@ -181,3 +181,18 @@ def test_reused_planning_visit_counts_each_terminal_event(tmp_path):
     assert len(board.rows["CANDIDATES"]) == 2
     assert board.state["visits"] == 2
     assert board._bamf_reference_growth.generation == 1
+
+
+def test_promotion_rebases_without_counting_new_questions_as_loss():
+    from bilqis_mlx.presentation.bamf_terminal.reference_growth import ReferenceGrowth
+    growth = ReferenceGrowth()
+    visit = dict(reference_context=dict(factory_release_sha256="a"*64, rubric_sha256="b"*64,
+                                        grade="A"), capability_id="A.LINK",
+                 fixed_reference_cohort_sha256="c"*64, fixed_reference_scores=[["A.LINK", 6, 6, 6]])
+    growth.seed_checkpoint(visit)
+    assert growth.scores["A.LINK"].latest == (6, 6)
+    visit.update(target_panel=dict(promotion="d"*64, parent_baseline=[["A.LINK", 3, 6]]),
+                 fixed_reference_scores=[["A.LINK", 3, 4, 6]], outcome="REJECTED")
+    growth.seed_checkpoint(visit)
+    score = growth.scores["A.LINK"]
+    assert score.start == score.latest == (3, 6)

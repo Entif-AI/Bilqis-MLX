@@ -41,14 +41,18 @@ def _clean_score(key):
 def test_clean_attempt_sweeps_one_active_obligation_at_a_time(tmp_path):
     request = _request()
     seen = []
+    progress = []
     result = execute_grade_certification(
         tmp_path,
         request,
         _policy(),
         trigger_measure=lambda: _trigger(),
         obligation_measure=lambda key: (seen.append(key) or _clean_score(key)),
-        require_current=lambda: request,
+        require_current=lambda: request, progress=progress.append,
     )
+    assert any("Checking entry | Active mean 95.0%  required 92%" in m for m in progress)
+    assert any("Sweep 2/2 C.ALPHA  last C.ZETA 10/10" in m for m in progress)
+    assert "Verifying final scores | Active mean 100.0%  required 87%" in progress[-1]
     assert result.status == "SUCCEEDED"
     assert result.receipt.outcome is CertificationOutcome.CERTIFIED_CLEAN
     assert seen == ["C.ZETA", "C.ALPHA"]

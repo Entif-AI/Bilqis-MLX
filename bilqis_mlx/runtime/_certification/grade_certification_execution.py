@@ -36,8 +36,10 @@ def _start_or_resume(
     if _attempt_path(root, request).is_file():
         return load_certification_attempt(root, request)
     if trigger is None:
+        _report(progress, "Checking entry", trigger.scores, policy.entry_threshold)
         require_current()
         _supersede_stale_running_attempts(root, request)
+        _report(progress, "Scoring entry panel", (), policy.entry_threshold)
         trigger = trigger_measure()
         if not _trigger_matches_request(request, trigger):
             _invalid("BAMF_GRADE_CERTIFICATION_TRIGGER_SCOPE_INVALID")
@@ -87,10 +89,25 @@ def _resume_gate_result(root, request, policy, view, running, require_current):
     return _terminal_result(root, failed)
 
 
+def _report(progress, stage, scores, threshold):
+    if progress is None:
+        return
+    from .grade_certification_retry import _mean
+    active = tuple(s for s in scores if s.owner == "ACTIVE")
+    mean = f"{float(_mean(active)):.1%}" if active else "pending"
+    floor = threshold[0] / threshold[1]
+    progress(f"CERT | {stage} | Active mean {mean}  required {floor:.0%}")
+
+
 def _measure_remaining(
         root, request, policy, view, running, obligation_measure,
-        require_current):
+        require_current, progress):
+    total = len(request.active_obligations)
     for key in request.active_obligations[view.next_cursor:]:
+        last = view.committed_scores[-1] if view.next_cursor else None
+        prior = f"  last {last.obligation_key} {last.correct}/{last.total}" if last else ""
+        _report(progress, f"Sweep {view.next_cursor + 1}/{total} {key}{prior}",
+                running, policy.continuation_threshold)
         _current, superseded = _current_or_supersede(
             root, request, require_current)
         if superseded is not None:
@@ -110,6 +127,8 @@ def _measure_remaining(
         view = commit_certification_result(
             root, request, score, cohort_sha256=measurement.cohort_sha256)
         running = _replace_active(running, score)
+        _report(progress, f"Scored {view.next_cursor}/{total} {key} {score.correct}/{score.total}",
+                running, policy.continuation_threshold)
         if policy_continuation_eligible(
                 policy, running, request.protected_baselines):
             continue
@@ -154,6 +173,7 @@ def execute_grade_certification(
     trigger_measure: Callable[[], CertificationMeasurement],
     obligation_measure: Callable[[str], CertificationMeasurement],
     require_current: Callable[[], GradeCertificationRequest],
+    progress=None,
 ) -> CertificationExecutionResult:
     """Run or resume one passive certification attempt.
 
@@ -172,9 +192,11 @@ def execute_grade_certification(
     trigger = None
     if not _attempt_path(root, request).is_file():
         require_current()
+        _report(progress, "Scoring entry panel", (), policy.entry_threshold)
         trigger = trigger_measure()
         if not _trigger_matches_request(request, trigger):
             _invalid("BAMF_GRADE_CERTIFICATION_TRIGGER_SCOPE_INVALID")
+        _report(progress, "Checking entry", trigger.scores, policy.entry_threshold)
         require_current()
         _supersede_stale_running_attempts(root, request)
         protected_ok = protected_regression_eligible(
@@ -201,9 +223,10 @@ def execute_grade_certification(
     if gated is not None:
         return gated
     view, running, measured = _measure_remaining(
-        root, request, policy, view, running, obligation_measure, require_current)
+        root, request, policy, view, running, obligation_measure, require_current, progress)
     if measured is not None:
         return measured
+    _report(progress, "Verifying final scores", running, policy.continuation_threshold)
     return _finish_attempt(root, request, view, running, require_current)
 
 

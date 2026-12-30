@@ -4625,3 +4625,65 @@ full embedding width and requires no extra parameters, specimens, retention
 conditions, or cross-question information. The former uncentered readout mixed
 a normalized query with unnormalized, high-amplitude backbone memory, and
 specimen-specific candidate hashes masked the resulting prediction collapse.
+
+## ADR-168 | 2026-12-29 | Graduation measures delayed recall of taught questions
+
+**Status** Accepted by owner instruction. Supersedes conflicting graduation
+draw rules for new BAMF certification attempts in both ordinary and strict modes.
+
+**Context** Generation 28 scored 34/36 on its fixed taught panels and 51/72
+on separately seeded enrollment draws. Using the latter for admission required
+transfer to questions whose delivery had never been guaranteed.
+
+**Decision** Generalization is measurement only. Held-out, enrollment and
+fresh-question results cannot veto entry, continuation, retry, graduation or
+advancement. Strict mode may require stronger evidence of delivery. It must
+never impose a different learning objective.
+
+For each capability in a run and Factory release, pin the first documented
+six-question teaching panel, independent of score or acceptance. In ordinary
+reference teaching this is the fixed reference draw. When strict mode or an
+opt-out teaches from the primary offer, pin the six recorded taught cases
+from that offer. Require a later completed visit before recall. Reconstruct
+the original draw with its seed and size and verify ordered case identities
+and content. Missing delivery evidence cannot authorize a substitute exam.
+
+At a completed pass, measure the accepted checkpoint on these panels.
+Use the same panels for the certification trigger and every delayed recall
+sweep, recomputing answers without optimizer updates. Only the preliminary
+entry score may be reused while checkpoint and panels are unchanged.
+Keep the 92% entry mean, 87% continuation mean and existing protection rules
+for comparable taught scores. Version the retry family to isolate historical
+enrollment attempts. Preserve older receipts.
+
+Teaching, rehearsal, retention, optimizer settings and batch sizes are unchanged.
+
+## ADR-169 | 2026-12-30 | Refresh carried instruction after certification
+
+In ordinary fixed taught-panel mode, bind the predecessor certification receipt
+into the seed for each certified capability carried into the next grade. Keep
+the original seed for newly introduced capabilities. Resume uses the same
+receipt, including for a student already promoted before this change.
+
+Measure the accepted parent on the replacement questions before ranking work.
+Reuse that measurement within the checkpoint and activation. Use the same
+fixed questions for instruction, rehearsal and paired reference comparisons.
+A changed question set starts a new growth baseline and earns no retention
+credit by itself. Keep the original taught questions for delayed certification
+recall under ADR-168. No held-out exam threshold is introduced.
+
+## ADR-170 | 2026-12-30 | Size taught panels by the admitted semantic cases
+
+Use the source's polarity and world-size schedule for Grade A, requiring
+both positive orientations of symmetric LINK at each size (eight rows).
+For Grade B teach all outer truth-table entries of each primitive (six rows),
+the full identification cycle (twelve rows), and both truth values at both
+composition widths with all six operators represented at each width (eight
+rows). These are coverage criteria for the current source grammar, not a
+claim of exhaustive composition or generalization.
+
+Choose whole replayable draws without consulting predictions. Preserve batch
+size, paired assessment and the delivered-offer fallback. Rebase comparisons
+when panel size changes. An expanded lesson may replace an earlier short one
+for delayed recall before certification, after another visit. Preserve original
+certified recall history. In both modes generalization is measurement only.

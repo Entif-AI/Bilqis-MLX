@@ -76,33 +76,63 @@ def refresh_checkpoint_metadata(board, run_dir):
     _refresh_graduation_metadata(board, run_dir)
 
 
-def _refresh_graduation_metadata(board, run_dir):
-    """Count durable activation, certification, and enrolled attempt records.
+def _admitted_progression(root, pointer):
+    """ADR-106 counts introductions on the active lineage, including bootstrap."""
+    cursor = _json(pointer).get("activation_sha256")
+    chain, visited = [], set()
+    while cursor:
+        if not _digest(cursor) or cursor in visited:
+            return None
+        visited.add(cursor)
+        row = _json(root / "activations" / f"{cursor}.json")
+        definition = row.get("definition_sha256")
+        if row.get("activation_sha256") != cursor or not _digest(definition):
+            return None
+        chain.append((row.get("transition_kind"), definition))
+        cursor = row.get("predecessor_activation_sha256")
+    introduced = set()
+    grades = successes = 0
+    for kind, definition in reversed(chain):
+        members = _json(root / "definitions" / f"{definition}.json").get("members")
+        if not isinstance(members, list) or not members:
+            return None
+        scope = {item["capability_id"] for item in members
+                 if isinstance(item, dict) and isinstance(item.get("capability_id"), str)}
+        if not scope:
+            return None
+        if scope - introduced and kind in ("BOOTSTRAP", "CERTIFICATION"):
+            grades += 1
+            successes += int(kind == "CERTIFICATION")
+        introduced.update(scope)
+    return grades, successes
 
-    Directory stamps change only when grade custody changes; normal visits
-    do not scan the historical grade records.
-    """
-    root = run_dir / "grade-certification"
-    paths = (run_dir / "generated-grades" / "activations",
-             root / "receipts", root / "enrollments")
+
+def _stamp(path):
     try:
-        stamps = tuple(path.stat().st_mtime_ns for path in paths)
+        return path.stat().st_mtime_ns
+    except FileNotFoundError:
+        return None
+
+
+def _refresh_graduation_metadata(board, run_dir):
+    """Take the command baseline even before the first certification exists."""
+    root = run_dir / "generated-grades"
+    pointer = root / "current.json"
+    cert = run_dir / "grade-certification"
+    attempts = cert / "attempts"
+    try:
+        stamps = (str(run_dir), _stamp(pointer), _stamp(attempts), _stamp(cert / "current.json"))
+        if stamps == getattr(board, "_bamf_grad_stamps", None):
+            return
+        progression = _admitted_progression(root, pointer)
+        if progression is None:
+            return
+        count = sum(path.is_file() for path in attempts.glob("*/attempt.json"))
     except OSError:
         return
-    if stamps == getattr(board, "_bamf_grad_stamps", None):
-        return
-    try:
-        activations = (_json(path) for path in paths[0].glob("*.json"))
-        transitions = sum(row.get("transition_kind") == "CERTIFICATION"
-                          for row in activations)
-        successes = sum(bool(_json(path).get("receipt_sha256"))
-                        for path in paths[1].glob("*.json"))
-        attempts = sum(path.is_dir() for path in paths[2].iterdir())
-    except OSError:
-        return
-    lifetime = (transitions, successes, attempts)
+    lifetime = (*progression, count)
     baseline = getattr(board, "_bamf_grad_baseline", None)
-    if baseline is None:
+    if not isinstance(baseline, tuple) or len(baseline) != 3:
         baseline = board._bamf_grad_baseline = lifetime
     current = tuple(max(0, n - old) for n, old in zip(lifetime, baseline))
     board.state["graduations"] = ".".join(map(str, current)) + " / " + ".".join(map(str, lifetime))

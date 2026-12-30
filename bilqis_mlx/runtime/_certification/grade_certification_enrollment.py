@@ -1,5 +1,9 @@
-"""Bind foundation assessments to the same source draws used in instruction."""
+"""Replay the first documented teaching panel for each capability, without answer keys."""
+from collections import Counter
 from dataclasses import dataclass
+from functools import lru_cache
+import json
+from pathlib import Path
 
 from bilqis_mlx.semantics.domains import contract_digest
 from .grade_certification_common import _invalid
@@ -7,53 +11,118 @@ from .grade_certification_custody_common import _immutable, _root
 
 
 @dataclass(frozen=True)
-class EnrollmentCohort:
+class TaughtPanel:
+    seed: int
+    each: int
+    ids: tuple
     digest: str
-    rows: tuple
-    seeds: dict[str, int]
+    visit: str
+
+    def draw(self, context, capability):
+        from bilqis_mlx.runtime.source_execution import source_content_digest
+        rows = tuple(context.draw_rows(
+            seed=self.seed, capability=capability, each=self.each))[:len(self.ids)]
+        if (tuple(row["id"] for row in rows) != self.ids
+                or any(row["capability"] != capability for row in rows)
+                or source_content_digest(rows) != self.digest):
+            _invalid("BAMF_GRADE_CERTIFICATION_ENROLLMENT_DRIFT")
+        return rows
 
 
-def enrollment_seeds(run_dir, request):
-    from bilqis_mlx.runtime.active_generated_grade import read_active_generated_grade
-    from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import enrollment_seed
+def _lesson(event, release):
+    from bilqis_mlx.runtime.state import _fingerprint
+    from bilqis_mlx.runtime._factory_retention_support import C05_PROBE_EACH
+    if event.get("event") not in ("BAMF_C16_3_ACCEPTED", "BAMF_CANDIDATE_REJECTED"):
+        return None
+    evidence = event.get("evidence", event)
+    outcome = evidence.get("how_outcome") or {}
+    panel = outcome.get("target_panel") or {}
+    cap = evidence.get("capability")
+    if (not panel or outcome.get("context", {}).get("factory_release_sha256") != release
+            or panel.get("capability") != cap or outcome.get("attempted_steps", 0) < 1
+            or panel.get("kind") not in ("reference", "teaching")
+            or panel.get("reason") == "missing_coverage"
+            or outcome.get("outcome_sha256") != _fingerprint(
+                {k: v for k, v in outcome.items() if k != "outcome_sha256"})):
+        return None
+    ids = tuple(panel["case_ids"])
+    from bilqis_mlx.runtime.retention.semantic_panel import SIZES
+    if (len(ids) != C05_PROBE_EACH and not (
+            panel["kind"] == "reference" and len(ids) == SIZES.get(cap)
+            and panel["source_each"] == len(ids))) or len(set(ids)) != len(ids):
+        return None
+    return cap, TaughtPanel(panel["source_seed"], panel["source_each"], ids,
+                            panel["source_sha256"], outcome["attempt_id"])
 
-    active = read_active_generated_grade(run_dir, repair=False)
-    reason = "BAMF_GRADE_CERTIFICATION_ENROLLMENT_DRIFT"
-    if (active.run_id != request.run_id
-            or active.activation_sha256 != request.active_grade_activation_sha256
-            or active.definition.definition_sha256 != request.active_grade_definition_sha256
-            or set(active.member_capability_ids) != set(request.active_obligations)):
-        _invalid(reason)
-    # Each expansion opens a new classroom for every cumulative capability.
-    return {cap: enrollment_seed(active.activation_sha256, cap)
-            for cap in request.assessment_capabilities}
+
+@lru_cache(maxsize=2)
+def _index(path, device, inode, release):
+    # Append-only run journal. Keep one compact descriptor per capability.
+    return {"offset": 0, "panels": {}, "last": None}
 
 
-def draw_enrollment(run_dir, request, context, capabilities, seeds):
-    from bilqis_mlx.runtime.assessment import (
-        _draw_executable_scope_cohort, _persist_executable_cohort,
-    )
+def taught_panels(run_dir, release, members):
+    """Require a later completed lesson before recall. Never select by score."""
+    path = Path(run_dir) / "events.jsonl"
+    if not path.is_file():
+        return {}
+    stat = path.stat()
+    index = _index(path, stat.st_dev, stat.st_ino, release)
+    if stat.st_size < index["offset"]:
+        index.update(offset=0, panels={}, last=None)
+    with path.open("rb") as stream:
+        stream.seek(index["offset"])
+        while line := stream.readline():
+            if not line.endswith(b"\n"):
+                break
+            event = json.loads(line)
+            lesson = _lesson(event, release)
+            if lesson:
+                cap, panel = lesson
+                prior = index["panels"].setdefault(cap, panel)
+                if len(panel.ids) > len(prior.ids):
+                    # Upgrade incomplete first lessons only before certification.
+                    record = event.get("evidence", event)["how_outcome"]["target_panel"]
+                    if not any(isinstance(row, list) and row and row[0] == cap
+                               for row in record.get("parent_baseline") or ()):
+                        index["panels"][cap] = panel
+                index["last"] = panel.visit
+            index["offset"] = stream.tell()
+    panels = index["panels"]
+    if any(cap not in panels or panels[cap].visit == index["last"] for cap in members):
+        return {}
+    return {cap: panels[cap] for cap in members}
+
+
+def recall_rows(context, panels):
+    from bilqis_mlx.factory.evidence import EvidenceSourceDraw
+    rows, draws = [], []
+    for cap, panel in panels.items():
+        group = panel.draw(context, cap)
+        rows.extend(group)
+        draws.extend(EvidenceSourceDraw(row["id"], panel.seed, panel.each) for row in group)
+    return tuple(rows), tuple(draws)
+
+
+def measure_recall(context, parent, artifact_path, panels):
+    from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import _accepted_predictions
+    rows, draws = recall_rows(context, panels)
+    predictions = _accepted_predictions(context, parent, artifact_path, rows, draws)
+    correct = Counter(row["capability"] for row in rows
+                      if predictions[row["id"]] == row["gold"])
+    return tuple((cap, correct[cap], len(panel.ids)) for cap, panel in panels.items())
+
+
+def record_panel(run_dir, request, panels):
+    record = {"schema": "bilqis.bamf.taught-recall/v1",
+              "request_sha256": request.request_sha256,
+              "components": [[cap, p.seed, p.each, list(p.ids), p.digest, p.visit]
+                             for cap, p in panels.items()]}
+    digest = contract_digest(record)
     root = _root(run_dir) / "enrollments"
     directory = root / request.attempt_sha256
     if root.is_symlink() or directory.is_symlink():
         _invalid("BAMF_GRADE_CERTIFICATION_CUSTODY_UNSAFE")
-    rows, components = [], []
-    for cap in capabilities:
-        cohort, contract = _draw_executable_scope_cohort(
-            context.source_root, context.graph, context.release, context.source_registry,
-            capabilities=(cap,), seed=seeds[cap])
-        if (cohort.seed != seeds[cap]
-                or len(cohort.rows) != context.execution_for(cap).exam_item_count
-                or any(row["capability"] != cap for row in cohort.rows)):
-            _invalid("BAMF_GRADE_CERTIFICATION_ENROLLMENT_DRIFT")
-        _persist_executable_cohort(
-            directory, {"manifest_sha256": request.accepted_manifest_sha256},
-            contract, cohort)
-        components.append([cap, cohort.seed, cohort.digest])
-        rows.extend(cohort.rows)
-    record = {"schema": "bilqis.bamf.enrollment-assessment/v1",
-              "request_sha256": request.request_sha256, "components": components}
-    digest = contract_digest(record)
     _immutable(directory / f"{digest}.json", record,
                "BAMF_GRADE_CERTIFICATION_ENROLLMENT_DRIFT")
-    return EnrollmentCohort(digest, tuple(rows), seeds)
+    return digest

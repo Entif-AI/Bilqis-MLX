@@ -8,9 +8,13 @@ _STOPPED = "BAMF_RUN_STOPPED"
 _COUNTER_FIELDS = ("visits", "retained_visits", "attempted_steps", "retained_steps")
 
 
-def begin_bamf_command_accounting(board) -> None:
+def begin_bamf_command_accounting(board, *, run_dir=None) -> None:
     """Start one operator-command counter epoch."""
     from .reference_growth import ReferenceGrowth
+    board._bamf_grad_baseline = board._bamf_grad_stamps = None
+    if run_dir is not None:
+        from .dashboard_summary import _refresh_graduation_metadata
+        _refresh_graduation_metadata(board, run_dir)
     board._bamf_reference_growth = ReferenceGrowth()
     board._bamf_session_visit_baseline = None
     board._bamf_terminal_projection_token = None

@@ -52,8 +52,9 @@ def test_trigger_scores_active_and_protected_scopes_without_teaching():
 
 def test_row_measurement_uses_forward_inference_and_source_resolved_gold_only():
     backend = _backend()
+    backend._panels = {"C.ZETA": SimpleNamespace(each=6)}
     compiled = object()
-    authority = SimpleNamespace(goal="goal")
+    authority = SimpleNamespace(goal="goal", binding=object())
     plan = object()
     resolved = object()
     output = SimpleNamespace(
@@ -90,6 +91,7 @@ def test_row_measurement_uses_forward_inference_and_source_resolved_gold_only():
                 module + ".batched_factory_outputs", return_value=(None,)):
             assert backend._correct_rows(({"capability": "C.ZETA"},), 11) == (True,)
 
+    assert compile_row.call_args.kwargs["source_each"] == 6
     assert compile_row.call_args.kwargs["_authenticated"] is backend.feature_context
     assert compile_row.call_args.kwargs["_release_prevalidated"] is True
     assert forward.call_args.args[3] is ExecutionMode.INFERENCE
@@ -160,50 +162,84 @@ def test_shared_inference_keeps_row_order_and_falls_back_only_for_missing_output
     assert [call.args[1] for call in score.call_args_list] == list(outputs)
 
 
-def test_foundation_sweep_reuses_enrollment_draws_and_recomputes_scores(tmp_path):
-    from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import enrollment_seed
+@pytest.mark.parametrize("strict", [False, True])
+def test_entry_and_sweep_replay_delivered_rows_without_generalization(tmp_path, strict):
+    import json
+    from bilqis_mlx.runtime.grade_certification_enrollment import measure_recall, taught_panels
+    from bilqis_mlx.runtime.source_execution import source_content_digest
+    from bilqis_mlx.runtime.state import _fingerprint
+    from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
+
     backend = _backend()
     backend.run_dir = tmp_path
-    backend.source_context = SimpleNamespace(
-        source_root=tmp_path, graph={}, release=object(), source_registry=object(),
-        execution_for=lambda _: SimpleNamespace(exam_item_count=3))
-    seeds = {}
-    active = backend.request.active_grade_activation_sha256
-    for cap in backend.request.active_obligations:
-        seeds[cap] = enrollment_seed(active, cap)
-    for cap in backend.request.protected_obligations:
-        seeds[cap] = enrollment_seed("b" * 64, cap)
+    caps = backend.request.assessment_capabilities
+    release = backend.request.factory_release_sha256
+    counts = 32 if strict else 6
 
-    def draw(*args, capabilities, seed):
-        cap, = capabilities
-        assert seed == seeds[cap]
-        rows = tuple({"capability": cap, "id": f"{cap}-{i}"} for i in range(3))
-        return SimpleNamespace(digest="a" * 64, seed=seed, rows=rows), object()
+    def draw(*, seed, capability, each):
+        assert seed == caps.index(capability) and each == counts
+        return tuple({"capability": capability, "id": f"{capability}-{i}", "gold": "TRUE"}
+                     for i in range(each))
 
-    with patch.object(backend, "_enrollment_seeds", return_value=seeds), patch(
-            "bilqis_mlx.runtime.assessment._draw_executable_scope_cohort",
-            side_effect=draw), patch("bilqis_mlx.runtime.assessment._persist_executable_cohort"), patch.object(
-            backend, "_correct_rows", side_effect=[(True,) * 9, (True, False, True)]) as score:
-        trigger = backend.trigger()
-        replacement = backend.obligation("C.ZETA")
-    assert trigger.scores[0].correct == 3
-    assert replacement.scores[0].correct == 2
-    assert score.call_count == 2
-    assert score.call_args_list[0].args[0][:3] == score.call_args_list[1].args[0]
+    def visit(cap, attempt):
+        seed = caps.index(cap)
+        rows = draw(seed=seed, capability=cap, each=counts)[:6]
+        panel = dict(capability=cap, kind="teaching" if strict else "reference",
+                     reason="strict_mode" if strict else "reference",
+                     source_seed=seed, source_each=counts,
+                     case_ids=[row["id"] for row in rows], source_sha256=source_content_digest(rows))
+        outcome = dict(target_panel=panel, attempted_steps=1, attempt_id=attempt,
+                       context=dict(factory_release_sha256=release))
+        outcome["outcome_sha256"] = _fingerprint(outcome)
+        with (tmp_path / "events.jsonl").open("a") as log:
+            print(json.dumps(dict(event="BAMF_C16_3_ACCEPTED", capability=cap,
+                                  how_outcome=outcome)), file=log)
+
+    backend.source_context = SimpleNamespace(draw_rows=draw)
+    with evidence_mode(strict=strict):
+        for i, cap in enumerate(caps):
+            visit(cap, str(i))
+        assert not taught_panels(tmp_path, release, caps)
+        visit(caps[0], "later")
+        panels = taught_panels(tmp_path, release, caps)
+        with patch("bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence."
+                   "_accepted_predictions", side_effect=lambda c, p, a, rows, draws:
+                   {r["id"]: r["gold"] for r in rows}) as predict:
+            entry = measure_recall(backend.source_context, backend.student, "atlas", panels)
+        assert entry == tuple((cap, 6, 6) for cap in caps)
+        with patch.object(backend, "_correct_rows",
+                          side_effect=[(True,) * 18, (True, False) * 3]) as score:
+            trigger = backend.trigger()
+            replacement = backend.obligation(caps[0])
+        assert trigger.scores[0].correct == 6
+        assert replacement.scores[0].correct == 3
+        assert predict.call_args.args[3] == score.call_args_list[0].args[0]
+        assert score.call_args_list[0].args[0][:6] == score.call_args_list[1].args[0]
+        assert not taught_panels(tmp_path, "another-release", caps)
 
 
-def test_expansion_refreshes_prior_questions_once_for_the_new_enrollment(tmp_path):
-    from bilqis_mlx.runtime.grade_certification_enrollment import enrollment_seeds
-    from bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence import enrollment_seed
-    request = _request()
-    active = SimpleNamespace(
-        activation_sha256=request.active_grade_activation_sha256,
-        definition=SimpleNamespace(definition_sha256=request.active_grade_definition_sha256),
-        member_capability_ids=request.active_obligations, run_id=request.run_id)
-    with patch("bilqis_mlx.runtime.active_generated_grade.read_active_generated_grade",
-               return_value=active):
-        seeds = enrollment_seeds(tmp_path, request)
-        assert seeds == enrollment_seeds(tmp_path, request)
-    for capability in request.assessment_capabilities:
-        assert seeds[capability] == enrollment_seed(active.activation_sha256, capability)
-        assert seeds[capability] != enrollment_seed("0" * 64, capability)
+def test_larger_delivered_panel_supersedes_only_uncertified_lesson(tmp_path):
+    import json
+    from bilqis_mlx.runtime.grade_certification_enrollment import taught_panels
+    from bilqis_mlx.runtime.state import _fingerprint
+
+    def visit(cap, count, attempt, carried=False):
+        panel = dict(kind="reference", capability=cap, source_seed=1, source_each=count,
+                     case_ids=list(range(count)), source_sha256="a"*64)
+        if carried:
+            panel["parent_baseline"] = [[cap, 4, count]]
+        how = dict(target_panel=panel, attempted_steps=1, attempt_id=attempt,
+                   context=dict(factory_release_sha256="b"*64))
+        how["outcome_sha256"] = _fingerprint(how)
+        with (tmp_path / "events.jsonl").open("a") as log:
+            print(json.dumps(dict(event="BAMF_C16_3_ACCEPTED", capability=cap,
+                                  how_outcome=how)), file=log)
+
+    members = ("A.LINK", "B.COMPOSITE")
+    visit("A.LINK", 6, "1")
+    visit("B.COMPOSITE", 6, "2")
+    visit("B.COMPOSITE", 8, "3")
+    assert not taught_panels(tmp_path, "b"*64, members)
+    visit("A.LINK", 8, "4", carried=True)
+    panels = taught_panels(tmp_path, "b"*64, members)
+    assert [panels[c].each for c in members] == [6, 8]

@@ -281,7 +281,7 @@ def issue_foundation_priority_authority(
     from bilqis_mlx.runtime.active_grade_cadence import issue_active_grade_cadence
     competence, rejection_snapshot = priority_competence_snapshot(
         run_dir, parent, cache, source_context.release, program,
-        lawful_frontier.ready_capability_ids)
+        lawful_frontier.ready_capability_ids, frontier=lawful_frontier)
     if competence:
         competence = with_failed_obligations(
             competence, planning_epoch, planning_generation.parent_candidate_identity_sha256,

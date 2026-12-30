@@ -137,6 +137,8 @@ def target_stage(
     ledger = BaselineLedger.from_optional_record(parent.baseline_evidence)
     target_group = ((target, target_plan.target_grade_id),)
     target_coverage = baseline_coverage(ledger, epoch, target_group)
+    from .local_screen_support import promoted_coverage
+    target_coverage = promoted_coverage(cache, target_coverage, target, target_plan.target_grade_id)
     target_draw, preflight = _delivered_target_draw(
         source_context, candidate_state, candidate_bundle, release, cache,
         target, training, preflight, primary_delivery)
