@@ -62,7 +62,7 @@ def bind_existing_source_data_plane(plane: DataPlane):
                     or plane._opened_database_identity is None
                     or plane.database_file_identity() != plane._opened_database_identity
                     or (prior is not None and prior is not plane)):
-                raise ValueError("BAMF_CLONE_EXISTING_SOURCE_DATA_PLANE_REQUIRED")
+                raise ValueError(DataPlaneError.CLONE_EXISTING_SOURCE_REQUIRED.value)
 
     require_current_identity()
     token = _EXISTING_SOURCE_PLANE.set(plane)

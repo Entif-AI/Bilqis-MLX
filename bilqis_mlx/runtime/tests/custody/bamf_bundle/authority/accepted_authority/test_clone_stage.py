@@ -11,7 +11,7 @@ from contextlib import contextmanager
 import json
 import subprocess
 import sys
-from bilqis_mlx.data_plane import DataPlane, bind_existing_source_data_plane
+from bilqis_mlx.data_plane import DataPlane, DataPlaneError, bind_existing_source_data_plane
 from bilqis_mlx.runtime.bamf_bundle.publication.accepted_authority_checkpoint import read_protected_accepted_authority_tip
 from bilqis_mlx.runtime.bamf_bundle.publication.clone.staging import prepare_genesis_clone_stage
 
@@ -137,10 +137,10 @@ class CloneStageTests(CloneFixture, TestCase):
             def failed_final_binding(plane):
                 with bind_existing_source_data_plane(plane):
                     yield plane
-                raise ValueError("outer source binding changed")
+                raise ValueError(DataPlaneError.CLONE_EXISTING_SOURCE_REQUIRED.value)
 
             with patch.object(owner, "bind_existing_source_data_plane", side_effect=failed_final_binding):
-                with self.assertRaisesRegex(ValueError, "outer source binding changed"):
+                with self.assertRaisesRegex(ValueError, DataPlaneError.CLONE_EXISTING_SOURCE_REQUIRED.value):
                     prepare_genesis_clone_stage(self.run, target, operator_custody=custody, **args)
             self.assertEqual(list(target.iterdir()), [])
             # Source custody alone cannot mint protected authority in an unrelated,

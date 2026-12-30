@@ -53,7 +53,7 @@ def require_private_stage_custody(custody, plane: DataPlane) -> None:
     root = custody.root
     detail = root.stat()
     if (root.resolve() != root or root.is_symlink() or not stat.S_ISDIR(detail.st_mode)
-            or stat.S_IMODE(detail.st_mode) & 0o077 or custody.identity != (detail.st_dev, detail.st_ino)
+            or stat.S_IMODE(detail.st_mode) & (stat.S_IRWXG | stat.S_IRWXO) or custody.identity != (detail.st_dev, detail.st_ino)
             or plane.path != root / "data-plane.sqlite3" or plane.path.resolve() != plane.path
             or plane._opened_database_identity is None
             or plane.database_file_identity() != plane._opened_database_identity):
