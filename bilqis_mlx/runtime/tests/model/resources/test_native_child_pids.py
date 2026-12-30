@@ -42,10 +42,19 @@ def test_full_native_buffer_retries_in_bytes(monkeypatch):
 
 
 def test_unavailable_query_never_polls_ps(monkeypatch):
+    monkeypatch.setattr(governor.sys, "platform", "darwin")
     monkeypatch.setattr(governor, "_process_parent_map", Mock(side_effect=AssertionError))
     for query in (None, Mock(return_value=-1), Mock(return_value=1)):
         monkeypatch.setattr(governor, "_CHILD_QUERY", query)
         assert governor._physical_footprint_bytes(os.getpid()) is None
+
+
+def test_linux_portable_query_counts_only_owned_descendants(monkeypatch):
+    monkeypatch.setattr(governor.sys, "platform", "linux")
+    monkeypatch.setattr(governor, "_CHILD_QUERY", None)
+    monkeypatch.setattr(governor, "_process_parent_map", lambda: {2: 1, 3: 2, 4: 3, 5: 1})
+    assert governor._owned_process_ids(2) == (2, 3, 4)
+    assert governor._owned_process_ids(99) is None
 
 
 def test_emergency_cleanup_discovers_detached_children(monkeypatch):
