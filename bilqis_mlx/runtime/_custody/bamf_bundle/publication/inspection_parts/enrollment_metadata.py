@@ -13,7 +13,7 @@ from ...records import BAMF_POINTER_SCHEMA, BamfGenerationManifest, canonical, i
 from ...run_identity import BamfRunIdentity
 from ...source_authority_custody import resolve_source_authority_registry
 from ..accepted_authority_checkpoint import (
-    AcceptedAuthorityCheckpoint, read_protected_accepted_authority_tip,
+    AcceptedAuthorityCheckpoint, _read_protected_tip, _load_checkpoint,
 )
 from ..storage import ACCEPTANCE_DIR, _pointer_read_lock, _read_pointer
 
@@ -73,12 +73,17 @@ def _acceptance(run_dir, pointer, tip):
         invalid('BAMF_ENROLLMENT_PROPOSAL_ACCEPTANCE_DRIFT')
 
 
+def _proposal_tip(run_id: str, reader: QuiescentDataPlaneReader):
+    """Explicit non-authoritative inspection; ordinary B13 tip API stays unchanged."""
+    return _read_protected_tip(run_id, reader, lambda digest: _load_checkpoint(digest, reader))
+
+
 def _read_proposal_metadata(run_dir: Path, reader):
     pointer_path = run_dir / 'bamf-state.json'
     pointer = _read_pointer(pointer_path)
     if pointer is None or pointer['schema'] != BAMF_POINTER_SCHEMA:
         invalid('BAMF_ENROLLMENT_PROPOSAL_ACCEPTED_POINTER_REQUIRED')
-    tip = read_protected_accepted_authority_tip(pointer['run_id'], reader=reader)
+    tip = _proposal_tip(pointer['run_id'], reader)
     if (tip is None or tip.generation != pointer['generation']
             or tip.manifest_sha256 != pointer['manifest_sha256']
             or tip.acceptance_sha256 != pointer['acceptance_sha256']
@@ -97,7 +102,7 @@ def _read_proposal_metadata(run_dir: Path, reader):
             or registry is None or registry.digest != tip.source_authority_registry_sha256):
         invalid('BAMF_ENROLLMENT_PROPOSAL_SOURCE_AUTHORITY_DRIFT')
     if (_read_pointer(pointer_path) != pointer
-            or read_protected_accepted_authority_tip(pointer['run_id'], reader=reader) != tip):
+            or _proposal_tip(pointer['run_id'], reader) != tip):
         invalid('BAMF_ENROLLMENT_PROPOSAL_ACCEPTED_TIP_DRIFT')
     reader.assert_current()
     return EnrollmentProposalMetadata(birth, tip, registry)

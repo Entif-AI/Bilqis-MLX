@@ -15,6 +15,7 @@ from .contracts import DataPlaneError
 _MAGIC = b"BQPK1"
 _HEADER = struct.Struct(">5s32sQQ")
 _METADATA_UPDATE_BATCH_RECORDS = 1000
+_METADATA_COMPRESSED_ALLOWANCE_BYTES = 64 * 1024
 
 
 def _bounded_decompress(payload: bytes, expected_bytes: int, maximum_bytes: int) -> bytes:
@@ -126,7 +127,7 @@ class DataPlaneArchiveMixin:
                       digest: str, raw_bytes: int, compressed_bytes: int, *,
                       max_raw_bytes: int | None = None) -> bytes:
         if max_raw_bytes is not None and (not 0 <= raw_bytes <= max_raw_bytes
-                or not 0 <= compressed_bytes <= max_raw_bytes + 65536):
+                or not 0 <= compressed_bytes <= max_raw_bytes + _METADATA_COMPRESSED_ALLOWANCE_BYTES):
             raise ValueError(DataPlaneError.ARCHIVE_CONTENT_DRIFT.value)
         path = self.path.with_name(self.path.name + ".archive") / kind / f"{pack_id}.pack"
         with self._archive_lock(kind, exclusive=False):

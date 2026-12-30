@@ -82,14 +82,14 @@ class QuiescentDataPlaneReader:
         if exclusive:
             _fail('WRITER_FORBIDDEN')
         path = self._archive_directory(kind) / '.pack.lock'
-        identity = _regular_stamp(path)
+        expected_device, expected_inode, *_ = _regular_stamp(path)
         try:
             descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
         except OSError:
             _fail('ARCHIVE_LOCK_REQUIRED')
         try:
             info = os.fstat(descriptor)
-            if (info.st_dev, info.st_ino) != identity[:2]:
+            if (info.st_dev, info.st_ino) != (expected_device, expected_inode):
                 _fail('ARCHIVE_LOCK_CHANGED')
             try:
                 fcntl.flock(descriptor, fcntl.LOCK_SH | fcntl.LOCK_NB)
