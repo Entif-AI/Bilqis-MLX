@@ -2090,7 +2090,7 @@ Aliases/events: `SCHOOL_AUTONOMY_SAFE_HOLD`
 
 ## Legacy raw-string debt
 
-Current production scan: **2093** raw raises across **303** files. The baseline gate permits only reduction.
+Current production scan: **2092** raw raises across **303** files. The baseline gate permits only reduction.
 
 | Legacy code/prefix | Raises | Files |
 | --- | ---: | --- |
@@ -2692,7 +2692,6 @@ Current production scan: **2093** raw raises across **303** files. The baseline 
 | `DIAGNOSTIC_TEACHER_DECISION_DRIFT` | 1 | `bilqis_mlx/diagnostics/audit.py` |
 | `DIAGNOSTIC_TEACHER_OUTCOME_DRIFT` | 2 | `bilqis_mlx/diagnostics/audit.py` |
 | `DIAGNOSTIC_UNSUPPORTED_PREDICTION_CASTE` | 2 | `bilqis_mlx/diagnostics/observations.py` |
-| `DISK_BUDGET_EXHAUSTED` | 1 | `bilqis_mlx/runtime/_custody/disk.py` |
 | `DOMAIN_BINARY_CONTRACT_MISMATCH` | 1 | `bilqis_mlx/semantics/foundation/domains.py` |
 | `DOMAIN_CONTRACT_MAPPING_KEY_NOT_TEXT` | 1 | `bilqis_mlx/semantics/foundation/domains.py` |
 | `DOMAIN_DUPLICATE_LITERAL` | 1 | `bilqis_mlx/semantics/foundation/domains.py` |

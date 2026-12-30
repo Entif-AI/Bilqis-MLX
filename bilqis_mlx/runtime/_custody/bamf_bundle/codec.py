@@ -8,10 +8,11 @@ from pathlib import Path
 
 import bilqis_mlx.runtime.mlx_checkpoint as _mlx_checkpoint
 from bilqis_mlx.data_plane import DataPlaneError, data_plane
-from bilqis_mlx.runtime.disk import assert_headroom
+from bilqis_mlx.runtime.disk import assert_headroom, assert_bounded_payload_headroom, FILE_AND_DATABASE_WRITE_COPIES
 from bilqis_mlx.learning._retention._atlas_candidate.identity import (
     IDENTITY_SCHEMES, LEGACY_IDENTITY_SCHEME,
 )
+from .codec_parts.sidecar import _read_sidecar
 from .records import (
     ACCEPTANCE_BOUND_BAMF_BUNDLE_SCHEMA, BAMF_BUNDLE_SCHEMA,
     OBJECTIVE_ACCEPTANCE_BOUND_BAMF_BUNDLE_SCHEMA,
@@ -87,6 +88,8 @@ def save_bamf_bundle(candidate: BamfBundleCandidate, destination: Path, *,
             tensor = {**tensor, "object_sha256": tensor["sha256"]}
         except ValueError:
             invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
+    assert_bounded_payload_headroom(destination, (len(canonical(record)) for record in records.values()),
+                                    reserve_gib=reserve_gib, copies=FILE_AND_DATABASE_WRITE_COPIES)
     bindings = {}
     for name, record in records.items():
         raw = canonical(record)
@@ -125,6 +128,7 @@ def save_bamf_bundle(candidate: BamfBundleCandidate, destination: Path, *,
         schema=(OBJECTIVE_ACCEPTANCE_BOUND_BAMF_BUNDLE_SCHEMA
                 if publication_bound else OBJECTIVE_BOUND_BAMF_BUNDLE_SCHEMA)).to_record()
     raw = canonical(manifest)
+    assert_bounded_payload_headroom(destination, (len(raw),), reserve_gib=reserve_gib, copies=FILE_AND_DATABASE_WRITE_COPIES)
     digest = _write_file(destination / "manifest.json", raw)
     plane.put_node(digest, raw, candidate.generation, candidate.parent_manifest_sha256)
     directory = os.open(destination, os.O_RDONLY)
@@ -134,26 +138,6 @@ def save_bamf_bundle(candidate: BamfBundleCandidate, destination: Path, *,
         os.close(directory)
     validate_bamf_bundle_custody(destination, expected_manifest_sha256=digest)
     return {**manifest, "manifest_sha256": digest}
-
-
-def _read_sidecar(root: Path, binding: dict):
-    if (not isinstance(binding, dict)
-            or set(binding) != {"filename", "sha256", "object_sha256"}
-            or not isinstance(binding.get("filename"), str)
-            or Path(binding["filename"]).name != binding["filename"]):
-        invalid()
-    path = root / binding["filename"]
-    if path.is_symlink() or not path.is_file():
-        invalid(DataPlaneError.BUNDLE_ENTRY_UNSAFE)
-    raw = path.read_bytes()
-    if sha(raw) != binding["sha256"] or binding["sha256"] != binding["object_sha256"]:
-        invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
-    try:
-        if data_plane().get_object(binding["object_sha256"]) != raw:
-            invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
-    except ValueError:
-        invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
-    return json.loads(raw)
 
 
 def _is_exact_missing_tensor_object(plane, digest: str, error: ValueError) -> bool:

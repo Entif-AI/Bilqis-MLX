@@ -18,7 +18,7 @@ from .atlas_lease_contracts import (
     _invalid,
     _sha,
 )
-from .atlas_lease_storage import _store
+from .atlas_lease_storage import _store, _read_lease_json
 from .state import _durable_json
 
 
@@ -70,7 +70,7 @@ def _lease_v2_from_json(payload):
 
 
 def _read_atlas_lease_v2(run_dir, independently_loaded_run, *, registry,
-                         current_authority=True):
+                         current_authority=True, max_bytes=None):
     directory = _store_v2(run_dir)
     reference = directory / 'current.json'
     if reference.is_symlink():
@@ -78,7 +78,7 @@ def _read_atlas_lease_v2(run_dir, independently_loaded_run, *, registry,
     if not reference.exists():
         return None
     try:
-        payload = json.loads(reference.read_text(encoding='utf-8'))
+        payload = _read_lease_json(reference, max_bytes)
         if (set(payload) != {'schema', 'run_identity_digest', 'lease_sha256', 'lease_file'}
                 or payload['schema'] != _REFERENCE_SCHEMA
                 or not _sha(payload['lease_sha256'])
@@ -90,7 +90,7 @@ def _read_atlas_lease_v2(run_dir, independently_loaded_run, *, registry,
         path = Path(run_dir) / relative
         if path.is_symlink() or not path.is_file():
             _invalid('BAMF_ATLAS_LEASE_V2_REFERENCED_FILE_MISSING')
-        lease = _lease_v2_from_json(json.loads(path.read_text(encoding='utf-8')))
+        lease = _lease_v2_from_json(_read_lease_json(path, max_bytes))
     except (OSError, ValueError, TypeError):
         _invalid('BAMF_ATLAS_LEASE_V2_READ_FAILED')
     if (lease.digest() != payload['lease_sha256']

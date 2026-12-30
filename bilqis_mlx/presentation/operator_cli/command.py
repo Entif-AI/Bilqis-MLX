@@ -143,6 +143,8 @@ def _main(args):
         if args.action in ("explain", "explain-error"):
             return _explain_code(args.code)
         _guard_independent_no_retention(args)
+        from bilqis_mlx.runtime.disk import validate_bounded_runtime_paths
+        validate_bounded_runtime_paths(Path(args.run_dir), reserve_gib=getattr(args, "reserve_gib", 100.0))
         handled, result, topology = _bamf_or_topology(args)
         if handled:
             return result

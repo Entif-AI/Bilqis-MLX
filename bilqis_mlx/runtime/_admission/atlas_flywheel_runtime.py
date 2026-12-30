@@ -89,6 +89,7 @@ class AcceptedAtlasFlywheelSupervisor:
         return source_authority, lease, registry
 
     def load_state(self) -> AdmissionFlywheelState:
+        _source_authority, lease, _registry = self._authority()
         current = read_accepted_atlas_factory_release(self.run_dir)
         selection, feature_receipt = _accepted_selection(self.run_dir)
         candidate = compile_semantic_curriculum(
@@ -108,7 +109,6 @@ class AcceptedAtlasFlywheelSupervisor:
         ledger = reconcile_live_autonomy_state(
             self.run_dir, current, plan)
         checkpoint = _accepted_checkpoint(self.run_dir)
-        _source_authority, lease, _registry = self._authority()
         delta = lease.source_approval.delta_budget_policy
         credit = read_accepted_atlas_obligation_credit(self.run_dir)
         snapshot = build_accepted_executable_snapshot(

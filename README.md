@@ -205,6 +205,27 @@ for `BILQIS_CONTROL_PLANE_SOCKET` (socket override).
 `BILQIS_ACTIVE_CONTROL_PLANE_DIR` relocates active endpoint discovery. For experimental rationale and recovery examples see
 [BAMF continuing training](docs/operations/BAMF_0_2_TRAINING.md).
 
+### Initialization defaults
+
+BAMF-0.2 topology, seed 543, AdamW learning rate 0.0007, betas 0.88/0.97,
+epsilon 1e-7, weight decay 0.03, and two source-prefetch workers.
+
+### Resume defaults
+
+Five minutes, 16 steps per visit, batch 32, reserve 100 GiB, memory ceiling
+12 GiB, two source-prefetch workers, sampling on, reduced learning rate and
+taught reference panel on, reference rehearsal off, and mastery-debt minimum
+utility 0.
+
+See the operator guide for details and overrides.
+
+Structural weakness rehearsal uses [bounded, provider-directed source
+search](docs/specifications/structural_weakness_source_search.md) automatically;
+no new launch flags or checkpoint migration are required. For an explicitly
+attached macOS bounded disk image, see the
+[bounded run-volume disk budget](docs/specifications/bounded_run_disk_budget.md)
+for isolated launch settings and the independently protected host reserve.
+
 ## Requirements
 
 For the current native operator environment:
@@ -283,7 +304,9 @@ npm run status -- --run-dir "$RUN_DIR"
 npm run dashboard -- --run-dir "$RUN_DIR" --once --atlas-details
 ~~~
 
-Do not hand-edit checkpoint state to bypass a failed preflight. The accepted generation, model, AdamW state, source identities, and receipts are one custody chain.
+Do not hand-edit checkpoint state to bypass a failed preflight. The accepted generation, model, AdamW state, source identities, and receipts are one custody chain. The internal [run-scoped checkpoint clone contract](docs/specifications/bamf_run_scoped_checkpoint_clone.md) qualifies the B13 source-authority census and the private generation-zero staging primitive with independent native cold-hydration fixtures. No external learner clone/import or experiment launch command is provided.
+
+Event-ledger indexing persists exact distinct event cardinality with its durable byte frontier; ordinary unchanged and append refreshes do not recount prior event rows. Existing data-plane databases upgrade automatically at open, with one-time count hydration per legacy frontier. No launch flags or learner checkpoint changes are required. See [event ledger index cardinality](docs/architecture/EVENT_LEDGER_CARDINALITY.md).
 
 ## Launch Bilqis Model Forensics (BAMF)
 
@@ -330,6 +353,8 @@ npm run train -- --human-run --resume --run-dir "$RUN_DIR" \
 
 The current CLI requires `--human-run` as an explicit operator confirmation before mutating training. It is not authentication or a security boundary. `--max-visits 1` is a useful first-session bound, not a permanent training policy. Do not lower the 100 GiB reserve simply to keep a run alive.
 
+Before authorizing a new Atlas source scope, use the [read-only accepted enrollment proposal](docs/specifications/atlas_enrollment_proposal.md) to inspect exact lineage, signer eligibility and existing lease without starting training.
+
 A terminal-launched run stops through its normal interrupt path with Ctrl-C. A run launched through Model Forensics should use **Stop** in Operate so the control plane can bind the interrupt to the exact accepted operation.
 
 ## What a clean clone supplies
@@ -371,6 +396,7 @@ BILQIS_STORAGE_ROOT changes the default run root. Model bundles and optimizer st
 - **Recover from a hard stop:** [Operator Field Manual](docs/operations/OPERATOR_FIELD_MANUAL.md)
 - **Look up an error:** python -m bilqis_mlx.cli explain CODE and the [Error Field Manual](docs/operations/ERROR_FIELD_MANUAL.md)
 - **Exact BAMF CLI semantics:** [BAMF-0.2 runbook](docs/operations/BAMF_0_2_RUNBOOK.md)
+- **Generated-grade admission:** [Recovering an `ADMISSION_LEASE_REQUIRED` certified successor stop](docs/specifications/certified_successor_lease_stop.md) explains the one-time authorized Atlas enrollment and ordinary resume.
 - **Current desired-state architecture:** [BMF-0.3-SPEC v0.3.8](https://docs.google.com/document/d/1-rQ2U8RuUFNNPFdPOV0kDFMWrcIWPbzNZpNx2E9_6BM/edit)
 - **Historical implementation architecture:** [BAMF-0.2](docs/architecture/BAMF_0_2.md)
 - **Normative specifications:** [docs/specifications](docs/specifications/)

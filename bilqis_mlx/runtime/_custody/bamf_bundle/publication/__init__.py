@@ -300,6 +300,9 @@ def _publish_authorized_generation(
             _initial_generation_pointer_lock
             if candidate.generation == 0 else _publication_pointer_lock)
         with pointer_lock(run_dir):
+            from ..bounded_publication import assert_bounded_publication_headroom
+            assert_bounded_publication_headroom(
+                run_dir, stage, authority, prepared, reserve_gib=reserve_gib)
             return _publish_locked(
                 run_dir, candidate, authority, prepared, digest, stage, target,
                 published_student, pointer_path, parent_acceptance, parent_witness,

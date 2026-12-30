@@ -26,8 +26,12 @@ class DataPlaneStoreMixin:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._archive_dirty_paths: set[Path] = set()
+        before_open = self.database_file_identity()
         self._db = sqlite3.connect(
             self.path, timeout=30.0, isolation_level=None, check_same_thread=False)
+        after_open = self.database_file_identity()
+        self._opened_database_identity = (after_open if before_open is None
+                                          or before_open == after_open else None)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=FULL")
         self._db.execute(f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}")
@@ -50,6 +54,28 @@ class DataPlaneStoreMixin:
                 (str(SCHEMA_VERSION),))
         elif int(row[0]) != SCHEMA_VERSION:
             raise ValueError(DataPlaneError.SCHEMA_UNSUPPORTED.value)
+        self._ensure_event_count_column()
+
+    def _ensure_event_count_column(self):
+        # Additive nullable state keeps an old writer compatible: its six-field
+        # frontier replacement resets the count for one-time rehydration.
+        def missing():
+            return "indexed_events" not in {row[1] for row in
+                    self._db.execute("PRAGMA table_info(event_ledgers)")}
+        if missing():
+            with self.transaction():
+                # A concurrent opener may have migrated before our write lock.
+                if missing():
+                    self._db.execute("ALTER TABLE event_ledgers ADD COLUMN "
+                                     "indexed_events INTEGER CHECK(indexed_events >= 0)")
+
+    def database_file_identity(self) -> tuple[int, int] | None:
+        """File identity, not a substitute for database/authority validation."""
+        try:
+            detail = self.path.stat()
+        except OSError:
+            return None
+        return detail.st_dev, detail.st_ino
 
     def close(self) -> None:
         with self._lock:
@@ -92,20 +118,25 @@ class DataPlaneStoreMixin:
                     "sha256,pack_id,pack_offset,raw_bytes,compressed_bytes) VALUES(?,?,?,?,?)",
                     (digest, pack_id, offset, len(raw), len(payload)))
 
-    def get_object(self, digest: str) -> bytes:
+    def get_object(self, digest: str, *, max_raw_bytes: int | None = None) -> bytes:
         with self._lock:
             archived = self._db.execute(
                 "SELECT pack_id,pack_offset,raw_bytes,compressed_bytes "
                 "FROM archived_objects WHERE sha256=?", (digest,)).fetchone()
             if archived is not None:
+                limits = {} if max_raw_bytes is None else {"max_raw_bytes": max_raw_bytes}
                 return self._archive_read("objects", *archived[:2], digest,
-                                          archived[2], archived[3])
+                                          archived[2], archived[3], **limits)
             row = self._db.execute(
                 "SELECT payload,raw_bytes FROM objects WHERE sha256=?", (digest,)
             ).fetchone()
         if row is None:
             raise ValueError(_error(DataPlaneError.OBJECT_MISSING, digest))
-        raw = zlib.decompress(row[0])
+        if max_raw_bytes is None:
+            raw = zlib.decompress(row[0])
+        else:
+            from .archive import _bounded_decompress
+            raw = _bounded_decompress(row[0], row[1], max_raw_bytes)
         if len(raw) != row[1] or hashlib.sha256(raw).hexdigest() != digest:
             raise ValueError(_error(DataPlaneError.OBJECT_CORRUPTED, digest))
         return raw
