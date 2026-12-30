@@ -13,6 +13,8 @@ from bilqis_mlx.learning.atlas_candidate import issue_parameter_extension_state
 from bilqis_mlx.learning.atlas_plasticity import IdentityRowAge, PlasticityPolicy
 from bilqis_mlx.learning.capability_championship_state import clear_championship_epoch
 from bilqis_mlx.runtime.atlas_optimizer import AdamWStateTree
+from bilqis_mlx.runtime.disk_budget import bounded_disk_configured
+from bilqis_mlx.runtime.disk import assert_headroom, headroom_snapshot
 from bilqis_mlx.runtime.accepted_teacher_custody import rebind_accepted_teacher_custody
 from bilqis_mlx.runtime.model_topology_v2 import ModelTopologySpecV2
 from bilqis_mlx.semantics.atlas_projection import (
@@ -24,7 +26,7 @@ from bilqis_mlx.semantics.atlas.vocabulary_planning import (
     _plan_checkpoint_vocabulary_extension,
 )
 from bilqis_mlx.semantics.atlas.vocabulary_resources import (
-    RESOURCE_SCHEMA, _build_checkpoint_registry_mirror_delta,
+    RESOURCE_SCHEMA, _build_checkpoint_registry_mirror_delta, estimate_vocabulary_resources,
 )
 from bilqis_mlx.semantics.atlas.vocabulary_transaction import (
     FullVocabularyParent, _stage_checkpoint_full_vocabulary_extension,
@@ -139,7 +141,7 @@ def _resource_requirement(resource) -> dict:
     return record
 
 
-def _sealed_resource_requirement(staged: A02StagedVocabularyExtension) -> int:
+def _sealed_resource_requirement(staged: A02StagedVocabularyExtension) -> tuple[int, int]:
     staged = require_issued_a02_staged_vocabulary_extension(staged)
     events = tuple(
         event for event in staged.candidate.outbox
@@ -164,7 +166,7 @@ def _sealed_resource_requirement(staged: A02StagedVocabularyExtension) -> int:
             + record["disk_reserve_bytes"] + record["extra_planning_bytes"]
             or _digest_record(record) != staged.receipt.resource_estimate_sha256):
         invalid("BAMF_A02_STAGED_RESOURCE_REQUIREMENT_INVALID")
-    return record["required_available_bytes_lower_bound"]
+    return record["required_available_bytes_lower_bound"], record["disk_reserve_bytes"]
 
 
 def require_staged_vocabulary_admission_headroom(
@@ -172,7 +174,11 @@ def require_staged_vocabulary_admission_headroom(
         staged: A02StagedVocabularyExtension) -> int:
     """Recheck the A02-sealed disk requirement immediately before first commit."""
     run_dir = Path(run_dir)
-    required = _sealed_resource_requirement(staged)
+    required, reserve = _sealed_resource_requirement(staged)
+    if bounded_disk_configured():
+        return assert_headroom(
+            run_dir, required_bytes=required - reserve,
+            reserve_gib=reserve / 1024**3)["free_bytes"]
     available = int(shutil.disk_usage(run_dir).free)
     if available < required:
         invalid("BAMF_VOCABULARY_ADMISSION_DISK_BUDGET_EXCEEDED")
@@ -198,12 +204,18 @@ def _accepted_vocabulary_parent(run_dir: Path, artifact_path: str):
 def _prepare_vocabulary_extension(
         run_dir: Path, source_bundle_path: Path, admissions: tuple[str, ...],
         parent, feature_context, prior):
-    full_parent = _full_parent(
-        parent, prior, feature_context.snapshot,
-        int(shutil.disk_usage(run_dir).free))
+    bounded = bounded_disk_configured()
+    available = (headroom_snapshot(run_dir)["host_free_bytes"] if bounded
+                 else int(shutil.disk_usage(run_dir).free))
+    full_parent = _full_parent(parent, prior, feature_context.snapshot, available)
     plan = _plan_checkpoint_vocabulary_extension(
         prior, admissions, parent.topology,
         feature_context.features, feature_context.snapshot)
+    if bounded:
+        estimate = estimate_vocabulary_resources(prior, plan, observed_available_bytes=available)
+        assert_headroom(
+            run_dir, required_bytes=estimate.required_available_bytes_lower_bound
+            - estimate.disk_reserve_bytes, reserve_gib=estimate.disk_reserve_bytes / 1024**3)
     prepared = _stage_checkpoint_full_vocabulary_extension(
         full_parent, plan, accepted_features=feature_context.features,
         checkpoint_snapshot=feature_context.snapshot)

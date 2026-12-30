@@ -76,9 +76,8 @@ def _require_initial_foundation_capability_ids(release) -> tuple[str, ...]:
     return foundation
 
 
-def require_initial_factory_release(run_dir: Path, student):
-    """Cold-verify release custody from accepted/sealed student identity only."""
-    expected = student.run_identity.factory_release_sha256
+def _require_initial_factory_release_identity(run_dir: Path, expected: str):
+    """Verify the exact release selected by an already-established owner identity."""
     _require_release_root_shape(run_dir, expected, allow_other_releases=True)
     receipt = _release_receipt(expected)
     from bilqis_mlx.runtime.admission import _read_executable_factory_release_artifact
@@ -89,6 +88,24 @@ def require_initial_factory_release(run_dir: Path, student):
         invalid("BAMF_INITIAL_FACTORY_RELEASE_CUSTODY_INVALID")
     _require_release_root_shape(run_dir, expected, allow_other_releases=True)
     return release
+
+
+def require_initial_factory_release(run_dir: Path, student):
+    """Cold-verify release custody from accepted/sealed student identity only."""
+    return _require_initial_factory_release_identity(
+        run_dir, student.run_identity.factory_release_sha256)
+
+
+def require_genesis_checkpoint_factory_release(run_dir: Path, checkpoint):
+    """Resolve the exact release from a protected current genesis checkpoint."""
+    from .accepted_authority_checkpoint import (
+        AcceptedAuthorityCheckpoint, require_accepted_authority_checkpoint,
+    )
+    if (type(checkpoint) is not AcceptedAuthorityCheckpoint or checkpoint.kind != "GENESIS"
+            or require_accepted_authority_checkpoint(checkpoint.run_id, checkpoint.manifest_sha256)
+            != checkpoint):
+        invalid("BAMF_INITIAL_FACTORY_RELEASE_CUSTODY_INVALID")
+    return _require_initial_factory_release_identity(run_dir, checkpoint.factory_release_sha256)
 
 
 __all__ = (

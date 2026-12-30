@@ -118,7 +118,10 @@ case "${1:-}" in
   native-witness)
     test_python -m unittest scripts.tests.bamf.test_checked_witness \
       scripts.tests.bamf.learning.test_safety_authority \
-      bilqis_mlx.runtime.tests.model.parity.test_mlx_memory
+      bilqis_mlx.runtime.tests.model.parity.test_mlx_memory \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_census \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_payload \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_stage
     test_python -m pytest -q \
       bilqis_mlx/runtime/tests/custody/bamf_bundle/contracts/genesis/test_foundation_initialization.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py
