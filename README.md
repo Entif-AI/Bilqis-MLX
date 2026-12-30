@@ -99,7 +99,10 @@ reduced learning rate and taught reference panel on, reference rehearsal off,
 and mastery-debt minimum utility 0. See the operator guide for details and
 overrides. Structural weakness rehearsal uses [bounded, provider-directed source
 search](docs/specifications/structural_weakness_source_search.md) automatically;
-no new launch flags or checkpoint migration are required.
+no new launch flags or checkpoint migration are required. For an explicitly
+attached macOS bounded disk image, see the
+[bounded run-volume disk budget](docs/specifications/bounded_run_disk_budget.md)
+for isolated launch settings and the independently protected host reserve.
 
 ## Requirements
 
@@ -179,7 +182,9 @@ npm run status -- --run-dir "$RUN_DIR"
 npm run dashboard -- --run-dir "$RUN_DIR" --once --atlas-details
 ~~~
 
-Do not hand-edit checkpoint state to bypass a failed preflight. The accepted generation, model, AdamW state, source identities, and receipts are one custody chain.
+Do not hand-edit checkpoint state to bypass a failed preflight. The accepted generation, model, AdamW state, source identities, and receipts are one custody chain. The internal [run-scoped checkpoint clone contract](docs/specifications/bamf_run_scoped_checkpoint_clone.md) qualifies the B13 source-authority census and the private generation-zero staging primitive with independent native cold-hydration fixtures. No external learner clone/import or experiment launch command is provided.
+
+Event-ledger indexing persists exact distinct event cardinality with its durable byte frontier; ordinary unchanged and append refreshes do not recount prior event rows. Existing data-plane databases upgrade automatically at open, with one-time count hydration per legacy frontier. No launch flags or learner checkpoint changes are required. See [event ledger index cardinality](docs/architecture/EVENT_LEDGER_CARDINALITY.md).
 
 The native terminal's `H(RET)` and `HIST` teacher health fields describe unqualified historical policy evidence. `REGIME G/R` shows positive measured target gains relative to measured pairs and actual retentions relative to terminal visits within the same recorded readout/source/policy context. Unknown older readout provenance is `N/M`. See [readout-regime teacher evidence](docs/architecture/READOUT_REGIME_TEACHER_EVIDENCE.md); no new launch option or model update is required by this reporting change.
 

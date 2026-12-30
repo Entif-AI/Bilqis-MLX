@@ -48,7 +48,7 @@ class AtlasAdoptionExecutorFixture(PreparedSuccessorFixture):
 
     def _a02_staged(
             self, candidate, *, parent_feature="b" * 64,
-            required_available_bytes=1,
+            required_available_bytes=1, disk_reserve_bytes=0,
             semantic_id="urn:fixture:active"):
         allocation = {
             "semantic_id": semantic_id,
@@ -89,9 +89,9 @@ class AtlasAdoptionExecutorFixture(PreparedSuccessorFixture):
             "next_bank_count": candidate.extents.semantic_bank_count,
             "added_bank_bytes": 0,
             "complete_checkpoint_bytes_lower_bound": required_available_bytes,
-            "disk_reserve_bytes": 0,
+            "disk_reserve_bytes": disk_reserve_bytes,
             "extra_planning_bytes": 0,
-            "required_available_bytes_lower_bound": required_available_bytes,
+            "required_available_bytes_lower_bound": required_available_bytes + disk_reserve_bytes,
             "schema_version": RESOURCE_SCHEMA,
         }
         receipt = A02VocabularyStagingReceipt(

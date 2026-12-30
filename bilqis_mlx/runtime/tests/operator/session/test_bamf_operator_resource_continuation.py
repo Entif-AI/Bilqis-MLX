@@ -256,3 +256,22 @@ def test_neutral_skip_is_a_visit_but_not_candidate_credit(tmp_path, monkeypatch)
     cadence.assert_called_once_with(tmp_path, authorization, 'target', 'PERFECT_TARGET_SKIPPED')
     rejection.assert_not_called()
     publish.assert_not_called()
+
+
+def test_native_publication_budget_failure_stops_without_counting_visit(tmp_path):
+    from bilqis_mlx.runtime.disk import DiskBudgetExhausted
+    observer = SimpleNamespace(finish=Mock(), update=Mock())
+    witness = {"sufficient": False, "host_free_bytes": 150, "run_free_bytes": 5,
+               "reserve_bytes": 100, "estimated_write_bytes": 8}
+    visit_fn = Mock(side_effect=DiskBudgetExhausted(witness))
+    outcome = _run_visits(
+        tmp_path, deadline=100, max_visits=1, steps_per_visit=1, batch_size=1,
+        reserve_gib=100, source_prefetch_workers=0, progress=None,
+        source_prefetch_executor=None, metrics=None, run_authority_binding=None,
+        resource_snapshot=lambda *_: {"sufficient": True}, monotonic=lambda: 0,
+        observer_type=lambda *_: nullcontext(observer), emit_progress=lambda *_: None,
+        visit_fn=visit_fn)
+    assert outcome[:4] == ("DISK_RESERVE_REACHED", 0, 0, 0)
+    assert outcome[6] == witness
+    assert visit_fn.call_count == 1
+    observer.finish.assert_called_once_with("INTERRUPTED")
