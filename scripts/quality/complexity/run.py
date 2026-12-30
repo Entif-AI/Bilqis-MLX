@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 
 
+_ROUTE_ADMISSION = "bilqis_mlx/runtime/tests/model/execution/test_compiled_route_admission.py"
+_ROUTE_NUMERICS = "bilqis_mlx/runtime/tests/model/execution/test_atlas_model_compile.py"
 _AUTONOMY = "bilqis_mlx/factory/tests/autonomy/test_planning.py"
 _TEACHER = "bilqis_mlx/runtime/tests/teacher"
 _HOW = f"{_TEACHER}/outcomes/test_incremental_replay.py"
@@ -12,6 +14,10 @@ _CADENCE = f"{_TEACHER}/priority/cadence/test_active_grade_cadence_projection_st
 
 # Explicit node IDs make removal, accidental deselection, and omitted scales fail.
 REQUIRED = (
+    *(f"{_ROUTE_ADMISSION}::test_unique_cold_key_metadata_is_bounded_independently_of_history[{n}]"
+      for n in (128, 256, 512)),
+    f"{_ROUTE_ADMISSION}::test_recent_admission_and_compiled_cache_have_independent_lru_lifecycles",
+    f"{_ROUTE_NUMERICS}::test_cold_reentry_after_both_evictions_matches_uncompiled_loss_and_gradients",
     f"{_AUTONOMY}::AutonomyPlannerTests::test_mastery_projection_verifies_release_once",
     f"{_HOW}::test_incremental_replay_reuses_only_unchanged_authenticated_prefix",
     *(f"{_HOW}::test_cursor_reads_only_new_rows_and_never_retains_a_receipt_copy[{n}]"

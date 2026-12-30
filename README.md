@@ -101,6 +101,8 @@ overrides. Structural weakness rehearsal uses [bounded, provider-directed source
 search](docs/specifications/structural_weakness_source_search.md) automatically;
 no new launch flags or checkpoint migration are required.
 
+Stable MLX route compilation retains at most eight compiled routes and 128 recent admission keys. A forgotten key follows the ordinary uncompiled path until repeated. The existing `BILQIS_MLX_COMPILE_STABLE_KERNEL=0` override remains available; no new flags are needed. See [stable route admission](docs/architecture/STABLE_ROUTE_ADMISSION.md).
+
 ## Requirements
 
 For the current native operator environment:
