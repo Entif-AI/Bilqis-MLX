@@ -20,6 +20,10 @@ from bilqis_mlx.runtime.tests.custody.bamf_bundle.helpers import next_accepted_s
 from bilqis_mlx.runtime.tests.custody.bamf_bundle.publication.publication_helpers import acceptance
 
 
+class _FixtureChildCASFailure(RuntimeError):
+    """Synthetic fault in the second native protected-tip CAS."""
+
+
 class ProtectedCheckpointChainStageTests(CloneFixture, TestCase):
     def setUp(self):
         super().setUp()
@@ -126,11 +130,11 @@ class ProtectedCheckpointChainStageTests(CloneFixture, TestCase):
         real_cas = destination._compare_and_swap_accepted_authority_tip
         def fail_child(run_id, expected, new):
             if new == self.tip.digest:
-                raise RuntimeError("fixture child CAS failure")
+                raise _FixtureChildCASFailure()
             return real_cas(run_id, expected, new)
         with bamf_operator_lock(self.run) as owner, patch.object(
                 destination, "_compare_and_swap_accepted_authority_tip", side_effect=fail_child):
-            with self.assertRaisesRegex(RuntimeError, "child CAS failure"):
+            with self.assertRaises(_FixtureChildCASFailure):
                 self._transfer(owner, destination, token)
         self._assert_empty(destination)
         self.assertEqual(token.consumed, [True])
