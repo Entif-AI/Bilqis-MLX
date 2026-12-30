@@ -77,6 +77,16 @@ def reason(visit):
 
 
 def warnings(visit):
+    panel = visit.get("target_panel")
+    label = "UNKNOWN"
+    if panel:
+        label = ("REF" if panel["kind"] == "reference"
+                 else "TEACH/" + panel["reason"].upper())
+    signals = _health_warnings(visit)
+    return label if signals in (NOT_MEASURED, "NONE") else f"{label} {signals}"
+
+
+def _health_warnings(visit):
     health = visit.get("learning_health")
     if not isinstance(health, dict):
         return NOT_MEASURED

@@ -103,7 +103,7 @@ class BamfLearningRowMetadata:
     visit: BamfVisitProvenance
     source_family_id: str | None = None
     episode_id: str | None = None
-    source_row_content_sha256: None = None
+    source_row_content_sha256: str | None = None
     immediate_dependencies: tuple = ()
     auxiliary_role: str | None = None
 

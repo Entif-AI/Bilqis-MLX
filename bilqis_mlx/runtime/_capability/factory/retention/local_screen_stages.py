@@ -94,12 +94,23 @@ def _reference_cases(source_context, candidate_bundle, artifact_path, reference_
     return reference_cases
 
 
+def reference_delivered(preflight, primary_delivery):
+    from bilqis_mlx.runtime.source_execution import source_content_digest
+    if not getattr(preflight, "teaches_reference", False):
+        return False
+    actual = set(primary_delivery)
+    authority = preflight.reference_authority
+    return bool(preflight.rows) and all(
+        (authority.capability_id, authority.source_family_id, episode, row["id"],
+         source_content_digest((row,))) in actual
+        for row, episode in zip(preflight.rows, authority.episode_ids, strict=True))
+
+
 def _delivered_target_draw(source_context, candidate_state, candidate_bundle,
-                           release, cache, target, training, preflight):
+                           release, cache, target, training, preflight, primary_delivery=()):
     # A missing delivery must not turn a reference into a held-out gate.
     if (preflight is not None and getattr(preflight, "teaches_reference", False)
-            and not {case.episode_id for case in preflight.assessment.cohort.cases}
-            <= set(training[1])):
+            and not reference_delivered(preflight, primary_delivery)):
         from types import SimpleNamespace
         seed, each, rows = preflight.fallback_panel
         return SimpleNamespace(seed=seed, rows=rows, source_each=each), None
@@ -110,7 +121,7 @@ def _delivered_target_draw(source_context, candidate_state, candidate_bundle,
 def target_stage(
         source_context, parent, candidate_bundle, candidate_state, artifact_path,
         release, plan, target_plan, training, cached_rows, cache, observer=None, *,
-        authenticated=None, mastery_debt_min_utility=0.05, preflight=None):
+        authenticated=None, mastery_debt_min_utility=0.05, preflight=None, primary_delivery=()):
     started = diagnostic_clock() if observer is not None else None
     if preflight is not None:
         from .local_preflight import require_reusable_preflight
@@ -128,7 +139,7 @@ def target_stage(
     target_coverage = baseline_coverage(ledger, epoch, target_group)
     target_draw, preflight = _delivered_target_draw(
         source_context, candidate_state, candidate_bundle, release, cache,
-        target, training, preflight)
+        target, training, preflight, primary_delivery)
     target_instruments = tuple(_instruments(
         source_context, candidate_bundle, artifact_path, target_draw.rows,
         seed=target_draw.seed, each=getattr(target_draw, "source_each", C05_PROBE_EACH),

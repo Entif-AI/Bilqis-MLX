@@ -313,7 +313,7 @@ def evaluate_factory_retention_candidate(
             release, plan, target_plan, training, cached_rows, cache,
             parent_identity_sha256=candidate._parent_identity_sha256,
             mastery_debt_min_utility=mastery_debt_min_utility,
-            **({"preflight": preflight} if preflight is not None else {}),
+            **({"preflight": preflight, "primary_delivery": getattr(candidate, "primary_delivery", ())} if preflight is not None else {}),
             **({"observer": observer} if observer is not None else {}))
     instruments = _local_retention_instruments(
         source_context, candidate_bundle, artifact_path, cached_rows, target_plan)

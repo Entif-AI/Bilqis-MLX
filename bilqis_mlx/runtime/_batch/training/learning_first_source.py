@@ -144,7 +144,7 @@ def _prepare_row(source_context, authenticated, row, adapter, witness, source_se
     profile = dict(
         source_context.release.execution_plan.capability_map[capability].provider_parameters)
     return _FactorySourceRow(
-        row, adapter, None, profile or None, source_seed, source_each,
+        row, adapter, None, profile or None, row.get("source_family_seed", source_seed), source_each,
         source_instance_id, frames, ast, projection, source_graph, config,
         task, frontier, policy, (source_instance_id, frames), formal_projection,
         frontier, source_witness)

@@ -49,6 +49,7 @@ def _learning_first_admit(parent, cache, candidate, gradient, teacher_hparams,
     from bilqis_mlx.runtime.atlas_training_contracts import BamfLearningRowMetadata
     capability = prepared.training_batch.delivery_capability
     coordinates = []
+    primary = []
     for row in prepared.training_batch.rows:
         metadata = row.provenance
         if (type(metadata) is not BamfLearningRowMetadata
@@ -57,13 +58,19 @@ def _learning_first_admit(parent, cache, candidate, gradient, teacher_hparams,
                 or not isinstance(metadata.episode_id, str)
                 or not metadata.episode_id):
             _invalid("FACTORY_LEARNING_FIRST_SOURCE_COORDINATES_REQUIRED")
+        if (not candidate.update_steps and metadata.capability_id == capability
+                and metadata.rehearsal is None and metadata.auxiliary_role is None
+                and metadata.source_row_content_sha256):
+            primary.append((capability, metadata.source_family_id, metadata.episode_id,
+                            metadata.row_id, metadata.source_row_content_sha256))
         coordinates.append((capability, metadata.source_family_id, metadata.episode_id))
     if os.environ.get("BILQIS_REDUCED_LEARNING_RATE") == "1":
         teacher_hparams = replace(
             teacher_hparams, learning_rate=teacher_hparams.learning_rate / 3)
     return learning_first_candidate_step(
         candidate, gradient.gradients, loss_executions, group_eligible,
-        teacher_hparams, training_source_coordinates=tuple(sorted(set(coordinates))),
+        teacher_hparams, primary_delivery=tuple(primary),
+        training_source_coordinates=tuple(sorted(set(coordinates))),
         spec=parent.topology, extents=parent.extents,
         max_norm=max_norm, numeric_observation=numeric_observation)
 

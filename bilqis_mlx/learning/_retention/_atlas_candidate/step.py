@@ -218,7 +218,7 @@ def _learning_first_optimizer_inputs(candidate, executions, group_eligible, spec
 
 def learning_first_candidate_step(
         candidate: CandidateTransaction, gradients, loss_executions: tuple,
-        group_eligible, teacher_hparams, *, training_source_coordinates, spec, extents,
+        group_eligible, teacher_hparams, *, training_source_coordinates, primary_delivery=(), spec, extents,
         max_norm: float, numeric_observation=None) -> CandidateTransaction:
     """Apply one proofless numerical optimizer step from actual loss ancestry."""
     if (type(candidate) is not CandidateTransaction or not candidate.learning_first
@@ -240,6 +240,7 @@ def learning_first_candidate_step(
         candidate.update_steps + 1,
         parent_identity_sha256=candidate._parent_identity_sha256,
         parent_guard=candidate._parent_guard, learning_first=True,
+        primary_delivery=candidate.primary_delivery if candidate.update_steps else primary_delivery,
         training_source_coordinates=tuple(sorted(set(
             candidate.training_source_coordinates + training_source_coordinates))))
 

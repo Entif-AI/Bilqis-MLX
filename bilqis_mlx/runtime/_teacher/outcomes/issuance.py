@@ -191,6 +191,9 @@ def build_outcome(
         'decision': decision.to_record(), 'scores': [list(row) for row in scores],
         'protected_capabilities': list(protected),
     })
+    panel = getattr(evaluation.decision, 'target_panel', None)
+    if panel is not None:
+        observation['target_panel'] = panel
     reference = getattr(evaluation.decision, 'taught_reference_cohort_sha256', None)
     if reference is not None:
         observation['fixed_reference_scores'] = observation['scores']

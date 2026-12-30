@@ -122,6 +122,7 @@ def _durable_visit(event: dict, run_id: str):
         "vnext_canary": envelope.get("vnext_canary"),
         "actual_authority_changed": envelope.get("actual_authority_changed"),
         "protected_capabilities": protected_capabilities,
+        "target_panel": how.get("target_panel"),
         "paired_scores": how.get("scores"),
         "fixed_reference_scores": how.get("fixed_reference_scores"),
         "fixed_reference_cohort_sha256": how.get("fixed_reference_cohort_sha256"),

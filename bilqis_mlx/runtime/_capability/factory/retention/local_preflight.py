@@ -39,6 +39,8 @@ class ProspectiveTarget:
     teaches_reference: bool = False
     reference_authority: object = None
     fallback_panel: tuple | None = None
+    panel_reason: str = "unknown"
+    reference_requested: bool = False
 
     @property
     def skip(self):
@@ -54,7 +56,7 @@ class ProspectiveTarget:
 
 def _fingerprint(target):
     return contract_digest((
-        target.binding, target.seed, target.source_each, target.teaches_reference,
+        target.panel_reason, target.reference_requested, target.binding, target.seed, target.source_each, target.teaches_reference,
         source_content_digest(target.rows),
         getattr(target.reference_authority, "content_sha256", None),
         (None if target.fallback_panel is None else
@@ -80,6 +82,38 @@ def _taught_panel(offer, target):
             or any(row.get("capability") != target for row in rows)):
         _invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
     return offer.source_seed, offer.source_each, rows[:C05_PROBE_EACH]
+
+
+def _select_panel(source_context, selection, target, reference_seed, reference_rows, strict):
+    requested = os.environ.get("BILQIS_TAUGHT_REFERENCE_PANEL") == "1"
+    teaches_reference = requested and not strict
+    reason = "strict_mode" if strict else "opt_out"
+    reference_authority = None
+    fallback_panel = None
+    if teaches_reference:
+        # Pin the source authority once; never redraw halfway through a lesson.
+        bound, authority = source_context.draw_bound_rows(
+            seed=reference_seed, capability=target, each=len(reference_rows))
+        from bilqis_mlx.runtime.source_batch_authority import plan_reference_delivery
+        offer = selection.offer
+        reason = "content_mismatch"
+        if source_content_digest(bound) == source_content_digest(reference_rows):
+            if (offer.source_each == len(bound)
+                    and source_content_digest(offer.rows()) == source_content_digest(bound)):
+                reason = "reference"
+            else:
+                _, reason = plan_reference_delivery(
+                    source_context, offer.rows(), offer.source_authority, bound, authority)
+        if reason == "reference":
+            seed, rows = reference_seed, tuple(bound)
+            source_each = len(rows)
+            reference_authority = authority
+            fallback_panel = _taught_panel(selection.offer, target)
+        else:
+            teaches_reference = False
+    if not teaches_reference:
+        seed, source_each, rows = _taught_panel(selection.offer, target)
+    return seed, source_each, rows, teaches_reference, reference_authority, fallback_panel, reason, requested
 
 
 def prepare_factory_target_preflight(
@@ -124,28 +158,9 @@ def prepare_factory_target_preflight(
     groups = ((target, target_plan.target_grade_id),)
     coverage = baseline_coverage(
         BaselineLedger.from_optional_record(parent.baseline_evidence), epoch, groups)
-    teaches_reference = (not strict_mode_enabled()
-                         and os.environ.get("BILQIS_TAUGHT_REFERENCE_PANEL") == "1")
-    reference_authority = None
-    fallback_panel = None
-    if teaches_reference:
-        # Pin the source authority once; never redraw halfway through a lesson.
-        bound, authority = source_context.draw_bound_rows(
-            seed=reference_seed, capability=target, each=len(reference_rows))
-        # Leave room for the original taught fallback on small batches.
-        offer_rows = selection.offer.rows()
-        room = (len(offer_rows) >= len(reference_rows) + C05_PROBE_EACH
-                or {row["id"] for row in reference_rows}
-                <= {row["id"] for row in offer_rows})
-        if room and source_content_digest(bound) == source_content_digest(reference_rows):
-            seed, rows = reference_seed, tuple(bound)
-            source_each = len(rows)
-            reference_authority = authority
-            fallback_panel = _taught_panel(selection.offer, target)
-        else:
-            teaches_reference = False
-    if not teaches_reference:
-        seed, source_each, rows = _taught_panel(selection.offer, target)
+    (seed, source_each, rows, teaches_reference, reference_authority,
+     fallback_panel, reason, requested) = _select_panel(
+        source_context, selection, target, reference_seed, reference_rows, strict_mode_enabled())
     instruments = tuple(_instruments(
         source_context, parent, artifact_path, rows, seed=seed,
         each=source_each, release_prevalidated=True, authenticated=authenticated))
@@ -161,7 +176,8 @@ def prepare_factory_target_preflight(
     issued = ProspectiveTarget(
         _binding(parent, cache, release, plan, target_plan), seed,
         rows, assessment, coverage, epoch.identity(target), identity, cadence, journal_ordinal,
-        release.release_sha256, plan.digest, source_each, teaches_reference, reference_authority, fallback_panel)
+        release.release_sha256, plan.digest, source_each, teaches_reference, reference_authority,
+        fallback_panel, reason, requested)
     _ISSUED[issued] = (_fingerprint(issued), instruments)
     return issued
 

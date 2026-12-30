@@ -159,6 +159,7 @@ class Decision:
     blocking_score_budget: tuple[str, int, int, int, int] | None = None
     schema_version: str = "bilqis.c05.retention-decision/v3"
     taught_reference_cohort_sha256: str | None = None
+    target_panel: dict | None = field(default=None, compare=False, hash=False, repr=False)
 
     def __post_init__(self):
         if (not isinstance(self.status, DecisionStatus)
