@@ -9,6 +9,20 @@ All new releases use [Semantic Versioning](https://semver.org/) and Conventional
 
 * **custody:** protect independent host and bounded run-volume budgets ([#1760](https://github.com/Entif-AI/Bilqis-MLX/issues/1760)) ([5fd159b](https://github.com/Entif-AI/Bilqis-MLX/commit/5fd159bcacdecae0101485ee65b9c929b5567429))
 
+<!-- release-history:pr:1760:start -->
+### PR #1760 constituent commit inventory
+
+Release Please summarized PR #1760 as [`5fd159b`](https://github.com/Entif-AI/Bilqis-MLX/commit/5fd159bcacdecae0101485ee65b9c929b5567429). This generated inventory preserves **2 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **2 source commits**.
+
+<details>
+<summary>2 source commits (newest-first PR order)</summary>
+
+- [`6aee635c70`](https://github.com/Entif-AI/Bilqis-MLX/commit/6aee635c700488322c2befd81dd9475123b15162) chore(integration): sync reviewed main release 1.6.2
+- [`aa0eae5349`](https://github.com/Entif-AI/Bilqis-MLX/commit/aa0eae5349b27e0e4411b814e296adf17154f433) fix(custody): protect independent host and bounded run-volume budgets
+
+</details>
+
+<!-- release-history:pr:1760:end -->
 ## [1.6.2](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.1...v1.6.2) (2026-12-30)
 
 
