@@ -116,8 +116,8 @@ def _descendants(root_pid, children_for):
     return tuple(owned)
 
 
-def _emergency_process_ids(root_pid):
-    """Last resort for killing detached children when libproc fails."""
+def _ps_process_ids(root_pid):
+    """Portable process-tree enumeration; Darwin uses it only for emergency cleanup."""
     parents = _process_parent_map()
     if parents is None or root_pid not in parents:
         return None
@@ -128,6 +128,8 @@ def _emergency_process_ids(root_pid):
 
 
 def _owned_process_ids(root_pid: int) -> tuple[int, ...] | None:
+    if sys.platform == "linux":
+        return _ps_process_ids(root_pid)
     if _CHILD_QUERY is None:
         return None
     # A nonexistent PID also produces an empty child list.
@@ -162,7 +164,7 @@ def _owned_process_tree_footprint_bytes(root_pid: int) -> int | None:
 def _kill_owned_process_tree(root_pid: int, signum: int) -> None:
     owned = _owned_process_ids(root_pid)
     if owned is None:
-        owned = _emergency_process_ids(root_pid)
+        owned = _ps_process_ids(root_pid)
     if owned is not None:
         for pid in reversed(owned):
             if pid == root_pid:
