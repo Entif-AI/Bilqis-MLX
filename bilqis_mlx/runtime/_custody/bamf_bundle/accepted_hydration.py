@@ -42,6 +42,7 @@ class AcceptedHydration:
     correction_frontier_canonical: bytes
     candidate_identity_sha256: str
     currentness: object
+    baseline_snapshot: object | None
 
 
 _PUBLICATION_PARENT_ISSUER = object()
@@ -85,6 +86,8 @@ def require_current_hydration(
 def _new_hydration(
         run_dir: Path, pointer: dict, student: CompleteStudent,
         candidate_identity_sha256: str) -> AcceptedHydration:
+    from bilqis_mlx.runtime.baseline.accepted_snapshot import capture_accepted_baseline_snapshot
+
     currentness = bind_bamf_bundle_currentness(
         Path(run_dir) / "bamf-bundles" / pointer["manifest_sha256"],
         expected_manifest_sha256=pointer["manifest_sha256"])
@@ -93,7 +96,7 @@ def _new_hydration(
         pointer["acceptance_sha256"],
         _acceptance_file_sha256(run_dir, pointer["manifest_sha256"]), student,
         canonical(dict(student.correction_frontier)), candidate_identity_sha256,
-        currentness)
+        currentness, capture_accepted_baseline_snapshot(student.baseline_evidence))
 
 
 def current_hydration_locked(

@@ -354,6 +354,8 @@ Owner Launch, Stop, checkpoint verification, logs, and recovery.
 
 **BAMF foundation retention correction (ADR-142):** Admission is curriculum authority, not proof of an earned retention baseline. A capability first becomes protected after retained learning targeting that capability; its first retained measurement establishes the baseline. A brand-new admitted capability therefore has no pre-earned veto over the first learning update. Foundation tradeoffs use one-vote-per-capability normalized quadratic mastery debt, `(1-a)^2`, rather than a fixed raw-answer loss allowance: raw losses may trade only when the affected measured scope has positive mastery-debt utility. This is distinct from championship authority and from full-grade graduation.
 
+**Accepted-generation baseline evidence:** The ordinary C05 protection and local target paths reuse the exact B13-owned validated baseline ledger when the live raw record still matches the original immutable snapshot. See [accepted-generation baseline evidence](docs/specifications/accepted_baseline_snapshot.md); no new trainer flag or checkpoint migration.
+
 When a comparable full-school examination includes B.OR and B.XOR, candidate screening also replays their 24 source-oracled, truth-balanced fixed-cohort questions. Any newly wrong answer on these already-correct compositions rejects the trial, without evaluating all school capabilities. Teacher feedback still records the rejection. The dashboard's **LESSON%** column measures fresh instructional examples; cumulative qualification is reported separately under **GRADES & MASTERY**.
 
 ## Human training boundary
