@@ -238,7 +238,8 @@ search](docs/specifications/structural_weakness_source_search.md) automatically;
 no new launch flags or checkpoint migration are required. For an explicitly
 attached macOS bounded disk image, see the
 [bounded run-volume disk budget](docs/specifications/bounded_run_disk_budget.md)
-for isolated launch settings and the independently protected host reserve.
+for isolated launch settings, the independently protected host reserve, and
+the explicitly isolated native owner-live C05 fixture invocation.
 
 ## Requirements
 
@@ -352,13 +353,17 @@ Owner Launch, Stop, checkpoint verification, logs, and recovery.
 
 **Champion and soup teaching scope:** Each active capability role that has crossed the strict >90% championship threshold contributes one direct source-gold-gated advisory vote in its permitted teaching geography; a shared checkpoint may be inferred once but still contributes one vote per qualifying role. Subthreshold measurements contribute no role vote and no soup ingredient. Frozen grade soups are a separate aggregate adviser built only from threshold-qualified active roles, using full base votes in their own grade and the existing diluted foreign-grade voice. All such authority is valid only inside one unchanged holistic school identity. A change to the admitted course/question inventory, semantic graph, model parameter-shape geometry or executable factory release archives and clears **all** active champions and soups before further advice or title defense; the causal student+own AdamW and immutable historical receipts remain intact.
 
-**BAMF foundation retention correction (ADR-142):** Admission is curriculum authority, not proof of an earned retention baseline. A capability first becomes protected after retained learning targeting that capability; its first retained measurement establishes the baseline. A brand-new admitted capability therefore has no pre-earned veto over the first learning update. Foundation tradeoffs use one-vote-per-capability normalized quadratic mastery debt, `(1-a)^2`, rather than a fixed raw-answer loss allowance: raw losses may trade only when the affected measured scope has positive mastery-debt utility. This is distinct from championship authority and from full-grade graduation.
+**BAMF foundation retention correction (ADR-142):** Admission is curriculum authority, not proof of an earned retention baseline. A capability first becomes protected after retained learning targeting that capability; its first retained measurement establishes the baseline. A brand-new admitted capability therefore has no pre-earned veto over the first learning update. Foundation tradeoffs use one-vote-per-capability normalized quadratic mastery debt, `(1-a)^2`, rather than a fixed raw-answer loss allowance: raw losses may trade only when the affected measured scope has positive mastery-debt utility. This is distinct from championship authority and from full-grade graduation. Exact [comparable-baseline coverage](docs/specifications/comparable_baseline_coverage.md) indexes the validated ledger once per multi-capability coverage calculation; no launch flag, additional persisted state, or change to retention criteria.
 
 When a comparable full-school examination includes B.OR and B.XOR, candidate screening also replays their 24 source-oracled, truth-balanced fixed-cohort questions. Any newly wrong answer on these already-correct compositions rejects the trial, without evaluating all school capabilities. Teacher feedback still records the rejection. The dashboard's **LESSON%** column measures fresh instructional examples; cumulative qualification is reported separately under **GRADES & MASTERY**.
 
 The [detached C05 source-draw diagnostics](docs/specifications/c05_source_draw_diagnostic_fixture.md) verify source-family/episode isolation against the canonical fresh-draw owner; they issue no retention authority.
 
+The [detached C05 baseline successor handoff](docs/specifications/c05_detached_baseline_fixture_handoff.md) verifies the ordinary owner-issued ledger through the native accepted publication boundary in a disposable fixture.
+
 ## Human training boundary
+
+The [detached native C05 acquisition witness](docs/specifications/c05_acquisition_witness_fixture.md) pins an initially wrong source-owned fixture row before its single teacher-selected candidate step; this is a disposable structural verification, not an ordinary trainer option.
 
 For an already accepted BAMF lineage, a conservative first owner session is:
 

@@ -1,6 +1,6 @@
 {
-  "legacy_raw_file_count": 303,
-  "legacy_raw_raise_count": 2092,
+  "legacy_raw_file_count": 304,
+  "legacy_raw_raise_count": 2101,
   "legacy_raw_raise_groups": [
     {
       "code_hint": "BOOLEAN_ASSOCIATION_B_GRADE_OWNERSHIP_DRIFT",
@@ -11313,6 +11313,69 @@
       "exception": "AssertionError",
       "expression": "f'C05 source-owned MLX backend is not GPU: {backend.device}'",
       "path": "bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_candidate_support.py"
+    },
+    {
+      "code_hint": "C05_BOUND_FIXTURE_ADMISSION_CHANGED",
+      "count": 1,
+      "exception": "ValueError",
+      "expression": "'C05_BOUND_FIXTURE_ADMISSION_CHANGED'",
+      "path": "bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py"
+    },
+    {
+      "code_hint": "C05_BOUND_FIXTURE_ADMISSION_REQUIRED",
+      "count": 1,
+      "exception": "ValueError",
+      "expression": "'C05_BOUND_FIXTURE_ADMISSION_REQUIRED'",
+      "path": "bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py"
+    },
+    {
+      "code_hint": "C05_BOUND_FIXTURE_ALREADY_ADMITTED",
+      "count": 1,
+      "exception": "ValueError",
+      "expression": "'C05_BOUND_FIXTURE_ALREADY_ADMITTED'",
+      "path": "bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py"
+    },
+    {
+      "code_hint": "C05_BOUND_FIXTURE_CUSTODY_INVALID",
+      "count": 1,
+      "exception": "ValueError",
+      "expression": "'C05_BOUND_FIXTURE_CUSTODY_INVALID'",
+      "path": "bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py"
+    },
+    {
+      "code_hint": "C05_BOUND_FIXTURE_DATABASE_CHANGED",
+      "count": 1,
+      "exception": "ValueError",
+      "expression": "'C05_BOUND_FIXTURE_DATABASE_CHANGED'",
+      "path": "bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py"
+    },
+    {
+      "code_hint": "C05_BOUND_FIXTURE_DATABASE_INVALID",
+      "count": 1,
+      "exception": "ValueError",
+      "expression": "'C05_BOUND_FIXTURE_DATABASE_INVALID'",
+      "path": "bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py"
+    },
+    {
+      "code_hint": "C05_BOUND_FIXTURE_DATABASE_NOT_PRIVATE",
+      "count": 1,
+      "exception": "ValueError",
+      "expression": "'C05_BOUND_FIXTURE_DATABASE_NOT_PRIVATE'",
+      "path": "bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py"
+    },
+    {
+      "code_hint": "C05_BOUND_FIXTURE_RUN_INVALID",
+      "count": 1,
+      "exception": "ValueError",
+      "expression": "'C05_BOUND_FIXTURE_RUN_INVALID'",
+      "path": "bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py"
+    },
+    {
+      "code_hint": "C05_BOUND_FIXTURE_PATH_INVALID",
+      "count": 1,
+      "exception": "ValueError",
+      "expression": "f'C05_BOUND_FIXTURE_PATH_INVALID: {name}'",
+      "path": "bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py"
     },
     {
       "code_hint": "C05 source-owned generation-one publication drift",

@@ -41,7 +41,8 @@ TRAIN_SEED = 46117
 def _execute_source_owned_candidate_step_evidence(
         run_dir, source_context, parent, cache, artifact, *,
         teacher_policy=None, teacher_visit_provenance=None,
-        learning_rate=C05_TRAINING_LEARNING_RATE):
+        learning_rate=C05_TRAINING_LEARNING_RATE,
+        source_seed=TRAIN_SEED, expected_row_id=None):
     backend = model_backend(parent.topology)
     if "gpu" not in backend.device.lower():
         raise AssertionError(f"C05 source-owned MLX backend is not GPU: {backend.device}")
@@ -51,19 +52,21 @@ def _execute_source_owned_candidate_step_evidence(
         "metal_available": mx.metal.is_available(),
     }, sort_keys=True), flush=True)
     row = source_context.draw_rows(
-        seed=TRAIN_SEED, capability=TARGET, each=1)[0]
+        seed=source_seed, capability=TARGET, each=1)[0]
+    if expected_row_id is not None and row["id"] != expected_row_id:
+        raise AssertionError
     generation = execution_generation_digest(
         parent.retained_state.optimizer.parameters,
         spec=parent.topology, extents=parent.extents)
     training = source_training_batch(
         source_context, parent, artifact, row, generation,
-        capability=TARGET, source_seed=TRAIN_SEED,
+        capability=TARGET, source_seed=source_seed,
         optimizer_step_seed=parent.retained_state.optimizer_step,
         teacher_strategy=teacher_policy,
         teacher_visit_provenance=teacher_visit_provenance)
     compiled = compile_factory_evaluation_batch(
         source_context, parent, str(artifact), row,
-        source_seed=TRAIN_SEED, source_each=1)
+        source_seed=source_seed, source_each=1)
     live_batch = bind_compiled_training_batch(
         training, compiled.compiled, compiled.sources, compiled.feature_schema,
         active_semantic_rows=compiled.active_semantic_rows)
@@ -74,7 +77,7 @@ def _execute_source_owned_candidate_step_evidence(
     plan = task_goal_route_plan(
         authority.goal, live_batch, feature_context.snapshot, generation, binding=authority.binding)
     targets, mask = _source_targets(
-        source_context, parent, artifact, row, authority)
+        source_context, parent, artifact, row, authority, source_seed=source_seed)
     gradient = bamf_value_and_grad(
         dict(parent.retained_state.optimizer.parameters),
         live_batch, plan, targets, mask, cache)
@@ -88,7 +91,8 @@ def _execute_source_owned_candidate_step_evidence(
 
 
 def _teacher_selected_source_owned_candidate_step_evidence(
-        run_dir, source_context, parent, cache, artifact):
+        run_dir, source_context, parent, cache, artifact, *,
+        source_seed=TRAIN_SEED, expected_row_id=None):
     school = SimpleNamespace(
         stage="RECOVERY_1",
         current_student=SimpleNamespace(
@@ -109,7 +113,8 @@ def _teacher_selected_source_owned_candidate_step_evidence(
     transaction, gradient, row, targets = _execute_source_owned_candidate_step_evidence(
         run_dir, source_context, parent, cache, artifact,
         teacher_policy=teacher_policy, teacher_visit_provenance=visit,
-        learning_rate=teacher_policy["lr"])
+        learning_rate=teacher_policy["lr"], source_seed=source_seed,
+        expected_row_id=expected_row_id)
     return transaction, gradient, row, targets, {
         "policy_key": bound.identity.policy_key,
         "policy": teacher_policy,
@@ -128,10 +133,10 @@ def _source_owned_candidate_step(run_dir, source_context, parent, cache, artifac
         run_dir, source_context, parent, cache, artifact)[0]
 
 
-def _source_targets(source_context, parent, artifact, row, authority):
+def _source_targets(source_context, parent, artifact, row, authority, *, source_seed=TRAIN_SEED):
     expected = factory_evaluation_instrument(
         source_context, parent, str(artifact), row,
-        source_seed=TRAIN_SEED, source_each=1).case.gold
+        source_seed=source_seed, source_each=1).case.gold
     route = task_goal_route_decisions(authority.goal)
     if len(route) != 1:
         raise AssertionError("C05 source-owned route decision drift")
