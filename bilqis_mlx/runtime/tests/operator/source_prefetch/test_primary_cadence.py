@@ -218,3 +218,26 @@ def test_live_grade_a_primary_cadence_is_source_authorized(monkeypatch, per_step
     rebound = context.bind_rows(
         second.direct, seed=second.source_seed, capability=capability, each=each)
     assert rebound.content_sha256 == source_content_digest(second.direct)
+
+
+def test_question_shuffle_preserves_lesson_and_replays_by_step(monkeypatch):
+    from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
+    selection, context, parent = _fixture("A.EDGE")
+    rows = tuple(dict(selection.offer.rows()[0], id=str(i)) for i in range(12))
+    selection.offer.source_each = len(rows)
+    selection.offer.rows = lambda: rows
+    selection.offer.source_authority.content_sha256 = source_content_digest(rows)
+
+    def order():
+        lane = CandidateSourceLane(selection, context, parent, 2, workers=0, executor=None,
+                                   metrics=SourcePrefetchMetrics())
+        return [lane.lesson(i).direct for i in (1, 2)]
+
+    with evidence_mode(strict=False):
+        monkeypatch.delenv("BILQIS_SHUFFLE_QUESTIONS", raising=False)
+        assert order() == [rows, rows]
+        monkeypatch.setenv("BILQIS_SHUFFLE_QUESTIONS", "1")
+        shuffled = order()
+        assert shuffled == order() and shuffled[0] != shuffled[1]
+        for lesson in shuffled:
+            assert sorted(r["id"] for r in lesson) == sorted(r["id"] for r in rows)

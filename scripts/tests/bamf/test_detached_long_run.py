@@ -282,15 +282,25 @@ class DetachedLongRunTests(unittest.TestCase):
                 heartbeat_seconds=0.01,
                 command=[
                     sys.executable, "-B", "-c",
-                    "import os,time; print('UNBUFFERED=' + os.environ['PYTHONUNBUFFERED']); "
-                    "time.sleep(0.04)",
+                    "import os, sys, time\n"
+                    "from pathlib import Path\n"
+                    "print('UNBUFFERED=' + os.environ['PYTHONUNBUFFERED'])\n"
+                    "log = Path(sys.argv[1])\n"
+                    "deadline = time.monotonic() + 5\n"
+                    "while time.monotonic() < deadline:\n"
+                    "    if b'\\nDETACHED_LONG_RUN_HEARTBEAT ' in log.read_bytes(): break\n"
+                    "    time.sleep(0.01)\n"
+                    "else: raise SystemExit('No live heartbeat observed')",
+                    str(log),
                 ],
             )
 
-            self.assertEqual(_worker(args), 0)
+            # Governed children emit heartbeats only on memory samples.
+            with patch.dict("os.environ", BILQIS_TRAINER_MEMORY_SAMPLE_MS="10"):
+                self.assertEqual(_worker(args), 0)
             contents = log.read_text(encoding="utf-8")
             self.assertIn("DETACHED_LONG_RUN_CHILD_STARTED", contents)
-            self.assertIn("DETACHED_LONG_RUN_HEARTBEAT", contents)
+            self.assertIn("\nDETACHED_LONG_RUN_HEARTBEAT ", contents)
             self.assertIn("UNBUFFERED=1", contents)
             result = json.loads(receipt.read_text(encoding="utf-8"))
             self.assertEqual(result["status"], "PASS")

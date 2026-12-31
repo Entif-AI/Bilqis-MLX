@@ -414,6 +414,9 @@ Fresh teacher initialization uses four packaged seed policies with zero trials
 and requires no external legacy trainer or historical teacher evidence.
 Existing accepted teacher lineages remain unchanged.
 
+See [Trainer switches](../../README.md#trainer-switches) for both launchers,
+including question shuffling, operand swaps and explicit opt-outs.
+
 Resume defaults: five minutes, 16 steps per visit, batch 32, reserve 100 GiB,
 memory ceiling 12 GiB, two prefetch workers, profiling enabled, and the
 current experimental recovery settings (reduced learning rate, taught reference

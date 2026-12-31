@@ -1,5 +1,8 @@
 # BAMF-0.2 continuing training program
 
+Defaults in direct CLI examples differ from `student:resume`. See [Trainer switches](../../README.md#trainer-switches) for both launchers,
+including question shuffling, operand swaps and explicit opt-outs.
+
 Status: C14.2 operator contract. This document composes the already accepted BAMF
 lifecycle, custody, source-admission and observation surfaces; it does not create a
 second trainer, scheduler, source authority or learning gate. The durable student is
@@ -97,7 +100,12 @@ retention-support specimen with a rotating, already-correct fixed-reference
 specimen from the accepted parent. Off by default and inactive in strict mode.
 The visit precomputes reference answers and binds correct specimens once; no
 additional training rows, retention criteria, or assessment questions are added.
-Target and prior rehearsal and graduation policy are unchanged. When no correct specimen
+On multi-step visits one existing support slot per other grade starts with
+its protected capability, then rotates among established peers omitted from
+the assessment. The visit seed determines the starting peer. Only peers
+that fit the step budget are scored. A grade without a support slot receives
+no extra row. Same-grade support, prerequisite rehearsal, retention scope
+and graduation policy are unchanged. When no correct specimen
 or current source authority is available, ordinary rehearsal continues. Reference
 preparation may add visit overhead; evaluate net competency growth and throughput
 before adopting this experiment. Unset the flag or set it to `0` to opt out.

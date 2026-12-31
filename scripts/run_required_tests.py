@@ -24,6 +24,8 @@ BAMF_READINESS_TARGETS = (
     'bilqis_mlx/runtime/tests/admission/atlas/v2/enrollment/test_proposal_scope.py',
     'bilqis_mlx/runtime/tests/admission/atlas/v2/enrollment/test_read_only_trust_root.py',
     'bilqis_mlx/runtime/tests/operator/pre_neural/test_pre_neural_journey.py',
+    'bilqis_mlx/runtime/tests/operator/session/rehearsal_delivery/test_live_weakness_delivery.py',
+    'bilqis_mlx/runtime/tests/operator/session/admission/test_certified_successor_lease_stop.py',
     'bilqis_mlx/runtime/tests/model/training_objective/test_contract.py',
     'bilqis_mlx/runtime/tests/model/training_objective/test_identity_bindings.py',
 )
