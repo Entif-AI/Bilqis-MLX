@@ -51,7 +51,7 @@ BAMF-0.2 currently supports:
 
 Actual neural optimizer updates are deliberately human-initiated. The CLI requires --human-run for mutating operation. Model Forensics requires a reviewed authorization phrase before it submits a mutating command.
 
-The native training baseline is a single Apple Silicon Mac. Portable tests and many read-only tools run elsewhere, but MLX training is not a Linux or x86 runtime target.
+The native training baseline is a single Apple Silicon Mac. Portable tests and many read-only tools run elsewhere, but MLX training is not a Linux or x86 runtime target. Strict native assessment also verifies that B11 route and augmented answer plans retain the exact source-bound operand semantics; see the [B11 task-plan custody contract](docs/specifications/b11_task_plan_custody.md). No additional launch switch is required.
 
 **FOUNDATION_EVIDENCE_POLICY_ACTIVE:** Foundation-stage acceptance currently permits teacher-forced acquisition, exact taught recall, memorization/replay, and taught-composition replication. Bilqis is expected to acquire and retain semantics that have actually been taught before transfer to untaught semantics becomes an expected competence. Independent assessment requires source-authorized truth and honest scoring, not unseen inputs: the learner/solver receives no answer gold, while the scorer retains source-authorized gold to evaluate the returned answer. Taught semantics and previously shown specimens may be scored independently, while novelty/generalization remains `MEASURE_ONLY`. A future fixed generalization gate requires explicit human admission. ADR-157 is the current retention-recovery clarification. The machine-readable policy is [developmental_evidence_policy.json](docs/specifications/developmental_evidence_policy.json); the retention-recovery interpretation and pinned-v1 behavioral map are in [retention_recovery_learning_contract.md](docs/specifications/retention_recovery_learning_contract.md).
 
@@ -114,7 +114,7 @@ precedence over the student launcher defaults. Record them with each sample.
 BILQIS_SHUFFLE_QUESTIONS=1 npm run student:resume -- ascendant
 
 # Both presentation experiments plus reference rehearsal
-BILQIS_SHUFFLE_QUESTIONS=1 BILQIS_SWAP_OPERANDS=1 BILQIS_REFERENCE_REHEARSAL=1 \
+BILQIS_SHUFFLE_QUESTIONS=1 BILQIS_SWAP_OPERANDS=1 \
   npm run student:resume -- ascendant --minutes 20 --steps-per-visit 8
 
 # Restore the nominal teacher rate and disable both performance caches
@@ -126,7 +126,7 @@ BILQIS_REDUCED_LEARNING_RATE=0 BILQIS_FRAME_FACTOR_MEMO=0 BILQIS_PARENT_QUESTION
 |---|---:|---:|---|
 | `BILQIS_SHUFFLE_QUESTIONS` | 0 | 0 | Permute primary questions each step. Keep the same questions and answers. |
 | `BILQIS_SWAP_OPERANDS` | 0 | 0 | Randomly swap operands of AND, OR, XOR and IFF in training inputs, including eligible nested expressions. Leave NOT and IMPLIES argument order intact. Adds input compilation work. |
-| `BILQIS_REFERENCE_REHEARSAL` | 0 | 0 | Use parent-correct questions in existing support slots. One slot per other grade rotates through established capabilities across steps, starting with its protected capability. Fall back to ordinary rehearsal when unavailable. Adds preparation work without enlarging the batch. |
+| `BILQIS_REFERENCE_REHEARSAL` | **1** | 0 | Use parent-correct questions in existing support slots. One slot per other grade rotates through established capabilities across steps, starting with its protected capability. Fall back to ordinary rehearsal when unavailable. Adds preparation work without enlarging the batch. |
 | `BILQIS_TAUGHT_REFERENCE_PANEL` | **1** | **0** | Include the fixed assessment questions in every primary lesson by replacing other rows. The panel can exceed six questions for semantic coverage. |
 | `BILQIS_FRESH_PRIMARY_PER_STEP` | 0 | 0 | Request fresh primary draws each eligible step instead of reusing the visit draw. This changes specimen selection. Shuffling alone only changes order. |
 | `BILQIS_REDUCED_LEARNING_RATE` | **1** | **0** | Apply one third of the teacher-selected rate in learning-first updates. The displayed policy rate stays nominal. |
@@ -135,6 +135,13 @@ BILQIS_REDUCED_LEARNING_RATE=0 BILQIS_FRAME_FACTOR_MEMO=0 BILQIS_PARENT_QUESTION
 | `BILQIS_FRAME_FACTOR_MEMO` | 1 | 1 | Reuse frame factors within one invocation. Set to 0 for uncached execution. |
 | `BILQIS_PARENT_QUESTION_CACHE` | 1 | 1 | Reuse accepted-parent evaluations per question until generation change or certification reset. Set to 0 for the original cohort cache. |
 | `BILQIS_MLX_COMPILE_STABLE_KERNEL` | 1 | 1 | Use the compiled MLX route for eligible stable kernels. Set to 0 to disable compilation on that route. |
+| `BILQIS_LEARNING_DIAGNOSTICS` | 0 | 0 | Record bounded applied rates, actual role/gold supervision weights, and signed Boolean target margins from existing ordinary learning execution. Disabled in strict mode. |
+
+For bounded learning diagnosis, prefix `BILQIS_LEARNING_DIAGNOSTICS=1` to
+`npm run student:resume -- ascendant --minutes 5`. See
+[candidate learning diagnostics](docs/specifications/candidate_learning_diagnostics.md)
+for the private receipt location, bounds, and interpretation. No additional
+inference or assessment is requested.
 
 The first two switches use repeatable step seeds in ordinary training. Strict
 mode, assessment and recall retain canonical presentation. Reference rehearsal,
@@ -143,6 +150,13 @@ taught-panel acquisition and reduced learning rate also require ordinary mode.
 runs automatically and is separate from reference rehearsal. Across all capabilities,
 each weakness slot prefers a fresh match, then permits a previously taught match
 if the bounded search runs out. Rows already in the lesson remain excluded.
+
+Ordinary training reserves the first six primary questions and the taught
+panel. Support rows replace other primary rows. Weakness rehearsal rotates
+through at most one quarter of the batch each step (eight at batch 32),
+subject to remaining space. Unavailable slots revert to primary questions.
+Use `BILQIS_REFERENCE_REHEARSAL=0 npm run student:resume -- ascendant` to
+disable reference substitution while retaining the batch budget.
 
 ### Resume options
 
@@ -154,7 +168,7 @@ support `--help`. Use `npm run train -- --help` for the direct parser.
 |---|---:|---:|---|
 | `--minutes N` | 5 | 90 | Session window. An in-flight candidate can finish after the deadline. |
 | `--steps-per-visit N` | 16 | 16 | Candidate step ceiling, 1–24. The teacher may shorten a visit. |
-| `--batch-size N` | 32 | 32 | Logical optimizer batch target. |
+| `--batch-size N` | 32 | 32 | Total row budget in ordinary training, including rehearsal and enrichment. |
 | `--source-prefetch-workers N` | 2 | 2 | Host lesson workers, 0, 1 or 2. |
 | `--reserve-gib N` | 100 | 100 | Free disk reserve in GiB. |
 | `--memory-ceiling-gib N` | 12 | 12 | Memory governor ceiling in GiB, maximum 16. |
@@ -214,7 +228,7 @@ epsilon 1e-7, weight decay 0.03, and two source-prefetch workers.
 
 Five minutes, 16 steps per visit, batch 32, reserve 100 GiB, memory ceiling
 12 GiB, two source-prefetch workers, sampling on, reduced learning rate and
-taught reference panel on, reference rehearsal off, and mastery-debt minimum
+taught reference panel on, reference rehearsal on, and mastery-debt minimum
 utility 0.
 
 See the operator guide for details and overrides.

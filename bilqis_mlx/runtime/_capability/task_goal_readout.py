@@ -13,6 +13,7 @@ from bilqis_mlx.learning.atlas_readout.decoder.prediction import (
 )
 from bilqis_mlx.runtime.atlas_model import BamfCompiledBatch, forward_bamf
 from bilqis_mlx.runtime.cognitive_solver import NeuralProposal, NeuralRequest
+from bilqis_mlx.runtime.learning_diagnostics import observe_output
 from bilqis_mlx.semantics.cognitive_dag import DAGNode, TaskGoal
 from bilqis_mlx.semantics.domains import contract_digest
 
@@ -239,6 +240,7 @@ def proposal_from_task_goal_output(
             "allowed_operator_ids": request.allowed_operator_ids,
             "route": route_record,
         })
+    observe_output(goal, request.generation_digest, output)
     return NeuralProposal(
         proposal_goal, request.source_binding_digest,
         request.generation_digest, request.unresolved_signature, receipt,
@@ -279,7 +281,7 @@ def b11_task_goal_proposer(
             _invalid("BAMF_C04_B11_TASK_ROUTE_PLAN_MISMATCH")
         routed_plan = plan
     else:
-        routed_plan = augment_answer_plan_for_task_goal(plan, authority.goal)
+        routed_plan = augment_answer_plan_for_task_goal(plan, authority.goal, binding=authority.binding)
     owned_batch = bind_factory_task_compiled_batch(compiled_batch, authority)
 
     def propose(request: NeuralRequest):

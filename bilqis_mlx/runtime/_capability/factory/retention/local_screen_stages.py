@@ -1,6 +1,9 @@
 """Target and protected stages for local FOUNDATION retention."""
 from bilqis_mlx.profiling import diagnostic_clock
 from .boolean_collapse import observe_boolean_collapse
+from bilqis_mlx.runtime.learning_diagnostics import (
+    observe_target_pair, target as diagnostic_target,
+)
 
 from bilqis_mlx.learning._atlas_candidate.identity_binding import (
     candidate_identity_for_canonical_consumer,
@@ -173,9 +176,10 @@ def target_stage(
     started = diagnostic_clock() if observer is not None else None
     total_assessments = 2 + (2 if target_plan.protected_capability_ids else 0)
     if preflight is None:
-        parent_assessment = observed_assessment(
-            parent_solver, target_cohort, parent_generation, observer, 0,
-            total_assessments, target, "parent", evaluator=evaluate_capabilities)
+        with diagnostic_target("parent", target_cohort, parent_generation):
+            parent_assessment = observed_assessment(
+                parent_solver, target_cohort, parent_generation, observer, 0,
+                total_assessments, target, "parent", evaluator=evaluate_capabilities)
     else:
         from .local_preflight import reuse_parent_assessment
         parent_assessment = reuse_parent_assessment(
@@ -185,9 +189,11 @@ def target_stage(
                 retention_subject=target, retention_role="parent")
     elapsed(observer, "retention_target_parent_wall_seconds", started)
     started = diagnostic_clock() if observer is not None else None
-    candidate_assessment = observed_assessment(
-        candidate_solver, target_cohort, candidate_generation, observer, 1,
-        total_assessments, target, "candidate", evaluator=evaluate_capabilities)
+    with diagnostic_target("candidate", target_cohort, candidate_generation):
+        candidate_assessment = observed_assessment(
+            candidate_solver, target_cohort, candidate_generation, observer, 1,
+            total_assessments, target, "candidate", evaluator=evaluate_capabilities)
+    observe_target_pair(parent_assessment, candidate_assessment)
     observe_boolean_collapse(cache, target, candidate_assessment)
     elapsed(observer, "retention_target_candidate_wall_seconds", started)
     solver_profile(observer, "retention_target", parent_solver, candidate_solver)
