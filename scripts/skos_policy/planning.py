@@ -16,6 +16,7 @@ from .bundle import (
     semantic_test_files,
 )
 from .impact import classify_changes
+from .shard_targets import resolve_targets, weighted_targets
 
 
 def _git_lines(root: Path, *args: str) -> tuple[str, ...]:
@@ -87,7 +88,7 @@ def full_test_shards(root: Path, shard_count: int) -> tuple[tuple[str, ...], ...
     buckets: list[list[str]] = [[] for _ in range(shard_count)]
     weights = [0 for _ in range(shard_count)]
     weighted = sorted(
-        [((root / test).stat().st_size, test) for test in tests],
+        weighted_targets(root, tests),
         key=lambda item: (-item[0], item[1]),
     )
     for size, test in weighted:
@@ -98,12 +99,18 @@ def full_test_shards(root: Path, shard_count: int) -> tuple[tuple[str, ...], ...
 
 
 def shard_manifest(root: Path, shard_count: int) -> tuple[dict, ...]:
-    return tuple({
-        "index": index,
-        "tests": list(tests),
-        "test_count": len(tests),
-        "source_bytes": sum((root / test).stat().st_size for test in tests),
-    } for index, tests in enumerate(full_test_shards(root, shard_count)))
+    result = []
+    for index, targets in enumerate(full_test_shards(root, shard_count)):
+        files, selections = resolve_targets(targets)
+        result.append({
+            "index": index,
+            "tests": list(targets),
+            "test_count": len(targets),
+            "source_file_count": len(files),
+            "source_bytes": sum((root / file).stat().st_size for file in files),
+            "file_case_selections": selections,
+        })
+    return tuple(result)
 
 
 def write_receipt(root: Path, *, release_commit: str, evidence: str) -> dict:

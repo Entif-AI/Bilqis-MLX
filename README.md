@@ -439,6 +439,10 @@ Repository structure rules remain binding even though this README is no longer t
 
 ## Development
 
+The [cold semantic-profile partition contract](docs/evidence/development/SEMANTIC_PROFILE_SHARDS.md)
+preserves exhaustive Ithkuil/SKOS test discovery while distributing the slow
+determinism cases across independent workers.
+
 Common neural-inert checks:
 
 ~~~bash
