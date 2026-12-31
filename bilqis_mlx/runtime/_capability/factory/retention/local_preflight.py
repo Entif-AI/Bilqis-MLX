@@ -8,7 +8,7 @@ from bilqis_mlx.runtime._factory_retention_support import (
     C05_PROBE_EACH, _cohort, _instruments,
 )
 from bilqis_mlx.runtime.baseline.currentness import baseline_coverage
-from bilqis_mlx.runtime.baseline.lifecycle import BaselineLedger
+from bilqis_mlx.runtime.baseline.accepted_snapshot import current_baseline_evidence
 from bilqis_mlx.runtime.capability_retention import EvidenceKind, evaluate_capabilities
 from bilqis_mlx.runtime.capability_evaluation import _invalid
 from bilqis_mlx.runtime.factory_complete_solver import (
@@ -157,8 +157,8 @@ def prepare_factory_target_preflight(
             for row in reference_rows)
     epoch = comparison_epoch(release, plan, target_plan, reference_cases, parent, cache)
     groups = ((target, target_plan.target_grade_id),)
-    coverage = baseline_coverage(
-        BaselineLedger.from_optional_record(parent.baseline_evidence), epoch, groups)
+    ledger, _ = current_baseline_evidence(cache, parent)
+    coverage = baseline_coverage(ledger, epoch, groups)
     from .local_screen_support import promoted_coverage
     coverage = promoted_coverage(cache, coverage, target, target_plan.target_grade_id)
     (seed, source_each, rows, teaches_reference, reference_authority,
