@@ -127,6 +127,10 @@ case "${1:-}" in
       bilqis_mlx/runtime/tests/custody/bamf_bundle/contracts/genesis/test_foundation_initialization.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py
     test_python -m scripts.quality.learning.safety
+    ATLAS_FIXTURE="$(python3 -B -c 'from bilqis_mlx.bootstrap_assets import ATLAS_MANIFEST; print(ATLAS_MANIFEST.parent)')"
+    test -f "$ATLAS_FIXTURE/manifest.json"
+    BILQIS_A01_ATLAS_BUNDLE="$ATLAS_FIXTURE" test_python -m unittest \
+      bilqis_mlx.runtime.tests.batch.factory.training.test_factory_training_microbatch.FactoryTrainingMicrobatchTests.test_b_and_exact_row_owner_executes_as_one_vectorized_microbatch
     ;;
   readiness)
     if [[ "${BILQIS_LOCAL_CI:-0}" == 1 ]]; then
