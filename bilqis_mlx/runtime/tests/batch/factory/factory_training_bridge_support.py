@@ -17,9 +17,12 @@ from bilqis_mlx.runtime.accepted_corrections import AcceptedRuntimeHost
 from bilqis_mlx.runtime.backbone_identity import execution_generation_digest
 from bilqis_mlx.runtime.bamf_bundle import (
     authenticate_bamf_candidate_feature_context,
+    authenticate_bamf_execution_feature_context,
     issue_initial_foundation_feature_authority,
     prepare_initial_generation,
+    publish_initial_generation,
 )
+from bilqis_mlx.runtime.bamf_bundle.admission import load_accepted_generation
 from bilqis_mlx.runtime.bamf_bundle.genesis.foundation import (
     initial_foundation_sidecars,
 )
@@ -45,6 +48,10 @@ from bilqis_mlx.semantics.atlas.feature_io import persist_feature_manifest
 
 
 class FactoryTrainingBridgeFixture(SourceBackboneTestBase):
+    # Strict C02→B11 integration requires a genuinely accepted current parent.
+    # Keep detached fixture consumers separate; migrate accepted-owner witnesses explicitly.
+    requires_accepted_training_parent = False
+
     def setUp(self):
         artifact = os.environ.get("BILQIS_A01_ATLAS_BUNDLE")
         if not artifact or not Path(artifact).is_dir():
@@ -62,10 +69,13 @@ class FactoryTrainingBridgeFixture(SourceBackboneTestBase):
         self.root = Path.cwd()
         self.context, _ = live_factory_context(
             self.root, (self.root / "vendor/legacy-v16").resolve())
-        self.candidate, _ = genesis_bundle(
-            self, self.snapshot, self.schema, self.artifact)
-        authenticated = authenticate_bamf_candidate_feature_context(
-            self.candidate, str(self.artifact))
+        if self.requires_accepted_training_parent:
+            authenticated = self._mount_accepted_training_parent()
+        else:
+            self.candidate, _ = genesis_bundle(
+                self, self.snapshot, self.schema, self.artifact)
+            authenticated = authenticate_bamf_candidate_feature_context(
+                self.candidate, str(self.artifact))
         self.feature_root = TemporaryDirectory()
         self.addCleanup(self.feature_root.cleanup)
         self.feature_receipt = persist_feature_manifest(
@@ -74,6 +84,18 @@ class FactoryTrainingBridgeFixture(SourceBackboneTestBase):
             self.candidate.retained_state.optimizer.parameters,
             spec=self.candidate.topology, extents=self.candidate.extents)
         self.feature_context = authenticated
+
+    def _mount_accepted_training_parent(self):
+        """Use the native B13 publication owner, not a detached candidate as parent."""
+        self.training_root = TemporaryDirectory(prefix="factory-training-accepted-")
+        self.addCleanup(self.training_root.cleanup)
+        run_dir = Path(self.training_root.name)
+        # Synthetic fixture reserve only; native publication still checks real disk.
+        publish_initial_generation(run_dir, self.production_genesis(), reserve_gib=2.0)
+        self.candidate = load_accepted_generation(run_dir)
+        self.context = self.accepted_source_context(run_dir)
+        return authenticate_bamf_execution_feature_context(
+            self.candidate, str(self.artifact), run_dir)
 
     def prepare(self, capability, seed, each):
         rows = tuple(self.context.draw_rows(
