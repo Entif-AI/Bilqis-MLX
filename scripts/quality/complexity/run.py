@@ -10,6 +10,10 @@ _HOW = f"{_TEACHER}/outcomes/test_incremental_replay.py"
 _REJECTION = f"{_TEACHER}/priority/rejection_projection/test_priority_rejection_projection_state.py"
 _CADENCE = f"{_TEACHER}/priority/cadence/test_active_grade_cadence_projection_store.py"
 _EVENT_COUNT = "bilqis_mlx/runtime/tests/custody/data_plane/test_event_index_count.py"
+_BASELINE_COVERAGE = (
+    "bilqis_mlx/runtime/tests/capability/factory/owner/comparable_baseline/"
+    "test_baseline_coverage_lookup_work.py"
+)
 
 # Explicit node IDs make removal, accidental deselection, and omitted scales fail.
 REQUIRED = (
@@ -27,6 +31,8 @@ REQUIRED = (
     f"{_EVENT_COUNT}::test_cardinality_counts_only_distinct_valid_identifiers_and_rebuilds",
     f"{_EVENT_COUNT}::test_pre_count_database_hydrates_once_without_invalidating_projection",
     f"{_EVENT_COUNT}::test_tail_transaction_rolls_back_cardinality_with_frontier_and_index",
+    *(f"{_BASELINE_COVERAGE}::test_baseline_coverage_identity_work_is_linear_in_history[{n}]"
+      for n in (32, 128, 512)),
 )
 
 
