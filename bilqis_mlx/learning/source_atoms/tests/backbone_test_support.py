@@ -1,6 +1,5 @@
 """Shared real-source B11 producer test setup."""
 from dataclasses import replace
-from unittest import TestCase
 
 import mlx.core as mx
 
@@ -16,12 +15,12 @@ from bilqis_mlx.learning.frame_embeddings.tests import test_public_formal_types 
 from bilqis_mlx.semantics.frame_adapters import public_formal_context
 from bilqis_mlx.semantics.frame_schema import FrameInstance
 from bilqis_mlx.semantics.tests.frame_adapters.helpers import SOURCE_ROOT
-from bilqis_mlx.learning.source_atoms.tests import test_encoding as fixtures
+from bilqis_mlx.learning.source_atoms.tests.encoding_test_support import SourceEncodingFixture
 
 
-class SourceBackboneTestBase(TestCase):
+class SourceBackboneTestBase(SourceEncodingFixture):
     def setUp(self):
-        fixtures.SourceEncodingTests.setUp(self)
+        super().setUp()
         projection, adapter = self._depth_context()
         framed = tuple(item for item in projection.envelopes
                        if type(item.frame) is FrameInstance)
