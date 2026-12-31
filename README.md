@@ -238,7 +238,8 @@ search](docs/specifications/structural_weakness_source_search.md) automatically;
 no new launch flags or checkpoint migration are required. For an explicitly
 attached macOS bounded disk image, see the
 [bounded run-volume disk budget](docs/specifications/bounded_run_disk_budget.md)
-for isolated launch settings and the independently protected host reserve.
+for isolated launch settings, the independently protected host reserve, and
+the explicitly isolated native owner-live C05 fixture invocation.
 
 ## Requirements
 
@@ -358,7 +359,11 @@ When a comparable full-school examination includes B.OR and B.XOR, candidate scr
 
 The [detached C05 source-draw diagnostics](docs/specifications/c05_source_draw_diagnostic_fixture.md) verify source-family/episode isolation against the canonical fresh-draw owner; they issue no retention authority.
 
+The [detached C05 baseline successor handoff](docs/specifications/c05_detached_baseline_fixture_handoff.md) verifies the ordinary owner-issued ledger through the native accepted publication boundary in a disposable fixture.
+
 ## Human training boundary
+
+The [detached native C05 acquisition witness](docs/specifications/c05_acquisition_witness_fixture.md) pins an initially wrong source-owned fixture row before its single teacher-selected candidate step; this is a disposable structural verification, not an ordinary trainer option.
 
 For an already accepted BAMF lineage, a conservative first owner session is:
 
