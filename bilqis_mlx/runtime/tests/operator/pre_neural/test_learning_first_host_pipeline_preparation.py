@@ -74,6 +74,22 @@ class LearningFirstHostPipelinePreparationTests(
         self.assertEqual(read_sources.call_count, 1)
         self.assertEqual(before, after)
 
+    def test_operand_swap_keeps_canonical_delivery(self):
+        parent, context, atlas, features, rows, delivery, generation = self._case()
+        with evidence_mode(strict=False), patch.dict("os.environ", BILQIS_SWAP_OPERANDS="1"):
+            batch = prepare_factory_training_batch(
+                context, parent, atlas, features, rows, generation,
+                capability="B.AND", delivery=delivery, requested_count=len(rows),
+                source_seed=12345, source_each=len(rows), optimizer_step_seed=7,
+                visit_provenance=visit_provenance("B.AND"),
+                teacher_strategy={"policy": "learning-first"},
+                learning_first_cache=LearningFirstPreparationCache())
+        self.assertIsNotNone(batch.gradient_rows)
+        self.assertEqual(rows, tuple(c.sources[0].source_row for c in batch.compiled_rows))
+        views = [c.sources[0].source_row for c in batch.gradient_rows]
+        self.assertEqual([r["gold"] for r in rows], [r["gold"] for r in views])
+        self.assertTrue(any(r["tokens"] != v["tokens"] for r, v in zip(rows, views)))
+
     def test_prepared_ahead_inputs_match_synchronous_learning_first_batch(self):
         parent, context, atlas_path, feature_path, rows, delivery, generation = self._case()
         with evidence_mode(strict=False):

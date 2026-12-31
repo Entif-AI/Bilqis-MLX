@@ -4542,6 +4542,15 @@ bound merely to make a regression pass. Static smells guide review but do not
 prove asymptotic complexity. The initial contracts cover the four measured
 regressions, not every possible future algorithm or GPU kernel.
 
+**Extension ([#1733](https://github.com/Entif-AI/Bilqis-MLX/issues/1733)).**
+The per-run event ledger tracks distinct indexed identifiers in the same
+transaction as the durable byte frontier and index mutations. Existing
+frontiers without this count hydrate once; new warm and append refreshes
+perform no full index count. The required predicate measures SQLite VM steps
+at 128, 256 and 512 historical events, and checks identity, duplicates,
+conflicts, rebuilds, legacy migration and rollback. See
+[`EVENT_LEDGER_CARDINALITY.md`](docs/architecture/EVENT_LEDGER_CARDINALITY.md).
+
 ## ADR-165 | 2026-12-26 | Experimental acquisition on comparable taught reference panels
 
 **Status:** Opt-in trial (#1740), not a change to the default retention policy.

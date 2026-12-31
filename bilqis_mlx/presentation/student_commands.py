@@ -70,6 +70,8 @@ def _run_cli(arguments, *, env=None):
 
 def initialize_student(root: Path, name: str) -> int:
     path = _run_dir(root, name)
+    from bilqis_mlx.runtime.disk import validate_bounded_runtime_paths
+    validate_bounded_runtime_paths(path, reserve_gib=100.0)
     backup = None
     if path.exists():
         if not path.is_dir() or (_pointer(path) is None
@@ -138,7 +140,7 @@ def resume_student(root: Path, args) -> int:
     for key, value in (
             ("BILQIS_REDUCED_LEARNING_RATE", "1"),
             ("BILQIS_TAUGHT_REFERENCE_PANEL", "1"),
-            ("BILQIS_REFERENCE_REHEARSAL", "0")):
+            ("BILQIS_REFERENCE_REHEARSAL", "1")):
         env.setdefault(key, value)
     flags = ["--human-run", "--resume", "--run-dir", str(path)]
     if args.profile_sampling:

@@ -21,7 +21,7 @@ from bilqis_mlx.runtime.factory_candidate_microbatch import (
 )
 from bilqis_mlx.runtime.factory_candidate_training import _resource_plan
 
-from .factory_training_bridge_support import FactoryTrainingBridgeFixture
+from ..factory_training_bridge_support import FactoryTrainingBridgeFixture
 
 
 class MentorDispatchContractTests(unittest.TestCase):

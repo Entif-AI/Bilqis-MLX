@@ -18,6 +18,24 @@ from bilqis_mlx.runtime.tests.admission.atlas.test_atlas_admission import _lease
 
 
 class AtlasAdoptionPublicationTests(AtlasAdoptionExecutorFixture, unittest.TestCase):
+    def test_bounded_admission_separates_sealed_reserve_from_staging_bytes(self):
+        from bilqis_mlx.runtime.bamf_bundle.vocabulary import admission
+        from bilqis_mlx.runtime.disk import RETAINED_DISK_RESERVE_BYTES, DiskBudgetExhausted
+
+        _parent, candidate = self._native_parent_and_candidate()
+        staged = self._a02_staged(
+            candidate, required_available_bytes=2048,
+            disk_reserve_bytes=RETAINED_DISK_RESERVE_BYTES)
+        host_free = RETAINED_DISK_RESERVE_BYTES + 2048
+        with patch.object(admission, "bounded_disk_configured", return_value=True), patch.object(
+                admission, "assert_headroom", return_value={"free_bytes": host_free}) as gate:
+            self.assertEqual(admission.require_staged_vocabulary_admission_headroom(
+                self.root, staged), host_free)
+            gate.assert_called_once_with(self.root, required_bytes=2048, reserve_gib=100.0)
+            gate.side_effect = DiskBudgetExhausted({"sufficient": False, "run_free_bytes": 1024})
+            with self.assertRaises(DiskBudgetExhausted):
+                admission.require_staged_vocabulary_admission_headroom(self.root, staged)
+
     def test_first_native_publish_rechecks_a02_resource_headroom_before_persistence(self):
         parent, candidate = self._native_parent_and_candidate()
         lease = replace(_lease(), run_identity=_accepted_lease_run_identity(

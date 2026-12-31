@@ -84,6 +84,7 @@ case "${1:-}" in
       bilqis_mlx/runtime/tests/model/parity/test_model_topology.py \
       bilqis_mlx/runtime/tests/model/test_topology_lifecycle.py \
       bilqis_mlx/runtime/tests/custody/test_state_archive.py \
+      bilqis_mlx/runtime/tests/custody/data_plane/inspection/test_quiescent_reader.py \
       bilqis_mlx/learning/_retention/tests/test_whole_student_retention.py \
       scripts/tests/test_release_version.py \
       scripts/tests/test_docs.py \
@@ -118,7 +119,10 @@ case "${1:-}" in
   native-witness)
     test_python -m unittest scripts.tests.bamf.test_checked_witness \
       scripts.tests.bamf.learning.test_safety_authority \
-      bilqis_mlx.runtime.tests.model.parity.test_mlx_memory
+      bilqis_mlx.runtime.tests.model.parity.test_mlx_memory \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_census \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_payload \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_stage
     test_python -m pytest -q \
       bilqis_mlx/runtime/tests/custody/bamf_bundle/contracts/genesis/test_foundation_initialization.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py

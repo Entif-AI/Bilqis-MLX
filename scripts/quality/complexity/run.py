@@ -11,6 +11,7 @@ _TEACHER = "bilqis_mlx/runtime/tests/teacher"
 _HOW = f"{_TEACHER}/outcomes/test_incremental_replay.py"
 _REJECTION = f"{_TEACHER}/priority/rejection_projection/test_priority_rejection_projection_state.py"
 _CADENCE = f"{_TEACHER}/priority/cadence/test_active_grade_cadence_projection_store.py"
+_EVENT_COUNT = "bilqis_mlx/runtime/tests/custody/data_plane/test_event_index_count.py"
 
 # Explicit node IDs make removal, accidental deselection, and omitted scales fail.
 REQUIRED = (
@@ -27,6 +28,11 @@ REQUIRED = (
     f"{_REJECTION}::test_legacy_and_strict_checkpoint_persistence_stay_eager",
     *(f"{_CADENCE}::test_v3_migration_indexes_history_once_and_ignores_exact_delayed_duplicates[{n}]"
       for n in (16, 32, 64)),
+    *(f"{_EVENT_COUNT}::test_event_index_refresh_work_is_independent_of_history[{n}]"
+      for n in (128, 256, 512)),
+    f"{_EVENT_COUNT}::test_cardinality_counts_only_distinct_valid_identifiers_and_rebuilds",
+    f"{_EVENT_COUNT}::test_pre_count_database_hydrates_once_without_invalidating_projection",
+    f"{_EVENT_COUNT}::test_tail_transaction_rolls_back_cardinality_with_frontier_and_index",
 )
 
 
