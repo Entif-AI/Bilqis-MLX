@@ -148,6 +148,31 @@ class BaselineCoverage:
             if capability != target_capability)
 
 
+def _coverage_buckets(
+        ledger: BaselineLedger,
+        capabilities: tuple[str, ...]) -> dict[str, list[BaselineComparisonIdentity]] | None:
+    # Single-capability coverage needs no index. Non-native string subclasses
+    # may define equality differently from exact text; preserve the ledger's
+    # existing equality scan for those in-memory callers.
+    if len(capabilities) == 1 or any(type(capability) is not str for capability in capabilities):
+        return None
+    buckets = {capability: [] for capability in capabilities}
+    for measurement in ledger.measurements:
+        comparison = measurement.comparison
+        if type(comparison.capability_id) is not str:
+            return None
+        bucket = buckets.get(comparison.capability_id)
+        if bucket is not None:
+            bucket.append(comparison)
+    return buckets
+
+
+def _has_comparable_measurement(
+        history: list[BaselineComparisonIdentity],
+        identity: BaselineComparisonIdentity) -> bool:
+    return sum(comparison == identity for comparison in history) != 0
+
+
 def baseline_coverage(
         ledger: BaselineLedger,
         epoch: BaselineComparisonEpoch,
@@ -160,9 +185,15 @@ def baseline_coverage(
     if (not capabilities or len(set(capabilities)) != len(capabilities)
             or not groups):
         _invalid("BAMF_C05_BASELINE_COVERAGE_INPUT_INVALID")
-    measured = tuple(
-        capability for capability in capabilities
-        if ledger.state_for(epoch.identity(capability)) is not BaselineLifecycleState.UNMEASURED)
+    buckets = _coverage_buckets(ledger, capabilities)
+    if buckets is None:
+        measured = tuple(
+            capability for capability in capabilities
+            if ledger.state_for(epoch.identity(capability)) is not BaselineLifecycleState.UNMEASURED)
+    else:
+        measured = tuple(
+            capability for capability in capabilities
+            if _has_comparable_measurement(buckets[capability], epoch.identity(capability)))
     measured_set = set(measured)
     unmeasured = tuple(capability for capability in capabilities if capability not in measured_set)
     denominators = tuple(

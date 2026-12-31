@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from bilqis_mlx.semantics.domains import contract_digest
 
-from ..baseline.lifecycle import BaselineLedger
+from ..baseline.accepted_snapshot import current_baseline_evidence
 from ..capability_evaluation import _invalid
 from .protection_plan import (
     ProtectionEdge,
@@ -194,14 +194,14 @@ def bind_retention_protection_plan(cache, release, parent, evidence_stage):
     )
 
     cache = require_accepted_execution_cache(cache)
-    ledger = BaselineLedger.from_optional_record(parent.baseline_evidence)
+    ledger, ledger_sha256 = current_baseline_evidence(cache, parent, include_digest=True)
     policy_sha256 = policy_epoch_sha256(evidence_stage)
     rubric_sha256 = _rubric_sha256(release)
     correction_sha256 = contract_digest(parent.correction_frontier)
     evaluation_sha256 = contract_digest(parent.evaluation_contract)
     retained_evidence_sha256 = contract_digest({
         "schema": "bilqis.mlx.c05-retained-evidence-generation/v1",
-        "baseline_ledger_sha256": ledger.digest,
+        "baseline_ledger_sha256": ledger_sha256,
         "correction_frontier_sha256": correction_sha256,
         "evaluation_contract_sha256": evaluation_sha256,
         "source_authority_registry_sha256":

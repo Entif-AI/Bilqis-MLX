@@ -106,6 +106,8 @@ case "${1:-}" in
       bilqis_mlx/factory/tests/curriculum/test_historical_generalization.py \
       bilqis_mlx/runtime/tests/operator/test_admission.py \
       bilqis_mlx/runtime/tests/operator/test_admission_cold_readback.py \
+      bilqis_mlx/presentation/operator_cli/tests/test_sampling_profile.py \
+      bilqis_mlx/presentation/operator_cli/tests/test_sampling_route_geometry.py \
       scripts/tests/tooling/test_pre_push_ci.py
     ;;
   semantic-plan)
@@ -122,9 +124,12 @@ case "${1:-}" in
     test_python -m unittest scripts.tests.bamf.test_checked_witness \
       scripts.tests.bamf.learning.test_safety_authority \
       bilqis_mlx.runtime.tests.model.parity.test_mlx_memory \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_accepted_hydration_reuse.AcceptedHydrationReuseTests.test_baseline_snapshot_is_owned_by_exact_hydrated_parent_and_retires \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_accepted_hydration_reuse.AcceptedHydrationReuseTests.test_new_generation_hydrates_once_and_cold_reset_rechecks_lineage \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_census \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_payload \
-      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_stage
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_stage \
+      bilqis_mlx.presentation.operator_cli.tests.test_sampling_route_geometry_native
     test_python -m pytest -q \
       bilqis_mlx/runtime/tests/custody/bamf_bundle/contracts/genesis/test_foundation_initialization.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py \
