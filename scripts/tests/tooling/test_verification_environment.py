@@ -25,7 +25,15 @@ class VerificationEnvironmentTests(unittest.TestCase):
             self.assertEqual(first, installed_identity((tool,), distributions=[dist], byte_limit=32))
             file.write_bytes(b"other")
             self.assertNotEqual(first, installed_identity((tool,), distributions=[dist], byte_limit=32))
-            self.assertIsNone(installed_identity((tool,), distributions=[dist], byte_limit=4))
+            refusals = []
+            self.assertIsNone(installed_identity((tool,), distributions=[dist], byte_limit=4,
+                                                 on_refusal=refusals.append))
+            self.assertEqual(refusals, ["installed-byte-budget-exceeded"])
+            dist.files = None
+            refusals.clear()
+            self.assertIsNone(installed_identity((tool,), distributions=[dist],
+                                                 on_refusal=refusals.append))
+            self.assertEqual(refusals, ["installed-distribution-metadata-unavailable"])
 
     def test_retry_requires_fresh_evidence(self):
         with patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "GITHUB_RUN_ATTEMPT": "2",
