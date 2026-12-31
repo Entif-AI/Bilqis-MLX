@@ -72,7 +72,11 @@ with one measurement. Two warm reads returned the exact same typed ledger
 object and existing digest, with zero extra parses and zero extra digest
 calls. All original acquisition/accepted capability-support assertions passed.
 The existing fixture prerequisites are now merged via #1787, #1791 and #1794.
-The exact runtime and witness source bytes remain identical to that combined
-qualification; current integration only reconciles the merged fixture
-documentation and generated catalog. See the
+The snapshot owner, its three consumers and native witness source bytes
+remain identical to that combined qualification. The later merged
+[#1786 comparable coverage index](comparable_baseline_coverage.md) is an
+independently qualified, separate lookup change in the baseline currentness
+owner; it preserves the complete comparable-identity equality and does not
+change the snapshot owner or its validation. The exact native witness above
+identifies its actual source before that coverage-index integration. See the
 [actual native evidence receipt](https://github.com/Entif-AI/Bilqis-MLX/issues/1793#issuecomment-8258094445).
