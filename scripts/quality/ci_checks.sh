@@ -126,7 +126,9 @@ case "${1:-}" in
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_stage
     test_python -m pytest -q \
       bilqis_mlx/runtime/tests/custody/bamf_bundle/contracts/genesis/test_foundation_initialization.py \
-      bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py
+      bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py \
+      bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_candidate_learning_diagnostics.py \
+      bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_candidate_supervision_diagnostics.py
     test_python -m scripts.quality.learning.safety
     ;;
   readiness)

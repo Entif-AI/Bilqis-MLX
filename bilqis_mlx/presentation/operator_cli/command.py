@@ -2,7 +2,9 @@
 from __future__ import annotations
 from contextlib import nullcontext
 from pathlib import Path
+import os
 import sys
+from bilqis_mlx.runtime.learning_diagnostics import FLAG, session as learning_diagnostics_session
 from bilqis_mlx.errors import BilqisError
 from .settings import GRADE_A_MANIFEST, ROOT
 from .inspection import _print_status, status
@@ -219,7 +221,12 @@ def main(argv=None):
         if args.action == "train" and args.human_run and not args.dry_run
         else nullcontext()
     )
-    with interrupt_guard:
+    diagnostics = (
+        args.action == "train" and args.human_run and not args.dry_run
+        and not args.strict_mode and os.environ.get(FLAG) == "1")
+    diagnostics_guard = learning_diagnostics_session(
+        args.run_dir, enabled=True) if diagnostics else nullcontext()
+    with interrupt_guard, diagnostics_guard:
         if (args.action == "train" and args.human_run and not args.dry_run
                 and args.profile_sampling):
             from bilqis_mlx.profiling import diagnostic_profile

@@ -2,6 +2,7 @@
 from dataclasses import dataclass, replace
 import os
 from weakref import WeakKeyDictionary
+from bilqis_mlx.runtime.learning_diagnostics import target as diagnostic_target
 
 from bilqis_mlx.runtime._factory_retention_support import (
     C05_PROBE_EACH, _cohort, _instruments,
@@ -174,7 +175,8 @@ def prepare_factory_target_preflight(
         source_sha256=plan.source_sha256)
     solver, generation = factory_complete_solver(
         source_context, parent, artifact_path, instruments, execution_cache=cache)
-    assessment = evaluate_capabilities(solver, cohort, generation)
+    with diagnostic_target("parent", cohort, generation):
+        assessment = evaluate_capabilities(solver, cohort, generation)
     issued = ProspectiveTarget(
         _binding(parent, cache, release, plan, target_plan), seed,
         rows, assessment, coverage, epoch.identity(target), identity, cadence, journal_ordinal,
