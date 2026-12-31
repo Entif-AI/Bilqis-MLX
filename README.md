@@ -358,6 +358,8 @@ When a comparable full-school examination includes B.OR and B.XOR, candidate scr
 
 ## Human training boundary
 
+The [detached native C05 acquisition witness](docs/specifications/c05_acquisition_witness_fixture.md) pins an initially wrong source-owned fixture row before its single teacher-selected candidate step; this is a disposable structural verification, not an ordinary trainer option.
+
 For an already accepted BAMF lineage, a conservative first owner session is:
 
 ~~~bash
