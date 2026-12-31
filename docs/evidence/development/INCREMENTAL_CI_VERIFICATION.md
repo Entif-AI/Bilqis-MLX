@@ -166,3 +166,10 @@ was unchanged after execution, including all retained source bytes, modes and
 paths. The independent actual process-tree governor observed 3.785 GB peak
 with no trip. These measurements qualify the isolated predicate on the local
 Mac; the realized hosted warm hit remains to be observed.
+
+The later owner-merged stable route-admission metadata change (#1763) is
+included in the current source frontier. It leaves the test-local command
+and projection contract unchanged; an earlier projected witness receipt
+cannot be reused for those changed runtime bytes. The current-head local
+mandatory gate exercises the mounted test on the actual new base, and the
+first hosted execution qualifies the current projection before any reuse.
