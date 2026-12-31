@@ -40,8 +40,7 @@ class FactorySourceDrawAdversarialTests(unittest.TestCase):
 
         root = ROOT
         source_root = SOURCE_ROOT.resolve()
-        if not source_root.is_dir():
-            self.skipTest("pinned legacy source fixture is not mounted")
+        self.assertTrue(source_root.is_dir(), "tracked pinned legacy source fixture is required")
         source, _ = live_factory_context(root, source_root)
         taught = source.draw_rows(seed=46117, capability="B.IDBOOLOPS", each=1)
         self.assertEqual(
