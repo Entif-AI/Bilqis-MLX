@@ -75,7 +75,7 @@ def validate_task_plan_custody(
     from bilqis_mlx.runtime.task_goal_readout import task_goal_route_decisions
 
     authority.__post_init__()
-    route = task_goal_route_decisions(authority.goal)
+    route = task_goal_route_decisions(authority.goal, binding=authority.binding)
     expected_refinement = refinement_request_disposition(authority.goal)
     if (answer_plan.refinement_request != expected_refinement
             or (answer_plan.route_only and answer_plan.decisions != route)

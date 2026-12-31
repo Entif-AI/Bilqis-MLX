@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from bilqis_mlx.errors.model import BilqisError
-from bilqis_mlx.runtime.factory_retention_owner import C05_MAX_FRESH_DRAWS, _fresh_rows
+from bilqis_mlx.runtime._factory_retention_support import C05_MAX_FRESH_DRAWS, _fresh_rows
 from bilqis_mlx.runtime.source_execution import _source_family
 from bilqis_mlx.runtime.tests.capability.factory.retention.diagnostics import (
     factory_retention_target_diagnostic as diagnostic,
@@ -26,14 +26,21 @@ def _rows(prefix):
 
 
 class FactorySourceDrawAdversarialTests(unittest.TestCase):
+    def test_detached_lesson_diagnostic_imports(self):
+        from bilqis_mlx.runtime.tests.capability.factory.retention.diagnostics import (
+            factory_retention_lesson_diagnostic,
+        )
+        self.assertTrue(callable(factory_retention_lesson_diagnostic.diagnose_factory_retention_lesson))
+
     def test_real_source_family_overlap_fails_closed_across_redraws(self):
         from bilqis_mlx.runtime.tests.capability.factory.retention.factory_retention_live_support import (
             live_factory_context,
         )
-        root = Path(__file__).resolve().parents[5]
-        source_root = (root / "vendor/legacy-v16").resolve()
-        if not source_root.is_dir():
-            self.skipTest("pinned legacy source fixture is not mounted")
+        from bilqis_mlx.semantics.tests.frame_adapters.helpers import ROOT, SOURCE_ROOT
+
+        root = ROOT
+        source_root = SOURCE_ROOT.resolve()
+        self.assertTrue(source_root.is_dir(), "tracked pinned legacy source fixture is required")
         source, _ = live_factory_context(root, source_root)
         taught = source.draw_rows(seed=46117, capability="B.IDBOOLOPS", each=1)
         self.assertEqual(
