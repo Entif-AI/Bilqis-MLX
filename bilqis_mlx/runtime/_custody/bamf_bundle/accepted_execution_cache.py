@@ -11,7 +11,7 @@ from .accepted_hydration import (
     new_publication_parent, require_current_hydration,
     require_publication_parent_locked,
 )
-from .execution_cache import _new_execution_cache
+from .execution_cache import AcceptedExecutionCache, _new_execution_cache
 from .publication import _pointer_read_lock, _read_pointer
 from .records import invalid
 
@@ -204,6 +204,33 @@ class _ExecutionCacheRuntime:
             _require_execution_entry(retained, registry)
         return cache
 
+    def baseline_snapshot(self, cache, parent):
+        """Return a projection only from the exact process-owned hydration."""
+        if type(cache) is not AcceptedExecutionCache:
+            return None
+        if cache._run_dir is None:
+            invalid("B13_EXECUTION_CACHE_REQUIRED")
+        key = str(cache._run_dir)
+        with self.lock:
+            entry = self.executions.get(key)
+            if (entry is None or entry.cache is not cache
+                    or self.hydrations.get(key) is not entry.hydration):
+                invalid("B13_EXECUTION_CACHE_REQUIRED")
+            hydration = entry.hydration
+            if (hydration.student is not parent
+                    or cache.run_id != parent.run_id
+                    or cache.generation != parent.generation
+                    or cache.accepted_manifest_sha256 != hydration.manifest_sha256
+                    or cache._candidate_identity_sha256 != hydration.candidate_identity_sha256
+                    or cache.generation_binding != entry.generation_binding):
+                invalid("B13_CURRENTNESS_PARENT_DRIFT")
+            transaction = cache._currentness_transaction
+            if (transaction is not None
+                    and (getattr(transaction, "_parent", None) is not parent
+                         or getattr(transaction, "_cache", None) is not cache)):
+                invalid("B13_CURRENTNESS_TRANSACTION_DRIFT")
+            return hydration.baseline_snapshot
+
     def load(self, run_dir: Path):
         return self.current_hydration(run_dir).student
 
@@ -264,7 +291,7 @@ def _make_execution_cache_runtime():
         runtime.load_with_pointer_if_cached, runtime.reset_for_tests,
         runtime.bind_publication_parent, runtime.bind_publication_parent_locked,
         runtime.require_publication_parent_locked, runtime.bind_feature_context,
-        runtime.load_feature_context, runtime.accepted_publication,
+        runtime.load_feature_context, runtime.accepted_publication, runtime.baseline_snapshot,
     )
 
 
@@ -280,11 +307,12 @@ def _make_execution_cache_runtime():
     bind_accepted_execution_feature_context,
     load_accepted_generation_with_feature_context,
     _accepted_execution_publication,
+    accepted_baseline_snapshot,
 ) = _make_execution_cache_runtime()
 
 
 __all__ = (
-    "AcceptedPublicationParent", "bind_accepted_execution_cache",
+    "AcceptedPublicationParent", "accepted_baseline_snapshot", "bind_accepted_execution_cache",
     "bind_accepted_execution_feature_context",
     "bind_accepted_publication_parent", "load_accepted_generation",
     "load_accepted_generation_with_feature_context",

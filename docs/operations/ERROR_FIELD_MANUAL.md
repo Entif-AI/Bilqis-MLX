@@ -2090,7 +2090,7 @@ Aliases/events: `SCHOOL_AUTONOMY_SAFE_HOLD`
 
 ## Legacy raw-string debt
 
-Current production scan: **2092** raw raises across **303** files. The baseline gate permits only reduction.
+Current production scan: **2101** raw raises across **304** files. The baseline gate permits only reduction.
 
 | Legacy code/prefix | Raises | Files |
 | --- | ---: | --- |
@@ -2318,6 +2318,15 @@ Current production scan: **2092** raw raises across **303** files. The baseline 
 | `C05 source-owned step did not execute exactly once` | 1 | `bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_candidate_support.py` |
 | `C05 target diagnostic capability is not admitted` | 1 | `bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/factory_retention_target_diagnostic.py` |
 | `C05 target diagnostic training authority drift` | 1 | `bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/factory_retention_target_diagnostic.py` |
+| `C05_BOUND_FIXTURE_ADMISSION_CHANGED` | 1 | `bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py` |
+| `C05_BOUND_FIXTURE_ADMISSION_REQUIRED` | 1 | `bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py` |
+| `C05_BOUND_FIXTURE_ALREADY_ADMITTED` | 1 | `bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py` |
+| `C05_BOUND_FIXTURE_CUSTODY_INVALID` | 1 | `bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py` |
+| `C05_BOUND_FIXTURE_DATABASE_CHANGED` | 1 | `bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py` |
+| `C05_BOUND_FIXTURE_DATABASE_INVALID` | 1 | `bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py` |
+| `C05_BOUND_FIXTURE_DATABASE_NOT_PRIVATE` | 1 | `bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py` |
+| `C05_BOUND_FIXTURE_PATH_INVALID` | 1 | `bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py` |
+| `C05_BOUND_FIXTURE_RUN_INVALID` | 1 | `bilqis_mlx/runtime/tests/capability/factory/retention/live/owner_live_disk_fixture.py` |
 | `C06 Factory C05 rejected labeled candidate` | 1 | `bilqis_mlx/runtime/tests/model/salience/retained_publication_witness.py` |
 | `C09 hold` | 1 | `bilqis_mlx/runtime/tests/teacher/priority/test_priority_execution.py` |
 | `C16_2C_MLX_MEMORY_PRESSURE free_percent=` | 1 | `bilqis_mlx/runtime/tests/capability/factory/owner/c16_2c_resource_preflight.py` |
