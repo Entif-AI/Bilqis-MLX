@@ -46,6 +46,33 @@ pays for one typed snapshot. The deterministic three-history-scale fixture
 digests. Additional tests cover each comparison field, malformed types and
 record shapes, history/order/append drift, raw mutation during and after capture,
 lawful equivalent and nonnative representations, owner mismatch and cold owner
-retirement. The older sample remains too small to infer end-to-end trainer
-throughput. A real native source-owned nonempty accepted baseline qualification
-remains required before marking this slice Ready.
+retirement.
+
+The pure Python synthetic ledger reading benchmark used identical native
+records, seven interleaved groups of twelve calls, and median milliseconds
+per call, before the capture hardening (unchanged warm matching path):
+
+| History records | Parse plus digest | Warm owner snapshot |
+| ---: | ---: | ---: |
+| 32 | 0.610 | 0.106 |
+| 128 | 2.419 | 0.423 |
+| 512 | 9.721 | 1.659 |
+
+This measures the baseline read/digest path alone.
+
+The real detached native source-owned nonempty accepted baseline qualification
+passed one actual synthetic test in 74.099 seconds, zero skips, on independently
+reviewed integration
+`f5593771f6a9c65ebd9708badd939306cd6e6af0` / tree
+`a477a082f3c9e9497fd33ef36df2a97c60b937ca`. C05 accepted one original
+teacher-owned update and B13 published generation 1, optimizer step 1,
+manifest `f957e5e41630a3de2e5cf327c8460063daa65b88beace402d0c80f51b2df4f41`,
+owner ledger `ac13a3b71710f764466542b75d48919f212f63d9ccf2d38aadf82e436ffce13e`
+with one measurement. Two warm reads returned the exact same typed ledger
+object and existing digest, with zero extra parses and zero extra digest
+calls. All original acquisition/accepted capability-support assertions passed.
+The existing fixture prerequisites are now merged via #1787, #1791 and #1794.
+The exact runtime and witness source bytes remain identical to that combined
+qualification; current integration only reconciles the merged fixture
+documentation and generated catalog. See the
+[actual native evidence receipt](https://github.com/Entif-AI/Bilqis-MLX/issues/1793#issuecomment-8258094445).
