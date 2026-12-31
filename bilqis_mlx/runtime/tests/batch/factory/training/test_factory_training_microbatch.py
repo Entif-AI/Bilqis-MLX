@@ -121,6 +121,8 @@ class MentorDispatchContractTests(unittest.TestCase):
 
 
 class FactoryTrainingMicrobatchTests(FactoryTrainingBridgeFixture):
+    requires_accepted_training_parent = True
+
     def test_mentor_influence_preserves_gold_loss_and_uses_weighted_microbatch(self):
         rows, prepared = self.prepare("B.AND", 37129, 4)
         resource_plan, _ = _resource_plan(prepared, self.candidate, None)
