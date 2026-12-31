@@ -106,6 +106,8 @@ case "${1:-}" in
       bilqis_mlx/factory/tests/curriculum/test_historical_generalization.py \
       bilqis_mlx/runtime/tests/operator/test_admission.py \
       bilqis_mlx/runtime/tests/operator/test_admission_cold_readback.py \
+      bilqis_mlx/presentation/operator_cli/tests/test_sampling_profile.py \
+      bilqis_mlx/presentation/operator_cli/tests/test_sampling_route_geometry.py \
       scripts/tests/tooling/test_pre_push_ci.py
     ;;
   semantic-plan)
@@ -122,7 +124,8 @@ case "${1:-}" in
       bilqis_mlx.runtime.tests.model.parity.test_mlx_memory \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_census \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_payload \
-      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_stage
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_stage \
+      bilqis_mlx.presentation.operator_cli.tests.test_sampling_route_geometry_native
     test_python -m pytest -q \
       bilqis_mlx/runtime/tests/custody/bamf_bundle/contracts/genesis/test_foundation_initialization.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py

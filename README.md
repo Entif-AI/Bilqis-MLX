@@ -166,7 +166,7 @@ support `--help`. Use `npm run train -- --help` for the direct parser.
 | `--reserve-gib N` | 100 | 100 | Free disk reserve in GiB. |
 | `--memory-ceiling-gib N` | 12 | 12 | Memory governor ceiling in GiB, maximum 16. |
 | `--retention-mastery-debt-min-utility X` | 0 | 0.05 | A regression-bearing trade must exceed this normalized utility. Zero still requires positive utility. |
-| `--profile-sampling` | on | off | Enable diagnostic probes and sample stacks every 50 ms for up to 120 seconds. Use `--no-profile-sampling` on the short launcher or omit the flag on the direct CLI. Memory protection stays active. |
+| `--profile-sampling` | on | off | Enable diagnostic probes and sample stacks every 50 ms for up to 120 seconds, including [sample-weighted route geometry](docs/architecture/ROUTE_GEOMETRY_SAMPLING.md). Use `--no-profile-sampling` on the short launcher or omit the flag on the direct CLI. Memory protection stays active. |
 | `--strict-mode` | off | off | Enable additional custody, provenance and currentness checks. Held-out generalization remains measurement only. |
 
 ### Direct CLI and advanced settings

@@ -31,8 +31,9 @@ class SamplingProfileTests(unittest.TestCase):
                        "_learning_first_value_and_grad_impl", {}, batch)
         with patch.object(sampling_profile.sys, "_current_frames",
                           return_value={1: gradient, 2: scalar, 3: route}):
-            stack, geometry = sampling_profile._stack(1)
+            stack, geometry, route_geometry = sampling_profile._stack(1)
             self.assertEqual(geometry, (32, 4, 8, "cold"))
+            self.assertEqual(route_geometry, ())
             self.assertEqual(stack[-1][1], "_materialize_gradient")
             self.assertEqual(sampling_profile._stack(2)[1], (32, 4, 1, None))
             self.assertIsNone(sampling_profile._stack(3)[1])
@@ -51,7 +52,7 @@ class SamplingProfileTests(unittest.TestCase):
         stack = (("/runtime/atlas_model_microbatch.py", "_materialize_gradient", 149),)
         stats = {"entries": 2, "hits": 11, "misses": 5}
         with tempfile.TemporaryDirectory() as temp, redirect_stderr(io.StringIO()), \
-                patch.object(sampling_profile, "_stack", return_value=(stack, geometry)), \
+                patch.object(sampling_profile, "_stack", return_value=(stack, geometry, None)), \
                 patch.object(sampling_profile, "_route_compile_cache_stats", return_value=stats):
             path = Path(temp) / "profile.json"
             sampling_profile._collect(path, 1, Event(), interval=0.005, duration=0.035)
@@ -86,8 +87,8 @@ class SamplingProfileTests(unittest.TestCase):
         sampled = Event()
         original = sampling_profile._stack
 
-        def observe(thread_id):
-            stack = original(thread_id)
+        def observe(thread_id, route_observer):
+            stack = original(thread_id, route_observer)
             sampled.set()
             return stack
 
@@ -109,6 +110,8 @@ class SamplingProfileTests(unittest.TestCase):
             self.assertGreaterEqual(report["samples"], 1)
             self.assertEqual(report["gradient_batch_samples"], [])
             self.assertIn("compiled_route_cache", report)
+            self.assertEqual(report["route_geometry_samples"], [])
+            self.assertEqual(report["route_geometry_unmeasured_samples"], 0)
             self.assertTrue(any(frame[1].endswith("simulate_training")
                 for stack in report["stacks"] for frame in stack["frames"]))
 
