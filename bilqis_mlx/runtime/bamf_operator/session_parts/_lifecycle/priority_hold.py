@@ -144,10 +144,19 @@ def priority_hold_result(
             f"next {evidence.final_action}",
         )
         refresh("Activating next grade")
-        if not adopt_successor(
+        try:
+            advanced = adopt_successor(
                 Path(run_dir), context,
                 certification_receipt_sha256=certification.receipt.receipt_sha256,
-                reserve_gib=reserve_gib):
+                reserve_gib=reserve_gib)
+        except BilqisError as error:
+            if error.spec is not SCHOOL.BAMF_ATLAS_ADMISSION.ACCEPTED_LEASE_REQUIRED:
+                raise
+            emit_progress(progress, "Certified successor requires a signed Atlas "
+                          "admission scope; retained learner state is unchanged. "
+                          "Enroll an authorized scope before resuming.")
+            return BamfPreparedVisit("ADMISSION_LEASE_REQUIRED", parent, selection=selection)
+        if not advanced:
             emit_progress(
                 progress, "grade certification succeeded; successor admission "
                 "did not advance C07/B13")

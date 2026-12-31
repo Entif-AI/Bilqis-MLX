@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+from random import Random
 
 from bilqis_mlx.factory.teaching import optional_teaching_rows
 from bilqis_mlx.runtime.source_execution import source_content_digest
@@ -109,12 +111,22 @@ def priority_source_request(
     source_family_id = (
         offer.source_family_id
         if target_batch is None else authority.source_family_id)
+    content_sha = authority.content_sha256
+    if os.environ.get("BILQIS_SHUFFLE_QUESTIONS") == "1":
+        from .session_parts.evidence_mode import strict_mode_enabled
+        if not strict_mode_enabled():
+            if source_content_digest(rows) != content_sha:
+                _invalid("BAMF_SOURCE_PREFETCH_SOURCE_DRIFT")
+            rows = list(rows)
+            Random(f"questions/v1:{selection.visit.identity.visit_id}:{ordinal}").shuffle(rows)
+            rows = tuple(rows)
+            content_sha = source_content_digest(rows)
     content_binding = {
         "release_sha256": offer.release_sha256, "capability": offer.capability_id,
         "source_seed": seed, "source_each": offer.source_each,
         "source_family_id": source_family_id,
         "source_binding_digest": offer.source_binding_digest,
-        "source_content_sha256": authority.content_sha256,
+        "source_content_sha256": content_sha,
         "teaching_enrichment_sha256": contract_digest(enrichment),
         "rehearsal_plan_sha256": None if rehearsal_plan is None else rehearsal_plan.identity,
         "rehearsal_rows_sha256": contract_digest({"rows": role_rows, "bindings": bindings}),

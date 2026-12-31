@@ -38,7 +38,7 @@ from bilqis_mlx.semantics.frame_compiler import (
     PositionKind, prefix_inventory_evidence_digest, prefix_inventory_handle,
 )
 
-from .factory_training_bridge_support import FactoryTrainingBridgeFixture
+from ..factory_training_bridge_support import FactoryTrainingBridgeFixture
 
 
 class FactoryTrainingBridgeTests(FactoryTrainingBridgeFixture):

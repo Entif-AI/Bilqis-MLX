@@ -118,20 +118,25 @@ class DataPlaneStoreMixin:
                     "sha256,pack_id,pack_offset,raw_bytes,compressed_bytes) VALUES(?,?,?,?,?)",
                     (digest, pack_id, offset, len(raw), len(payload)))
 
-    def get_object(self, digest: str) -> bytes:
+    def get_object(self, digest: str, *, max_raw_bytes: int | None = None) -> bytes:
         with self._lock:
             archived = self._db.execute(
                 "SELECT pack_id,pack_offset,raw_bytes,compressed_bytes "
                 "FROM archived_objects WHERE sha256=?", (digest,)).fetchone()
             if archived is not None:
+                limits = {} if max_raw_bytes is None else {"max_raw_bytes": max_raw_bytes}
                 return self._archive_read("objects", *archived[:2], digest,
-                                          archived[2], archived[3])
+                                          archived[2], archived[3], **limits)
             row = self._db.execute(
                 "SELECT payload,raw_bytes FROM objects WHERE sha256=?", (digest,)
             ).fetchone()
         if row is None:
             raise ValueError(_error(DataPlaneError.OBJECT_MISSING, digest))
-        raw = zlib.decompress(row[0])
+        if max_raw_bytes is None:
+            raw = zlib.decompress(row[0])
+        else:
+            from .archive import _bounded_decompress
+            raw = _bounded_decompress(row[0], row[1], max_raw_bytes)
         if len(raw) != row[1] or hashlib.sha256(raw).hexdigest() != digest:
             raise ValueError(_error(DataPlaneError.OBJECT_CORRUPTED, digest))
         return raw

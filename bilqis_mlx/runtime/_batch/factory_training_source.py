@@ -191,12 +191,17 @@ def _prepare_learning_first_model_sources(authenticated, source_rows):
 
 def _bind_learning_first_rows(
         source_context, candidate, authenticated, training, source_rows, profile, *,
-        source_seed, source_each):
+        source_seed, source_each, presentations=None, originals=None):
     """Bind neural rows without B11 source-execution or artifact-owner authority."""
     active_semantic_rows = bind_candidate_active_semantic_rows(candidate, authenticated)
     compiled_rows = []
     for index, item in enumerate(source_rows):
+        if presentations is not None and index not in presentations:
+            compiled_rows.append(originals[index])
+            continue
         prefix = training.rows[index].model_input.prefix
+        if presentations is not None:
+            item, prefix = presentations[index]
         config = (item.config if item.projection is None
                   else replace(item.config, approved=item.projection))
         rows = CompiledFrameRows(
@@ -296,3 +301,28 @@ def _prepare_factory_source_rows(source_context, authenticated, rows, *, capabil
                 item.source_witness, item.formal_projection,
                 item.formal_frontier)) for item in source_rows)
     return adapter, manifest, profile, source_rows
+
+def operand_training_rows(context, candidate, authenticated, training, sources, originals,
+                          source_seed, source_each, step_seed):
+    """Build optional gradient-only views. Receipts and adviser weights use originals."""
+    from bilqis_mlx.factory.adapters import operand_presentation
+    from .learning_first_source import prepare_learning_first_source_rows
+
+    indices, views = [], []
+    for index, (source, lesson) in enumerate(zip(sources, training.rows, strict=True)):
+        if not lesson.provenance.source_row_content_sha256:
+            continue
+        view = operand_presentation(source.row, context.source_root, source.source_graph, step_seed)
+        if view is not source.row:
+            indices.append(index)
+            views.append(view)
+    if not views:
+        return None
+    items = prepare_learning_first_source_rows(
+        context, authenticated, views, source_seed=source_seed, source_each=source_each)
+    models = _prepare_learning_first_model_sources(authenticated, items)
+    presentations = {index: (item, model.prefix)
+                     for index, item, model in zip(indices, items, models, strict=True)}
+    return _bind_learning_first_rows(
+        context, candidate, authenticated, training, sources, None, source_seed=source_seed,
+        source_each=source_each, presentations=presentations, originals=originals)
