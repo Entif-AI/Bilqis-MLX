@@ -238,7 +238,8 @@ search](docs/specifications/structural_weakness_source_search.md) automatically;
 no new launch flags or checkpoint migration are required. For an explicitly
 attached macOS bounded disk image, see the
 [bounded run-volume disk budget](docs/specifications/bounded_run_disk_budget.md)
-for isolated launch settings and the independently protected host reserve.
+for isolated launch settings, the independently protected host reserve, and
+the explicitly isolated native owner-live C05 fixture invocation.
 
 ## Requirements
 

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import patch
 
 from bilqis_mlx.learning.atlas_acceptance import candidate_identity_digest
 from bilqis_mlx.learning.atlas_candidate import resolve_candidate
@@ -36,6 +35,7 @@ from bilqis_mlx.runtime.tests.capability.factory.retention.factory_retention_liv
     C05_GENESIS_SEED, HP,
 )
 from .owner_live_candidate_support import TARGET
+from .owner_live_disk_fixture import fixture_publication_budget
 from bilqis_mlx.runtime.tests.custody.bamf_bundle.genesis_authority_fixtures import (
     issue_factory_authority,
 )
@@ -72,11 +72,8 @@ def _initialize_generation(run_dir: Path, source_context, snapshot, artifact):
             foundation_features=features,
             delivery_events=({
                 "event": "FACTORY_C05_GENESIS", "optimizer_step": 0},))
-        with patch(
-            "bilqis_mlx.runtime.bamf_bundle.codec.assert_headroom",
-            return_value=None,
-        ):
-            publish_initial_generation(run_dir, prepared, reserve_gib=0.)
+        with fixture_publication_budget(run_dir, ordinary_reserve_gib=0.) as reserve:
+            publish_initial_generation(run_dir, prepared, reserve_gib=reserve)
     parent = load_accepted_generation(run_dir)
     cache = bind_accepted_execution_cache(run_dir)
     accepted_context = AcceptedRuntimeHost(run_dir).source_context(
@@ -103,11 +100,11 @@ def _publish_c05_successor(run_dir, source_context, parent, cache, artifact, tra
             "event": "BAMF_GENERATION_ACCEPTED",
             "optimizer_step": retained.optimizer_step,
         },))
-    with patch("bilqis_mlx.runtime.bamf_bundle.codec.assert_headroom", return_value=None):
+    with fixture_publication_budget(run_dir, ordinary_reserve_gib=100.) as reserve:
         published = accept_and_publish(
             run_dir, successor, retained, decision=decision,
             feature_sha256=successor.extents.factor_map_digest,
-            training_authorities=transaction.training_authorities)
+            reserve_gib=reserve, training_authorities=transaction.training_authorities)
     return successor, retained, published
 
 
@@ -148,11 +145,11 @@ def _publish_disposable_source_qualified_successor(
             baseline_ledger=BaselineLedger.from_optional_record(parent.baseline_evidence),
             championship_cohort=None, championship_assessment=None)
         decision = issue_factory_retention_decision(evaluation)
-    with patch("bilqis_mlx.runtime.bamf_bundle.codec.assert_headroom", return_value=None):
+    with fixture_publication_budget(run_dir, ordinary_reserve_gib=0.) as reserve:
         published = accept_and_publish(
             run_dir, successor, retained, decision=decision,
             feature_sha256=successor.extents.factor_map_digest,
-            reserve_gib=0., training_authorities=transaction.training_authorities)
+            reserve_gib=reserve, training_authorities=transaction.training_authorities)
     return successor, retained, published
 
 

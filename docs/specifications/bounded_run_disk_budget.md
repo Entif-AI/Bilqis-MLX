@@ -123,3 +123,42 @@ or optimizer-update receipt.
   capacity even when both endpoints are adequate. The nested image and read-only
   mount anchor were detached and retired after the disposable proof. All
   temporary fixtures were isolated from actual student data.
+
+## Disposable native owner-live C05 witness
+
+The detached native owner-live C05/B13 fixture accepts the existing bounded
+image setting. For this test, provision a fresh disposable fixture directory
+on that image. Set `TMPDIR` to its canonical absolute path and
+`BILQIS_DATA_PLANE` to a canonical, previously unused database path directly in that directory.
+The directory must be owned by the current user and must not permit group or
+world writes. Use a fresh database/sidecar/CAS location per test invocation. The
+fixture checks the actual image and host headroom before using that temporary
+root, pins Python's temporary-file selection to it, and rechecks the run and
+database before genesis, accepted C05 successor, and disposable successor
+publication. An absent explicit location, pre-existing database, unrelated or redirected
+location, or hard-linked database fails before publication. The bound admission
+cannot fall back to the ordinary fixture branch if its environment changes. Choose a dedicated fixture directory and
+database, never an existing learner's custody.
+
+The bounded branch uses the native 100 GiB host reserve and actual write
+budgets throughout, including tensor, CAS, sidecar, database and accepted
+publication checks. It does not use the historical ordinary fixture's
+codec-only stub or zero-reserve genesis/disposable shortcut. Ordinary
+unbound test fixture behavior is unchanged.
+
+For the mounted source-owned witness, with the real pinned canonical A01
+fixture and pinned legacy source present in the reviewed checkout, a bounded
+test invocation can use:
+
+~~~sh
+BILQIS_BOUNDED_RUN_IMAGE=/absolute/host/path/disposable.sparsebundle \
+TMPDIR=/absolute/mount/path/disposable-fixture \
+BILQIS_DATA_PLANE=/absolute/mount/path/disposable-fixture/plane.sqlite3 \
+BILQIS_A01_ATLAS_BUNDLE=/absolute/path/to/pinned/atlas \
+python3 -B -m unittest bilqis_mlx.runtime.tests.capability.factory.owner.test_factory_retention_owner_live.FactoryRetentionOwnerLiveTests.test_accepted_c05_candidate_materializes_capability_support
+~~~
+
+Use the project's native memory/resource containment when running this
+detached fixture. The underlying host reserve and per-volume staging
+capacity are measured independently; the test does not allocate a new image
+or authorize a production learner launch.
