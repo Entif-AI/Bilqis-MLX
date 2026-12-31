@@ -158,12 +158,25 @@ class NativeRejectionOutcomeTests(NativeSourceFixture, unittest.TestCase):
                                 accepted_manifest_sha256=identity.accepted_manifest_sha256)
         return parent, teacher, cache, evidence
 
+    def test_pre_outcome_policy_evidence_preserves_unqualified_historical_counts(self):
+        from bilqis_mlx.runtime.teacher_policy_selection import _policy_evidence_before
+        policy = {"lr": .0007, "depth": 2}
+        teacher = {"strategies": {"historical": policy}}
+        scope = {"historical": {"trials": 47, "retained": 10}}
+        record = _policy_evidence_before(teacher, scope, policy)
+        self.assertEqual(record["readout_scope"], "UNQUALIFIED_HISTORICAL")
+        self.assertEqual((record["trials"], record["retained"]), (47, 10))
+        self.assertEqual(record["retention_probability"], 10 / 47)
+        self.assertEqual(scope, {"historical": {"trials": 47, "retained": 10}})
+
     def test_learning_first_rejection_replays_without_candidate_evidence(self):
         from bilqis_mlx.runtime.outcomes import replay
 
         parent, teacher, cache, evidence = self.fixture(learning_first=True)
         self.assertIsNone(evidence["candidate_evidence"])
         self.assertIsNone(evidence["how_outcome"]["candidate_evidence"])
+        from bilqis_mlx.learning.readout_regime import current_readout_regime
+        self.assertEqual(evidence["how_outcome"]["readout_regime"], current_readout_regime())
         record_bamf_rejection(self.run, parent, evidence)
         hot = replay.replay_rejected_outcomes(self.run, parent, cache, teacher)
         self.assertEqual(hot['causal_experiment']['events'], 1)
@@ -307,6 +320,8 @@ destination.write_text(json.dumps(result, sort_keys=True, allow_nan=False))
         from bilqis_mlx.runtime.outcomes.observations import apply_outcome
         _, teacher, _, evidence = self.fixture(accepted=True)
         observation = evidence['how_outcome']
+        from bilqis_mlx.learning.readout_regime import current_readout_regime
+        self.assertEqual(observation['readout_regime'], current_readout_regime())
         self.assertEqual(observation['decision']['decision'], 'PROVISIONAL')
         self.assertEqual(observation['retained_steps'], observation['attempted_steps'])
         credited = apply_outcome(teacher, observation)

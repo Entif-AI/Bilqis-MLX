@@ -325,6 +325,8 @@ Do not hand-edit checkpoint state to bypass a failed preflight. The accepted gen
 
 Event-ledger indexing persists exact distinct event cardinality with its durable byte frontier; ordinary unchanged and append refreshes do not recount prior event rows. Existing data-plane databases upgrade automatically at open, with one-time count hydration per legacy frontier. No launch flags or learner checkpoint changes are required. See [event ledger index cardinality](docs/architecture/EVENT_LEDGER_CARDINALITY.md).
 
+The native terminal's `H(RET)` and `HIST` teacher health fields describe unqualified historical policy evidence. `REGIME G/R` shows positive measured target gains relative to measured pairs and actual retentions relative to terminal visits within the same recorded readout/source/policy context. Unknown older readout provenance is `N/M`. See [readout-regime teacher evidence](docs/architecture/READOUT_REGIME_TEACHER_EVIDENCE.md); no new launch option or model update is required by this reporting change.
+
 ## Launch Bilqis Model Forensics (BAMF)
 
 Model Forensics talks to the local Python control plane over a Unix socket. These commands assume `RUN_DIR/bamf-state.json` already exists. A pointerless fresh target reports `learner-unavailable`; create generation zero first.
