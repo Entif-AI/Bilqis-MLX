@@ -135,6 +135,10 @@ def execute_factory_training_row(
         parameters, bound, plan, targets, mask, cache,
         salience_supervision=salience_supervision,
         source_loss_multiplier=multiplier)
+    from bilqis_mlx.runtime import learning_diagnostics
+    if learning_diagnostics.active():
+        learning_diagnostics.observe_supervision_row(
+            0, compiled, bound, plan, targets, mask, multiplier)
     return gradient, authority, targets
 
 
@@ -161,14 +165,25 @@ def execute_factory_logical_batch(
     targets = tuple(item[2] for item in rows)
     masks = tuple(item[3] for item in rows)
     plans = tuple(item[4] for item in rows)
+    from bilqis_mlx.runtime import learning_diagnostics
+    observe = (learning_diagnostics.observe_supervision_row
+               if learning_diagnostics.active() else None)
+
+    def observe_row(index, multiplier):
+        if observe is not None:
+            observe(index, prepared.compiled_rows[index], bound[index],
+                    plans[index], targets[index], masks[index], multiplier)
 
     def execute_row(index):
         multiplier = _mentor_multiplier(
             mentor_supervision, prepared.compiled_rows[index])
-        return bamf_value_and_grad(
+        result = bamf_value_and_grad(
             parameters, bound[index], plans[index], targets[index], masks[index], cache,
             salience_supervision=salience_supervision,
             source_loss_multiplier=multiplier)
+        if observe is not None:
+            observe_row(index, multiplier)
+        return result
 
     def execute_group(group):
         group_rows = tuple(bound[index] for index in group)
@@ -181,7 +196,7 @@ def execute_factory_logical_batch(
         if not microbatch_compatible(
                 group_rows, group_plans, group_targets, group_masks):
             return None
-        return bamf_microbatch_value_and_grad(
+        result = bamf_microbatch_value_and_grad(
             parameters,
             group_rows,
             group_plans,
@@ -190,6 +205,10 @@ def execute_factory_logical_batch(
             cache,
             salience_supervision=salience_supervision,
             source_loss_multipliers=group_multipliers)
+        if observe is not None and result is not None:
+            for index, multiplier in zip(group, group_multipliers, strict=True):
+                observe_row(index, multiplier)
+        return result
 
     gradient = accumulate_logical_batch_gradients(
         resource_plan, execute_row, execute_group=execute_group)
