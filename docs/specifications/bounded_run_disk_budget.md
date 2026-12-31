@@ -162,3 +162,6 @@ Use the project's native memory/resource containment when running this
 detached fixture. The underlying host reserve and per-volume staging
 capacity are measured independently; the test does not allocate a new image
 or authorize a production learner launch.
+
+Actual combined native C05/B13 acceptance passed under this fixture path; see
+[the exact qualification receipt and scope](c05_detached_baseline_fixture_handoff.md#actual-bounded-native-qualification-2026-12-31).

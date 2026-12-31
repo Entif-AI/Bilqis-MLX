@@ -37,3 +37,7 @@ Related prerequisite fixture repairs: #1781/#1787 and #1788/#1791. Use the
 packaged A01 Atlas fixture and disposable native test environment. The existing
 detached witness is
 `bilqis_mlx.runtime.tests.capability.factory.owner.test_factory_retention_owner_live.FactoryRetentionOwnerLiveTests.test_accepted_c05_candidate_materializes_capability_support`.
+
+The actual pinned one-step acquisition and accepted generation witness passed
+on the bounded qualified integration; see
+[exact source, margins, and accepted ledger](c05_detached_baseline_fixture_handoff.md#actual-bounded-native-qualification-2026-12-31).
