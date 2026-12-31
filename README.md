@@ -135,6 +135,13 @@ BILQIS_REDUCED_LEARNING_RATE=0 BILQIS_FRAME_FACTOR_MEMO=0 BILQIS_PARENT_QUESTION
 | `BILQIS_FRAME_FACTOR_MEMO` | 1 | 1 | Reuse frame factors within one invocation. Set to 0 for uncached execution. |
 | `BILQIS_PARENT_QUESTION_CACHE` | 1 | 1 | Reuse accepted-parent evaluations per question until generation change or certification reset. Set to 0 for the original cohort cache. |
 | `BILQIS_MLX_COMPILE_STABLE_KERNEL` | 1 | 1 | Use the compiled MLX route for eligible stable kernels. Set to 0 to disable compilation on that route. |
+| `BILQIS_LEARNING_DIAGNOSTICS` | 0 | 0 | Record bounded applied rates, actual role/gold supervision weights, and signed Boolean target margins from existing ordinary learning execution. Disabled in strict mode. |
+
+For bounded learning diagnosis, prefix `BILQIS_LEARNING_DIAGNOSTICS=1` to
+`npm run student:resume -- ascendant --minutes 5`. See
+[candidate learning diagnostics](docs/specifications/candidate_learning_diagnostics.md)
+for the private receipt location, bounds, and interpretation. No additional
+inference or assessment is requested.
 
 The first two switches use repeatable step seeds in ordinary training. Strict
 mode, assessment and recall retain canonical presentation. Reference rehearsal,
