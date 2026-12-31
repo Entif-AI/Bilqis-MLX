@@ -15,6 +15,7 @@ import sys
 from uuid import uuid4
 
 from bilqis_mlx.runtime.operator_session import MAX_CANDIDATE_HORIZON
+from bilqis_mlx.runtime import learning_supervision_diagnostics as supervision
 
 MAX_VISITS = 64
 MAX_CASES = 64
@@ -40,10 +41,8 @@ class _Session:
     def write(self, record):
         if self.failed or self.visits >= MAX_VISITS:
             return
-        raw = _encoded(record)
-        record["receipt_sha256"] = sha256(raw).hexdigest()
-        line = _encoded(record) + b"\n"
-        if len(line) > MAX_RECORD_BYTES:
+        line = _bounded_line(record)
+        if line is None:
             return
         if self.stream is None:
             directory = self.run.parent / ".trainer-learning-diagnostics"
@@ -68,11 +67,42 @@ class _Attempt:
     rates: list = field(default_factory=list)
     margins: dict = field(default_factory=dict)
     pair: dict | None = None
+    pending_supervision: object = None
+    supervision_steps: dict = field(default_factory=dict)
     finished: bool = False
 
 
 def _encoded(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+
+
+def _bounded_line(record):
+    """Keep existing rate/margin evidence if optional supervision exceeds the receipt cap."""
+    while True:
+        raw = _encoded(record)
+        line = _encoded({**record, "receipt_sha256": sha256(raw).hexdigest()}) + b"\n"
+        if len(line) <= MAX_RECORD_BYTES:
+            return line
+        details = record.get("supervision")
+        if details is None:
+            return None
+        if details.get("steps"):
+            omitted = details["steps"].pop()
+            details["omitted_steps"] += 1
+            details["transmitted_steps"] -= 1
+            if omitted["status"] == "observed":
+                details["omitted_observed_steps"] += 1
+                details["transmitted_observed_steps"] -= 1
+        elif "group_columns" in details:
+            # No rows remain; omit now-unused column metadata before counters.
+            details.pop("group_columns")
+            details.pop("reference_columns")
+            details["status"] = "omitted_receipt_bound"
+        elif set(details) != {"status"}:
+            record["supervision"] = {"status": "omitted_receipt_bound"}
+        else:
+            # The existing base receipt remains useful on its own.
+            record.pop("supervision")
 
 
 @contextmanager
@@ -106,13 +136,39 @@ def active():
     return _ATTEMPT.get() is not None
 
 
+def begin_supervision(training_batch, *, resource_plan=None, enabled=True):
+    """Reset pending facts for each native dispatch, including capacity retries."""
+    attempt = _ATTEMPT.get()
+    if attempt is not None:
+        attempt.pending_supervision = None
+        if enabled:
+            try:
+                attempt.pending_supervision = supervision.BatchObservation(training_batch, resource_plan)
+            except _ERRORS:
+                pass
+
+
+def observe_supervision_row(index, original, gradient_input, plan, targets, mask, multiplier):
+    attempt = _ATTEMPT.get()
+    pending = None if attempt is None else attempt.pending_supervision
+    if pending is not None:
+        try:
+            pending.capture(index, original, gradient_input, plan, targets, mask, multiplier)
+        except _ERRORS:
+            pending.failed = True
+
+
 def observe_applied_rate(rate, previous_steps, completed_steps):
     attempt = _ATTEMPT.get()
     if (attempt is not None and type(previous_steps) is int and type(completed_steps) is int
             and completed_steps == previous_steps + 1 and 1 <= completed_steps <= MAX_CANDIDATE_HORIZON
-            and type(rate) in (float, int) and math.isfinite(rate) and rate > 0
-            and len(attempt.rates) < MAX_CANDIDATE_HORIZON):
+            and type(rate) in (float, int) and math.isfinite(rate) and rate > 0):
+        # A capacity retry must replace, not double-count, the same local step.
+        attempt.rates = [item for item in attempt.rates if item["step"] != completed_steps]
         attempt.rates.append({"step": completed_steps, "learning_rate": rate})
+        pending = attempt.pending_supervision
+        attempt.pending_supervision = None
+        attempt.supervision_steps[completed_steps] = None if pending is None else pending.completed()
 
 
 @contextmanager
@@ -249,7 +305,10 @@ def finish(how):
             "teacher_visit": how["teacher_visit"], "retention_decision": decision,
             "teacher_rubric_sha256": context.get("rubric_sha256"),
             "attempted_steps": how["attempted_steps"], "retained_steps": how["retained_steps"],
-            "applied_rates": attempt.rates, "pair": pair,
+            "applied_rates": [item for item in sorted(attempt.rates, key=lambda item: item["step"])
+                              if item["step"] <= how["attempted_steps"]], "pair": pair,
+            "supervision": supervision.summary(attempt.supervision_steps, panel,
+                                                attempted_steps=how["attempted_steps"]),
             "margin_semantics": "direct_select_boolean_true_logit_minus_false_logit",
         })
     except _ERRORS:

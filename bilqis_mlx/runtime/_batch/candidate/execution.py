@@ -137,6 +137,10 @@ def _execute_training_and_admission(
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import strict_evidence_enabled
     strict = strict_evidence_enabled()
     neural_cache = cache if strict or distributed_profile is not None else None
+    if learning_diagnostics.active():
+        learning_diagnostics.begin_supervision(
+            prepared.training_batch, resource_plan=resource_plan,
+            enabled=not strict and distributed_profile is None)
     if len(prepared.compiled_rows) == 1:
         gradient, authority, targets = execute_factory_training_row(
             parameters, prepared.compiled_rows[0], source_context,
