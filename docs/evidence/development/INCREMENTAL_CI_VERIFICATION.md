@@ -156,3 +156,13 @@ warm invocation are required to measure the realized acceleration. The
 deterministic cache-poisoning regression and projected witness qualification
 establish the corrected contract; a new installed-environment or source
 identity refusal still correctly forces fresh work.
+
+Local qualification on 2026-12-31: 33 focused receipt, environment,
+projection, canonical-command and local-gate tests passed. The actual same
+mounted B.AND witness passed 1/1 without skips in 70.540 seconds against the
+validated isolated archive of e62047c4f39ae656294df93d0424be0db466ea7c. The
+projection digest d3cef55c7b3277f188b4725a8557678d5151e9e1a8cb5147e2a5b12d783cf40b
+was unchanged after execution, including all retained source bytes, modes and
+paths. The independent actual process-tree governor observed 3.785 GB peak
+with no trip. These measurements qualify the isolated predicate on the local
+Mac; the realized hosted warm hit remains to be observed.
