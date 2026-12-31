@@ -281,7 +281,7 @@ def b11_task_goal_proposer(
             _invalid("BAMF_C04_B11_TASK_ROUTE_PLAN_MISMATCH")
         routed_plan = plan
     else:
-        routed_plan = augment_answer_plan_for_task_goal(plan, authority.goal)
+        routed_plan = augment_answer_plan_for_task_goal(plan, authority.goal, binding=authority.binding)
     owned_batch = bind_factory_task_compiled_batch(compiled_batch, authority)
 
     def propose(request: NeuralRequest):
