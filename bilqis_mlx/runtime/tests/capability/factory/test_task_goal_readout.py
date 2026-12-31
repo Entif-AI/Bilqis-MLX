@@ -198,5 +198,45 @@ class TaskGoalReadoutTests(unittest.TestCase):
         self.assertEqual(result.answer.semantic_release, selected.semantic_release)
 
 
+    def test_b11_custody_rederives_exact_bound_boolean_operands(self):
+        from bilqis_mlx.learning.atlas_readout.plan import ROUTE_MODALITY
+        from bilqis_mlx.runtime.factory_task_authority import _issue_authority
+        from bilqis_mlx.runtime.factory_task_template import FactoryTaskTemplate
+        from bilqis_mlx.runtime.atlas_model_forward_validation import validate_task_plan_custody
+        from bilqis_mlx.runtime.refinement_request import refinement_request_disposition
+
+        _, _, _, _, _, ordinary, semantics, _ = self._case()
+        row = {"id": "bound-b-not", "capability": "B.NOT", "tokens": [1, 2]}
+        capability = SimpleNamespace(capability_id="B.NOT", answer_families=(AnswerFamily("binary", BINARY),))
+        goal, binding = lower_answer_choice_task_goal(
+            row, semantic_release=semantics.features.semantic_release, capability=capability)
+        template = FactoryTaskTemplate(
+            goal, binding, goal.semantic_release, row["capability"], row["id"],
+            contract_digest(row), contract_digest(binding), "fixture-family", row["id"],
+            contract_digest("fixture-native-answer-lowerer"))
+        with evidence_mode(strict=True):
+            authority = _issue_authority(template, CANDIDATE, None, template.source_row_sha256)
+            # Limit this unit to the B11 task-plan custody boundary. The native
+            # source lowerer and issuing authority are real; no model is run.
+            batch = SimpleNamespace(task_authority=authority)
+            bound = task_goal_route_decisions(goal, binding=binding)
+            unbound = task_goal_route_decisions(goal)
+            self.assertEqual(set(bound[0].semantic_candidates), {("Boolean", "TRUE"), ("Boolean", "FALSE")})
+            self.assertEqual(unbound[0].semantic_candidates, ())
+            self.assertNotEqual(bound, unbound)
+            route_plan = replace(ordinary, modality_id=ROUTE_MODALITY, allowed_output_schema=None,
+                                 decisions=bound, refinement_request=refinement_request_disposition(goal))
+            augmented = augment_answer_plan_for_task_goal(ordinary, goal, binding=binding)
+            validate_task_plan_custody(batch, route_plan)
+            validate_task_plan_custody(batch, augmented)
+            altered = (replace(bound[0], semantic_candidates=tuple(reversed(bound[0].semantic_candidates))),)
+            for plan in (replace(route_plan, decisions=unbound),
+                         replace(route_plan, decisions=altered),
+                         augment_answer_plan_for_task_goal(ordinary, goal)):
+                with self.assertRaises(BilqisError) as caught:
+                    validate_task_plan_custody(batch, plan)
+                self.assertEqual(caught.exception.context["reason"], "B11_FORWARD_TASK_PLAN_CUSTODY_MISMATCH")
+
+
 if __name__ == "__main__":
     unittest.main()

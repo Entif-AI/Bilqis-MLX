@@ -51,7 +51,7 @@ BAMF-0.2 currently supports:
 
 Actual neural optimizer updates are deliberately human-initiated. The CLI requires --human-run for mutating operation. Model Forensics requires a reviewed authorization phrase before it submits a mutating command.
 
-The native training baseline is a single Apple Silicon Mac. Portable tests and many read-only tools run elsewhere, but MLX training is not a Linux or x86 runtime target.
+The native training baseline is a single Apple Silicon Mac. Portable tests and many read-only tools run elsewhere, but MLX training is not a Linux or x86 runtime target. Strict native assessment also verifies that B11 route and augmented answer plans retain the exact source-bound operand semantics; see the [B11 task-plan custody contract](docs/specifications/b11_task_plan_custody.md). No additional launch switch is required.
 
 **FOUNDATION_EVIDENCE_POLICY_ACTIVE:** Foundation-stage acceptance currently permits teacher-forced acquisition, exact taught recall, memorization/replay, and taught-composition replication. Bilqis is expected to acquire and retain semantics that have actually been taught before transfer to untaught semantics becomes an expected competence. Independent assessment requires source-authorized truth and honest scoring, not unseen inputs: the learner/solver receives no answer gold, while the scorer retains source-authorized gold to evaluate the returned answer. Taught semantics and previously shown specimens may be scored independently, while novelty/generalization remains `MEASURE_ONLY`. A future fixed generalization gate requires explicit human admission. ADR-157 is the current retention-recovery clarification. The machine-readable policy is [developmental_evidence_policy.json](docs/specifications/developmental_evidence_policy.json); the retention-recovery interpretation and pinned-v1 behavioral map are in [retention_recovery_learning_contract.md](docs/specifications/retention_recovery_learning_contract.md).
 
@@ -238,7 +238,8 @@ search](docs/specifications/structural_weakness_source_search.md) automatically;
 no new launch flags or checkpoint migration are required. For an explicitly
 attached macOS bounded disk image, see the
 [bounded run-volume disk budget](docs/specifications/bounded_run_disk_budget.md)
-for isolated launch settings and the independently protected host reserve.
+for isolated launch settings, the independently protected host reserve, and
+the explicitly isolated native owner-live C05 fixture invocation.
 
 ## Requirements
 
@@ -358,7 +359,13 @@ Owner Launch, Stop, checkpoint verification, logs, and recovery.
 
 When a comparable full-school examination includes B.OR and B.XOR, candidate screening also replays their 24 source-oracled, truth-balanced fixed-cohort questions. Any newly wrong answer on these already-correct compositions rejects the trial, without evaluating all school capabilities. Teacher feedback still records the rejection. The dashboard's **LESSON%** column measures fresh instructional examples; cumulative qualification is reported separately under **GRADES & MASTERY**.
 
+The [detached C05 source-draw diagnostics](docs/specifications/c05_source_draw_diagnostic_fixture.md) verify source-family/episode isolation against the canonical fresh-draw owner; they issue no retention authority.
+
+The [detached C05 baseline successor handoff](docs/specifications/c05_detached_baseline_fixture_handoff.md) verifies the ordinary owner-issued ledger through the native accepted publication boundary in a disposable fixture.
+
 ## Human training boundary
+
+The [detached native C05 acquisition witness](docs/specifications/c05_acquisition_witness_fixture.md) pins an initially wrong source-owned fixture row before its single teacher-selected candidate step; this is a disposable structural verification, not an ordinary trainer option.
 
 For an already accepted BAMF lineage, a conservative first owner session is:
 
@@ -440,3 +447,7 @@ npm run release:check
 ~~~
 
 Full native MLX verification requires Apple Silicon. See [CONTRIBUTING.md](CONTRIBUTING.md) before changing runtime or training behavior.
+
+The real mounted Atlas Factory microbatch checks use the packaged A01
+fixture and a disposable native accepted training parent. See the
+[mounted fixture verification and command](docs/specifications/mounted_atlas_factory_microbatch_fixture.md).
