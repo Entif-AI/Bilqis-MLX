@@ -10,9 +10,18 @@ _HOW = f"{_TEACHER}/outcomes/test_incremental_replay.py"
 _REJECTION = f"{_TEACHER}/priority/rejection_projection/test_priority_rejection_projection_state.py"
 _CADENCE = f"{_TEACHER}/priority/cadence/test_active_grade_cadence_projection_store.py"
 _EVENT_COUNT = "bilqis_mlx/runtime/tests/custody/data_plane/test_event_index_count.py"
+_ROUTE_DEPENDENCY = "bilqis_mlx/runtime/tests/model/execution/test_route_dependency_index.py"
 
 # Explicit node IDs make removal, accidental deselection, and omitted scales fail.
 REQUIRED = (
+    *(f"{_ROUTE_DEPENDENCY}::test_dependency_identity_and_edge_reads_are_linear_at_native_scales[{n}]"
+      for n in (16, 32, 64)),
+    *(f"{_ROUTE_DEPENDENCY}::test_route_evidence_order_reads_each_identity_once[{n}]"
+      for n in (16, 32, 64)),
+    *(f"{_ROUTE_DEPENDENCY}::test_invalid_causal_dependency_fails_closed[{kind}]"
+      for kind in ("missing", "self", "future")),
+    f"{_ROUTE_DEPENDENCY}::test_duplicate_causal_positions_fail_closed",
+    f"{_ROUTE_DEPENDENCY}::test_indexed_causal_masks_preserve_native_trajectory_loss_and_gradients",
     f"{_AUTONOMY}::AutonomyPlannerTests::test_mastery_projection_verifies_release_once",
     f"{_HOW}::test_incremental_replay_reuses_only_unchanged_authenticated_prefix",
     *(f"{_HOW}::test_cursor_reads_only_new_rows_and_never_retains_a_receipt_copy[{n}]"

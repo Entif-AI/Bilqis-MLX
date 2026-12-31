@@ -233,6 +233,8 @@ attached macOS bounded disk image, see the
 [bounded run-volume disk budget](docs/specifications/bounded_run_disk_budget.md)
 for isolated launch settings and the independently protected host reserve.
 
+Native causal route preparation indexes each plan's decision identities once and resolves only declared predecessors; the existing dense numerical feedback, training and launch settings remain unchanged. See [route dependency indexing](docs/architecture/ROUTE_DEPENDENCY_INDEX.md) for the bounded work and parity contract.
+
 ## Requirements
 
 For the current native operator environment:
