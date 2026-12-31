@@ -29,7 +29,7 @@ from bilqis_mlx.runtime.tests.batch.training.visit_provenance_support import (
 )
 from bilqis_mlx.semantics.frame_compiler import PositionKind
 
-from .factory_training_bridge_support import FactoryTrainingBridgeFixture
+from ..factory_training_bridge_support import FactoryTrainingBridgeFixture
 
 
 class FactoryTrainingRefinementTests(FactoryTrainingBridgeFixture):

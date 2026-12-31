@@ -43,6 +43,18 @@ def _cold_case(compiled):
 
 
 class CompiledEvaluationReuseTests(unittest.TestCase):
+    def test_mentor_preserves_mixed_draw_seeds_and_preparation_width(self):
+        rows = ({"capability": "A.LINK"}, {"capability": "A.LINK", "source_family_seed": 71})
+        prepared = tuple(SimpleNamespace(row=row) for row in rows)
+        with evidence_mode(strict=False), patch.object(
+                complete_solver, "_factory_evaluation_instrument_from_prepared_source") as fast:
+            complete_solver.factory_evaluation_instruments(
+                SimpleNamespace(run_dir=Path(".")), object(), "artifact", rows,
+                seed=19, each=3, release_prevalidated=True, authenticated=object(),
+                prepared_source_rows=prepared)
+        self.assertEqual([(c.kwargs["source_seed"], c.kwargs["source_each"])
+                          for c in fast.call_args_list], [(19, 3), (71, 3)])
+
     def test_learning_first_instruments_reuse_prepared_source_rows(self):
         row = {
             "id": "row-1", "capability": "A.IDENTITY",

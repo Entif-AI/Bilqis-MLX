@@ -60,6 +60,15 @@ class StudentCommandsTests(TestCase):
             self.assertEqual(flags[flags.index("--minutes") + 1], "5")
 
 
+    def test_reference_rehearsal_default_and_opt_out(self):
+        with TemporaryDirectory() as tmp:
+            _student(Path(tmp) / "aspirant")
+            for env, expected in (({}, "1"), ({"BILQIS_REFERENCE_REHEARSAL": "0"}, "0")):
+                with patch.dict("os.environ", env, clear=True), patch.object(
+                        commands, "_run_cli", return_value=0) as cli:
+                    commands.main(["resume", "aspirant", "--run-dir", tmp])
+                    self.assertEqual(cli.call_args.kwargs["env"]["BILQIS_REFERENCE_REHEARSAL"], expected)
+
     def test_legacy_run_dir_and_explicit_name_do_not_duplicate_path(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

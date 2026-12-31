@@ -140,7 +140,7 @@ def resume_student(root: Path, args) -> int:
     for key, value in (
             ("BILQIS_REDUCED_LEARNING_RATE", "1"),
             ("BILQIS_TAUGHT_REFERENCE_PANEL", "1"),
-            ("BILQIS_REFERENCE_REHEARSAL", "0")):
+            ("BILQIS_REFERENCE_REHEARSAL", "1")):
         env.setdefault(key, value)
     flags = ["--human-run", "--resume", "--run-dir", str(path)]
     if args.profile_sampling:
