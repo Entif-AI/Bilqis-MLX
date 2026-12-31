@@ -4524,6 +4524,14 @@ telemetry or neural updates. Run it with:
 bash scripts/quality/ci_checks.sh trainer-complexity
 ```
 
+**Extension ([#1712](https://github.com/Entif-AI/Bilqis-MLX/issues/1712)).**
+Stable-route compilation's recent admission metadata is independently
+bounded to 128 exact observed keys; compiled routes remain bounded to eight.
+Forgotten keys take ordinary cold admission. Required deterministic contracts
+cover 128, 256 and 512 distinct routes, independent eviction/re-entry and
+exact native loss/gradient parity after recompilation. See
+[`STABLE_ROUTE_ADMISSION.md`](docs/architecture/STABLE_ROUTE_ADMISSION.md).
+
 The pre-push predicate and hosted native readiness job execute the same gate;
 missing, skipped and expected-failure cases cannot certify it. A new or revised
 hot-path traversal or cache needs a deterministic contract for the affected

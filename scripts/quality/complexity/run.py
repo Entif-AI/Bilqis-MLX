@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 
 
+_ROUTE_ADMISSION = "bilqis_mlx/runtime/tests/model/execution/test_compiled_route_admission.py"
+_ROUTE_NUMERICS = "bilqis_mlx/runtime/tests/model/execution/test_atlas_model_compile.py"
 _BASELINE_REUSE = (
     "bilqis_mlx/runtime/tests/capability/factory/owner/comparable_baseline/"
     "test_accepted_baseline_snapshot.py"
@@ -21,6 +23,10 @@ _BASELINE_COVERAGE = (
 
 # Explicit node IDs make removal, accidental deselection, and omitted scales fail.
 REQUIRED = (
+    *(f"{_ROUTE_ADMISSION}::test_unique_cold_key_metadata_is_bounded_independently_of_history[{n}]"
+      for n in (128, 256, 512)),
+    f"{_ROUTE_ADMISSION}::test_recent_admission_and_compiled_cache_have_independent_lru_lifecycles",
+    f"{_ROUTE_NUMERICS}::test_cold_reentry_after_both_evictions_matches_uncompiled_loss_and_gradients",
     *(f"{_BASELINE_REUSE}::test_exact_warm_baseline_does_not_reparse_or_hash[{n}]"
       for n in (32, 128, 512)),
     f"{_AUTONOMY}::AutonomyPlannerTests::test_mastery_projection_verifies_release_once",

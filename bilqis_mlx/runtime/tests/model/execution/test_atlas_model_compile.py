@@ -26,14 +26,9 @@ from bilqis_mlx.runtime.microbatch.route_kernel import (
 )
 
 
-def _decision(name="route", values=("LEFT", "RIGHT")):
-    return SimpleNamespace(
-        decision_id=name,
-        kind=SimpleNamespace(value="OPERATOR"),
-        legal_values=values,
-        depends_on=(),
-        occurrence=0,
-    )
+def _decision(name="route", values=("LEFT", "RIGHT"), semantic_candidates=()):
+    return DecisionSpec(name, None, 0, DecisionKind.OPERATOR, values,
+                        semantic_candidates=semantic_candidates)
 
 
 def _fixtures(*, release="a" * 64, extent="b" * 64, decisions=None):
@@ -107,15 +102,17 @@ def _route_training_fixture():
         (DecisionOutput("op", "op.a"), DecisionOutput("arg", "arg.a")),
     )
     masks = ({"op": True, "arg": True},) * 2
-    features = SimpleNamespace(role_map=(("UNKNOWN", 0), ("NONE", 1)))
-    extents = SimpleNamespace()
+    features = SimpleNamespace(role_map=(("UNKNOWN", 0), ("NONE", 1)),
+                               semantic_release="a" * 64)
+    extents = SimpleNamespace(digest="b" * 64)
     rows = tuple(SimpleNamespace(compiled=SimpleNamespace(
         compiled=SimpleNamespace(rows=(SimpleNamespace(positions=(None,) * 3),)),
         features=features, extents=extents)) for _ in range(2))
     kernel = prepare_route_microbatch_kernel(rows, plans, targets, masks, None)
     hidden = (mx.arange(2 * 3 * ModelTopologySpecV2.width, dtype=mx.float32)
               .reshape(2, 3, ModelTopologySpecV2.width) / 10000.0)
-    return kernel, hidden
+    backend = SimpleNamespace(topology=ModelTopologySpecV2())
+    return kernel, hidden, (backend, rows, plans, targets, masks, kernel)
 
 
 def test_compile_key_ignores_irrelevant_python_identity_objects():
@@ -139,9 +136,11 @@ def test_compile_key_invalidates_release_extent_shape_and_route():
         kernel, candidate_vectors=(mx.zeros((2, 3, 384), dtype=mx.float32),))
     shape_key = stable_route_compile_key(
         backend, rows, plans, targets, masks, shaped)
+    semantic_key = stable_route_compile_key(*_fixtures(decisions=(_decision(
+        semantic_candidates=(("Boolean", "TRUE"), ("Boolean", "FALSE"))),)))
     assert len({
-        base_key, release_key, extent_key, topology_key, route_key, shape_key,
-    }) == 6
+        base_key, release_key, extent_key, topology_key, route_key, shape_key, semantic_key,
+    }) == 7
 
 
 def test_compile_cache_reuses_same_stable_key_and_rebuilds_on_route_change():
@@ -185,7 +184,7 @@ def test_invalid_compilation_toggle_uses_model_error_control_plane():
 
 def test_compiled_route_matches_uncompiled_loss_and_gradients_exactly():
     params = _route_parameters()
-    kernel, hidden = _route_training_fixture()
+    kernel, hidden, _ = _route_training_fixture()
 
     def objective(current):
         return route_microbatch_loss_and_trajectory(
@@ -205,7 +204,7 @@ def test_compiled_route_matches_uncompiled_loss_and_gradients_exactly():
 
 def test_compiled_route_accepts_dynamic_source_loss_multipliers_exactly():
     params = _route_parameters()
-    kernel, hidden = _route_training_fixture()
+    kernel, hidden, _ = _route_training_fixture()
     from bilqis_mlx.runtime.microbatch.compiled_route import _compile_route
 
     compiled_route = _compile_route(kernel)
@@ -240,3 +239,45 @@ def test_compiled_inner_route_remains_inside_one_outer_materialization_barrier()
     assert float(loss) == 4.0
     assert float(gradients["x"]) == 4.0
     assert evaluate.call_count == 1
+
+
+def test_cold_reentry_after_both_evictions_matches_uncompiled_loss_and_gradients(monkeypatch):
+    from bilqis_mlx.runtime.microbatch import compiled_route as route
+    monkeypatch.setenv("BILQIS_MLX_COMPILE_STABLE_KERNEL", "1")
+    monkeypatch.setattr(route, "_SEEN_LIMIT", 2)
+    monkeypatch.setattr(route, "_CACHE_LIMIT", 1)
+    route._reset_compiled_route_cache_for_tests()
+    kernel, hidden, args = _route_training_fixture()
+    params = _route_parameters()
+    weights = mx.array((1.02, 1.08), dtype=mx.float32)
+    try:
+        assert learning_first_compiled_route(*args) == (None, "cold")
+        prior, state = learning_first_compiled_route(*args)
+        assert state == "miss" and prior is not None
+        other = _fixtures(release="c" * 64)
+        assert learning_first_compiled_route(*other) == (None, "cold")
+        assert learning_first_compiled_route(*other)[1] == "miss"
+        assert learning_first_compiled_route(*_fixtures(release="d" * 64)) == (None, "cold")
+        # Both prior authorities have now actually been evicted. The first
+        # re-entry uses the ordinary uncompiled route; the next compiles it anew.
+        assert learning_first_compiled_route(*args) == (None, "cold")
+        recompiled, state = learning_first_compiled_route(*args)
+        assert state == "miss" and recompiled is not prior
+
+        def plain_objective(current):
+            return route_microbatch_loss_and_trajectory(
+                current, hidden, kernel, source_loss_multipliers=weights)[0]
+
+        def compiled_objective(current):
+            return recompiled(current, hidden, weights)[0]
+
+        plain_loss, plain_gradients = mx.value_and_grad(plain_objective)(params)
+        compiled_loss, compiled_gradients = mx.value_and_grad(compiled_objective)(params)
+        mx.eval(plain_loss, plain_gradients, compiled_loss, compiled_gradients)
+        np.testing.assert_array_equal(np.asarray(plain_loss), np.asarray(compiled_loss))
+        assert set(plain_gradients) == set(compiled_gradients)
+        for name in plain_gradients:
+            np.testing.assert_array_equal(np.asarray(plain_gradients[name]),
+                                          np.asarray(compiled_gradients[name]))
+    finally:
+        route._reset_compiled_route_cache_for_tests()
