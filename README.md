@@ -361,6 +361,8 @@ The [detached C05 source-draw diagnostics](docs/specifications/c05_source_draw_d
 
 ## Human training boundary
 
+The [detached native C05 acquisition witness](docs/specifications/c05_acquisition_witness_fixture.md) pins an initially wrong source-owned fixture row before its single teacher-selected candidate step; this is a disposable structural verification, not an ordinary trainer option.
+
 For an already accepted BAMF lineage, a conservative first owner session is:
 
 ~~~bash
