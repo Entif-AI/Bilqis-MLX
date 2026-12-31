@@ -359,6 +359,8 @@ When a comparable full-school examination includes B.OR and B.XOR, candidate scr
 
 The [detached C05 source-draw diagnostics](docs/specifications/c05_source_draw_diagnostic_fixture.md) verify source-family/episode isolation against the canonical fresh-draw owner; they issue no retention authority.
 
+The [detached C05 baseline successor handoff](docs/specifications/c05_detached_baseline_fixture_handoff.md) verifies the ordinary owner-issued ledger through the native accepted publication boundary in a disposable fixture.
+
 ## Human training boundary
 
 The [detached native C05 acquisition witness](docs/specifications/c05_acquisition_witness_fixture.md) pins an initially wrong source-owned fixture row before its single teacher-selected candidate step; this is a disposable structural verification, not an ordinary trainer option.
