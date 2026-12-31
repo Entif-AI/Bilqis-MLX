@@ -241,6 +241,8 @@ attached macOS bounded disk image, see the
 for isolated launch settings, the independently protected host reserve, and
 the explicitly isolated native owner-live C05 fixture invocation.
 
+Stable MLX route compilation retains at most eight compiled routes and 128 recent admission keys. A forgotten key follows the ordinary uncompiled path until repeated. The existing `BILQIS_MLX_COMPILE_STABLE_KERNEL=0` override remains available; no new flags are needed. See [stable route admission](docs/architecture/STABLE_ROUTE_ADMISSION.md).
+
 ## Requirements
 
 For the current native operator environment:
