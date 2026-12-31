@@ -1,6 +1,7 @@
 """Join source-owned Factory delivery to C02 inputs and B11 row execution."""
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from bilqis_mlx.profiling import diagnostic_clock
 
@@ -36,6 +37,7 @@ class PreparedFactoryTrainingBatch:
     motif_inputs: tuple
     semantic_context: object
     learning_first_cache: object = None
+    gradient_rows: tuple | None = None
 
     def __post_init__(self) -> None:
         from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
@@ -94,7 +96,8 @@ def _bind_compiled_rows(
 
 def _prepared_factory_result(
         training, compiled_rows, source_rows, authenticated, prepared_motif_inputs,
-        source_context, *, request_validation_seconds, semantic_context_seconds,
+        source_context, *, candidate, source_seed, source_each, optimizer_step_seed,
+        request_validation_seconds, semantic_context_seconds,
         prepared_source_seconds, compile_seconds, b11_binding_seconds,
         learning_first_cache=None, source_cache_hits=0, source_cache_misses=0,
         ahead_preparation_used=False, ahead_preparation_discarded=False):
@@ -117,8 +120,15 @@ def _prepared_factory_result(
         # not manufacture motif-planning records solely for evidence/reporting.
         motif_inputs = (None,) * len(source_rows)
         motif_planning_seconds = 0.0
+    views = None
+    if not strict and os.environ.get("BILQIS_SWAP_OPERANDS") == "1":
+        from .factory_training_source import operand_training_rows
+        views = operand_training_rows(
+            source_context, candidate, authenticated, training, source_rows, compiled_rows,
+            source_seed, source_each, optimizer_step_seed)
     prepared = PreparedFactoryTrainingBatch(
-        training, compiled_rows, motif_inputs, authenticated, learning_first_cache)
+        training, compiled_rows, motif_inputs, authenticated, learning_first_cache,
+        gradient_rows=views)
     if strict:
         result_construction_seconds = diagnostic_clock() - stage_started
         object.__setattr__(prepared, "_performance_observation", {
@@ -241,7 +251,8 @@ def prepare_factory_training_batch(
     b11_binding_seconds = diagnostic_clock() - stage_started if strict else 0.0
     return _prepared_factory_result(
         training, compiled_rows, source_rows, authenticated, prepared_motif_inputs,
-        source_context, request_validation_seconds=request_validation_seconds,
+        source_context, candidate=candidate, source_seed=source_seed, source_each=source_each,
+        optimizer_step_seed=optimizer_step_seed, request_validation_seconds=request_validation_seconds,
         semantic_context_seconds=semantic_context_seconds,
         prepared_source_seconds=prepared_source_seconds, compile_seconds=compile_seconds,
         b11_binding_seconds=b11_binding_seconds,

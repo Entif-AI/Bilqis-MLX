@@ -59,7 +59,8 @@ def _stage_learning_first_retention(observer, capability, evaluation, decision):
 
 
 def _rejected_structural_weaknesses(
-        run_dir, context, selection, candidate_evidence, decision, how_outcome):
+        run_dir, context, selection, candidate_evidence, decision, how_outcome, *,
+        learning_summary):
     from .evidence_mode import strict_evidence_enabled
     from bilqis_mlx.runtime.source_execution import SourceExecutionContext
     if not isinstance(context, SourceExecutionContext):
@@ -76,7 +77,7 @@ def _rejected_structural_weaknesses(
         derive_live_rejected_weaknesses,
     )
     return derive_live_rejected_weaknesses(
-        context, selection, selection.offer.rows(),
+        context, selection, learning_summary["selected_option_rows"],
         rejection_reason=decision.reason,
         outcome_sha256=how_outcome["outcome_sha256"])
 
@@ -216,7 +217,8 @@ def retention_result(
         learning_summary=learning_summary)
     _stage_learning_first_outcome(observer, strict, how_outcome, decision)
     structural_weaknesses = (() if decision.accepted else _rejected_structural_weaknesses(
-        run_dir, context, selection, candidate_evidence, decision, how_outcome))
+        run_dir, context, selection, candidate_evidence, decision, how_outcome,
+        learning_summary=learning_summary))
     (exact_misses, exact_miss_authority,
      exact_replay_attempted, exact_replay_delivered) = _exact_replay_evidence(
         decision, evaluation, strict, candidate_evidence, learning_summary)

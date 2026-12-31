@@ -160,12 +160,15 @@ scope remains non-authoritative request data; C07 derives the persisted lease fr
 accepted B13/C09 custody. A second unequal request is an explicit-renewal case and
 is rejected by this first-enrollment surface.
 
-A staged lineage may continue retained learning within its current lawful grade, but
-it cannot certify or advance that grade without a signed C07 v2 progression-policy
-selection. If such a lineage reaches a grade boundary first, the trainer terminates
-cleanly as `CERTIFICATION_POLICY_REQUIRED`, preserves the accepted learner unchanged,
-and waits for the explicit enrollment command above. It never substitutes a default
-certification policy.
+A staged lineage may continue retained learning within its current lawful grade.
+The versioned pre-selector certification compatibility policy remains available
+for historical accepted lineages; certification does not confer source-admission
+authority. A required certification-policy selection produces
+`CERTIFICATION_POLICY_REQUIRED`. When a certified grade exhausts the packaged
+assessment release and the accepted C07 v2 lease is absent, the trainer terminates
+cleanly as `ADMISSION_LEASE_REQUIRED`, preserves the accepted learner unchanged,
+and waits for the authorized enrollment command above. See the
+[certified successor lease-stop contract](../specifications/certified_successor_lease_stop.md).
 
 Existing trainer help can also be inspected without a neural update:
 

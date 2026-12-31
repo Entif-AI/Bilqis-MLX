@@ -99,6 +99,8 @@ def prepare_championship_mentor_instruments(
         pool.source_context, pool.parent, pool.atlas_artifact_path, rows,
         seed=source_seed, release_prevalidated=True,
         authenticated=pool.authenticated_feature_context,
+        # Preparation counts enrichment even though mentors score only direct rows.
+        each=prepared_source_inputs.source_each,
         prepared_source_rows=mentor_prepared_rows)
 
 

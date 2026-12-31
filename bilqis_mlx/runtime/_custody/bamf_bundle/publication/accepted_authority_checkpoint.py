@@ -207,13 +207,11 @@ def store_accepted_authority_checkpoint(
     return checkpoint.digest
 
 
-def load_accepted_authority_checkpoint(
-        checkpoint_sha256: str) -> AcceptedAuthorityCheckpoint:
-    """Load and content-verify one immutable checkpoint by exact identity."""
+def _load_checkpoint(checkpoint_sha256: str, reader) -> AcceptedAuthorityCheckpoint:
     if not _hex(checkpoint_sha256):
         invalid("BAMF_ACCEPTED_AUTHORITY_CHECKPOINT_INVALID")
     try:
-        row = data_plane()._accepted_authority_checkpoint(checkpoint_sha256)
+        row = reader._accepted_authority_checkpoint(checkpoint_sha256)
     except ValueError as error:
         invalid(str(error))
     if row is None:
@@ -227,19 +225,27 @@ def load_accepted_authority_checkpoint(
     return checkpoint
 
 
-def read_protected_accepted_authority_tip(
-        run_id: str) -> AcceptedAuthorityCheckpoint | None:
-    """Read the B13-protected current checkpoint without using generic references."""
+def load_accepted_authority_checkpoint(checkpoint_sha256: str) -> AcceptedAuthorityCheckpoint:
+    """Load and content-verify one immutable checkpoint in the current data plane."""
+    return _load_checkpoint(checkpoint_sha256, data_plane())
+
+
+def _read_protected_tip(run_id: str, reader, load) -> AcceptedAuthorityCheckpoint | None:
     if not isinstance(run_id, str) or not run_id:
         invalid("BAMF_ACCEPTED_AUTHORITY_CHECKPOINT_INVALID")
-    row = data_plane()._accepted_authority_tip(run_id)
+    row = reader._accepted_authority_tip(run_id)
     if row is None:
         return None
     checkpoint_sha256, generation = row
-    checkpoint = load_accepted_authority_checkpoint(checkpoint_sha256)
+    checkpoint = load(checkpoint_sha256)
     if checkpoint.run_id != run_id or checkpoint.generation != generation:
         invalid("BAMF_ACCEPTED_AUTHORITY_TIP_DRIFT")
     return checkpoint
+
+
+def read_protected_accepted_authority_tip(run_id: str) -> AcceptedAuthorityCheckpoint | None:
+    """Read the protected current checkpoint from the ordinary owner data plane."""
+    return _read_protected_tip(run_id, data_plane(), load_accepted_authority_checkpoint)
 
 
 def require_accepted_authority_checkpoint(

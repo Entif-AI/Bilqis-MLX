@@ -153,7 +153,7 @@ def execute_factory_logical_batch(
     rows = tuple(_row_execution_inputs(
         source_context, compiled, feature_snapshot, generation,
         learning_first_cache=learning_first_cache)
-        for compiled in prepared.compiled_rows)
+        for compiled in (getattr(prepared, "gradient_rows", None) or prepared.compiled_rows))
     row_execution_inputs_wall_seconds = (
         diagnostic_clock() - row_inputs_started if strict else 0.0)
     bound = tuple(item[0] for item in rows)

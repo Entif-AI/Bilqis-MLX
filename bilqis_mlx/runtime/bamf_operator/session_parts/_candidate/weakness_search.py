@@ -36,3 +36,21 @@ def preservation_draw_candidates(plan, weakness, ordinal, execution, adapter,
                 SCHOOL.BAMF_CURRICULUM.INVALID,
                 reason="BAMF_REHEARSAL_SOURCE_DRAW_INVALID")
         yield candidate
+
+
+def select_preservation_row(draws, historical, reserved, matches):
+    """Prefer fresh matches across all draws, keeping one authorized replay candidate."""
+    fallback = None
+    for seed, candidates, parent in draws:
+        for row in candidates:
+            identity = row["id"]
+            if identity in reserved:
+                continue
+            replay = identity in historical
+            if replay and fallback is not None:
+                continue
+            if matches(row):
+                if not replay:
+                    return seed, candidates, parent, row
+                fallback = seed, candidates, parent, row
+    return fallback

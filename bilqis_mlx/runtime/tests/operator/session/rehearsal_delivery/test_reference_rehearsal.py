@@ -60,3 +60,39 @@ def test_materialization_preserves_batch_geometry_and_authority():
     assert after.retention_support == (selected,)
     assert len(after.by_id) == len(before.by_id)
     assert after.authorities_by_id[selected["id"]] is bound
+
+
+def test_other_grade_rotation_preserves_slots_and_uses_only_correct_answers(monkeypatch):
+    from bilqis_mlx.runtime.bamf_operator.session_parts import reference_rehearsal as rr
+
+    monkeypatch.setenv(FLAG, "1")
+    caps = ("A.IDENTITY", "A.EDGE", "B.IDBOOLOPS", "B.NOT", "B.AND", "C.ADD")
+    target = NS(target_grade_id="A", evaluated_capability_ids=caps[:3])
+    protection = NS(established_capability_ids=caps,
+                    for_target=lambda cap: NS(target_grade_id=cap.split(".")[0]))
+    support = caps[1:3]
+    panels = {cap: (cap, i, (dict(id=cap, gold="TRUE"),)) for i, cap in enumerate(caps)}
+    context = NS(release=object(), _accepted_feature_context=NS(selection=NS(path="atlas")),
+                 draw_bound_rows=lambda **kw: (panels[kw["capability"]][2], kw["capability"]),
+                 bind_authorized_subset_rows=lambda rows, subset, authority: authority)
+    def extras(context, cache, rotations):
+        assert set(rotations) == {"B.IDBOOLOPS"}
+        assert set(rotations["B.IDBOOLOPS"]) == {"B.NOT", "B.AND"}
+        return (panels["B.NOT"], panels["B.AND"])
+
+    with evidence_mode(strict=False), patch.object(rr, "_extra_panels", extras), patch(
+            "bilqis_mlx.runtime.factory_retention_owner.require_current_retention_source_rows",
+            return_value=(protection, target, tuple(panels[c] for c in caps[:3]))), patch(
+            "bilqis_mlx.runtime.bamf_operator.accepted_learning_evidence._accepted_predictions",
+            return_value={c: "FALSE" if c == "B.AND" else "TRUE" for c in caps}) as predict:
+        selected = compile_reference_support(
+            context, object(), object(), caps[0], support,
+            lambda *args, **kw: kw["capability"], steps=4, visit_id="67")
+    assert predict.call_count == 1
+    assert set(selected) == set(support)
+    assert [r[2] for r in selected["B.IDBOOLOPS"]] == ["B.IDBOOLOPS", "B.NOT"] * 2
+    assert all(row["id"] == binding == authority
+               for group in selected.values() for row, binding, authority in group)
+    assert len(rr._rotation_slots(protection, target, support, 2, "67")["B.IDBOOLOPS"]) == 1
+    assert rr._rotation_slots(protection, target, ("A.EDGE",), 4, "67") == {}
+    assert target.evaluated_capability_ids == caps[:3]

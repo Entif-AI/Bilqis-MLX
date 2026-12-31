@@ -292,3 +292,4 @@ class SourceAdapterRegistry:
 from bilqis_mlx.source_adapters._school.panels import (
     SIZES as instructional_panel_sizes, covers as covers_instruction,
 )
+from bilqis_mlx.source_adapters._school.operand_order import operand_presentation
