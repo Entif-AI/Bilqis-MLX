@@ -1,6 +1,7 @@
 """Generation setup and publication mechanics for disposable C05 witnesses."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -28,7 +29,7 @@ from bilqis_mlx.runtime.bamf_bundle.genesis.records import successor_candidate_i
 from bilqis_mlx.runtime.capability_retention import Decision, DecisionStatus
 from bilqis_mlx.runtime.factory_retention_owner import (
     bind_current_retention_protection_plan, bind_current_retention_source_rows,
-    evaluate_factory_retention_candidate,
+    bind_factory_baseline_successor, evaluate_factory_retention_candidate,
 )
 from bilqis_mlx.runtime.foundation_teacher_owner import derive_accepted_teacher_successor
 from bilqis_mlx.runtime.model_topology_v2 import b01_generation_authority, b01_generation_extents
@@ -103,11 +104,22 @@ def _publish_c05_successor(run_dir, source_context, parent, cache, artifact, tra
             "event": "BAMF_GENERATION_ACCEPTED",
             "optimizer_step": retained.optimizer_step,
         },))
+    successor = bind_factory_baseline_successor(evaluation, successor)
     with patch("bilqis_mlx.runtime.bamf_bundle.codec.assert_headroom", return_value=None):
         published = accept_and_publish(
             run_dir, successor, retained, decision=decision,
             feature_sha256=successor.extents.factor_map_digest,
             training_authorities=transaction.training_authorities)
+    accepted = load_accepted_generation(run_dir)
+    ledger = BaselineLedger.from_optional_record(accepted.baseline_evidence)
+    if ledger != evaluation.baseline_ledger:
+        raise AssertionError
+    print("C05_ACCEPTED_BASELINE_WITNESS " + json.dumps({
+        "generation": accepted.generation,
+        "manifest_sha256": published["manifest_sha256"],
+        "ledger_sha256": ledger.digest,
+        "measurements": len(ledger.measurements),
+    }, sort_keys=True), flush=True)
     return successor, retained, published
 
 
