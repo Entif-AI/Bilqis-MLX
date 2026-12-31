@@ -31,8 +31,8 @@ def _label(plan, targets, mask, source_gold):
     if not plan.route_only or len(plan.decisions) != 1 or len(targets) != 1:
         return None, "unmeasured"
     decision, target = plan.decisions[0], targets[0]
-    if (decision.kind is not DecisionKind.OPERAND or len(decision.legal_values) != 2
-            or len(decision.semantic_candidates) != 2
+    if (decision.kind is not DecisionKind.OPERAND or len(decision.legal_values) != len(_BOOLEAN)
+            or len(decision.semantic_candidates) != len(_BOOLEAN)
             or set(decision.semantic_candidates) != _BOOLEAN
             or target.decision_id != decision.decision_id
             or target.value not in decision.legal_values):
@@ -52,18 +52,22 @@ class BatchObservation:
     def __init__(self, training_batch, resource_plan):
         from bilqis_mlx.runtime.atlas_training_contracts import BamfLearningRowMetadata
 
+        # An optional observational refusal is unavailable evidence, not a
+        # native trainer error. Never manufacture a new error identity here.
+        self.rows = {}
+        self.failed = True
         if not 1 <= len(training_batch.rows) <= MAX_ROWS:
-            raise ValueError("diagnostic batch exceeds bounded row census")
+            return
         self.capability = training_batch.delivery_capability
         self.metadata = tuple(row.provenance for row in training_batch.rows)
         if any(type(meta) is not BamfLearningRowMetadata for meta in self.metadata):
-            raise ValueError("diagnostic ordinary row metadata unavailable")
+            return
         if len(self.metadata) > 1 and (
-                tuple(meta.row_id for meta in self.metadata) != resource_plan.logical_row_ids
+                resource_plan is None
+                or tuple(meta.row_id for meta in self.metadata) != resource_plan.logical_row_ids
                 or tuple(index for group in resource_plan.groups for index in group)
                 != tuple(range(len(self.metadata)))):
-            raise ValueError("diagnostic logical reduction plan mismatch")
-        self.rows = {}
+            return
         self.failed = False
 
     def capture(self, index, original, gradient_input, plan, targets, mask, multiplier):
@@ -72,13 +76,15 @@ class BatchObservation:
         if (type(index) is not int or not 0 <= index < len(self.metadata) or index in self.rows
                 or type(multiplier) not in (int, float) or not math.isfinite(multiplier)
                 or multiplier <= 0):
-            raise ValueError("diagnostic native row census mismatch")
+            self.failed = True
+            return
         meta = self.metadata[index]
         row, view = original.sources[0].source_row, gradient_input.sources[0].source_row
         if (len(original.sources) != 1 or len(gradient_input.sources) != 1
                 or row["id"] != meta.row_id or row["capability"] != meta.capability_id
                 or view["capability"] != meta.capability_id or row["gold"] != view["gold"]):
-            raise ValueError("diagnostic native row identity mismatch")
+            self.failed = True
+            return
         label, status = _label(plan, targets, mask, row["gold"])
         self.rows[index] = (meta.row_id, view["id"], meta.capability_id, meta.source_family_id,
                             meta.episode_id, meta.source_row_content_sha256,
