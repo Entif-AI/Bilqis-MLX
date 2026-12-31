@@ -51,7 +51,7 @@ BAMF-0.2 currently supports:
 
 Actual neural optimizer updates are deliberately human-initiated. The CLI requires --human-run for mutating operation. Model Forensics requires a reviewed authorization phrase before it submits a mutating command.
 
-The native training baseline is a single Apple Silicon Mac. Portable tests and many read-only tools run elsewhere, but MLX training is not a Linux or x86 runtime target.
+The native training baseline is a single Apple Silicon Mac. Portable tests and many read-only tools run elsewhere, but MLX training is not a Linux or x86 runtime target. Strict native assessment also verifies that B11 route and augmented answer plans retain the exact source-bound operand semantics; see the [B11 task-plan custody contract](docs/specifications/b11_task_plan_custody.md). No additional launch switch is required.
 
 **FOUNDATION_EVIDENCE_POLICY_ACTIVE:** Foundation-stage acceptance currently permits teacher-forced acquisition, exact taught recall, memorization/replay, and taught-composition replication. Bilqis is expected to acquire and retain semantics that have actually been taught before transfer to untaught semantics becomes an expected competence. Independent assessment requires source-authorized truth and honest scoring, not unseen inputs: the learner/solver receives no answer gold, while the scorer retains source-authorized gold to evaluate the returned answer. Taught semantics and previously shown specimens may be scored independently, while novelty/generalization remains `MEASURE_ONLY`. A future fixed generalization gate requires explicit human admission. ADR-157 is the current retention-recovery clarification. The machine-readable policy is [developmental_evidence_policy.json](docs/specifications/developmental_evidence_policy.json); the retention-recovery interpretation and pinned-v1 behavioral map are in [retention_recovery_learning_contract.md](docs/specifications/retention_recovery_learning_contract.md).
 
@@ -135,6 +135,13 @@ BILQIS_REDUCED_LEARNING_RATE=0 BILQIS_FRAME_FACTOR_MEMO=0 BILQIS_PARENT_QUESTION
 | `BILQIS_FRAME_FACTOR_MEMO` | 1 | 1 | Reuse frame factors within one invocation. Set to 0 for uncached execution. |
 | `BILQIS_PARENT_QUESTION_CACHE` | 1 | 1 | Reuse accepted-parent evaluations per question until generation change or certification reset. Set to 0 for the original cohort cache. |
 | `BILQIS_MLX_COMPILE_STABLE_KERNEL` | 1 | 1 | Use the compiled MLX route for eligible stable kernels. Set to 0 to disable compilation on that route. |
+| `BILQIS_LEARNING_DIAGNOSTICS` | 0 | 0 | Record bounded applied rates, actual role/gold supervision weights, and signed Boolean target margins from existing ordinary learning execution. Disabled in strict mode. |
+
+For bounded learning diagnosis, prefix `BILQIS_LEARNING_DIAGNOSTICS=1` to
+`npm run student:resume -- ascendant --minutes 5`. See
+[candidate learning diagnostics](docs/specifications/candidate_learning_diagnostics.md)
+for the private receipt location, bounds, and interpretation. No additional
+inference or assessment is requested.
 
 The first two switches use repeatable step seeds in ordinary training. Strict
 mode, assessment and recall retain canonical presentation. Reference rehearsal,
@@ -351,6 +358,8 @@ Owner Launch, Stop, checkpoint verification, logs, and recovery.
 
 When a comparable full-school examination includes B.OR and B.XOR, candidate screening also replays their 24 source-oracled, truth-balanced fixed-cohort questions. Any newly wrong answer on these already-correct compositions rejects the trial, without evaluating all school capabilities. Teacher feedback still records the rejection. The dashboard's **LESSON%** column measures fresh instructional examples; cumulative qualification is reported separately under **GRADES & MASTERY**.
 
+The [detached C05 source-draw diagnostics](docs/specifications/c05_source_draw_diagnostic_fixture.md) verify source-family/episode isolation against the canonical fresh-draw owner; they issue no retention authority.
+
 ## Human training boundary
 
 For an already accepted BAMF lineage, a conservative first owner session is:
@@ -433,3 +442,7 @@ npm run release:check
 ~~~
 
 Full native MLX verification requires Apple Silicon. See [CONTRIBUTING.md](CONTRIBUTING.md) before changing runtime or training behavior.
+
+The real mounted Atlas Factory microbatch checks use the packaged A01
+fixture and a disposable native accepted training parent. See the
+[mounted fixture verification and command](docs/specifications/mounted_atlas_factory_microbatch_fixture.md).
