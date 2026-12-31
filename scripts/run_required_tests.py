@@ -28,6 +28,7 @@ BAMF_READINESS_TARGETS = (
     'bilqis_mlx/runtime/tests/operator/session/admission/test_certified_successor_lease_stop.py',
     'bilqis_mlx/runtime/tests/model/training_objective/test_contract.py',
     'bilqis_mlx/runtime/tests/model/training_objective/test_identity_bindings.py',
+    'bilqis_mlx/runtime/tests/teacher/outcomes/test_rejection_custody.py',
 )
 
 

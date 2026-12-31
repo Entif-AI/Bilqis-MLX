@@ -1,11 +1,16 @@
 """Issue #1230: one numerical hydration per unchanged accepted generation."""
 import os
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 import bilqis_mlx.runtime.mlx_checkpoint as mlx_checkpoint
+from bilqis_mlx.errors import BilqisError
+from bilqis_mlx.runtime.baseline.accepted_snapshot import current_baseline_evidence
+from bilqis_mlx.runtime.baseline.lifecycle import BaselineLedger
+from bilqis_mlx.runtime.bamf_bundle.accepted_execution_cache import accepted_baseline_snapshot
 from bilqis_mlx.runtime.bamf_bundle.accepted_runtime import (
     _reset_execution_cache_owner_for_tests,
 )
@@ -52,6 +57,38 @@ class AcceptedHydrationReuseTests(unittest.TestCase):
         self.assertIs(rebound, cache)
         self.assertEqual(payload.call_count, 1)
 
+    def test_baseline_snapshot_is_owned_by_exact_hydrated_parent_and_retires(self):
+        self.publish(candidate(parent_state()))
+        _reset_execution_cache_owner_for_tests()
+        with shape_patch():
+            parent = load_accepted_generation(self.run)
+            cache = bind_accepted_execution_cache(self.run)
+            snapshot = accepted_baseline_snapshot(cache, parent)
+            self.assertIsNotNone(snapshot)
+            original = BaselineLedger.from_optional_record
+            with patch.object(BaselineLedger, "from_optional_record", wraps=original) as parse:
+                for _ in range(3):
+                    self.assertIs(current_baseline_evidence(cache, parent)[0], snapshot.ledger)
+                self.assertEqual(parse.call_count, 0)
+            with self.assertRaises(BilqisError):
+                accepted_baseline_snapshot(cache, replace(parent))
+            path = cache._run_dir
+            try:
+                object.__setattr__(cache, "_run_dir", None)
+                with self.assertRaises(BilqisError):
+                    current_baseline_evidence(cache, parent)
+            finally:
+                object.__setattr__(cache, "_run_dir", path)
+        _reset_execution_cache_owner_for_tests()
+        with self.assertRaises(BilqisError):
+            accepted_baseline_snapshot(cache, parent)
+        with shape_patch():
+            cold = load_accepted_generation(self.run)
+            cold_cache = bind_accepted_execution_cache(self.run)
+            cold_snapshot = accepted_baseline_snapshot(cold_cache, cold)
+            self.assertIsNot(cold_snapshot, snapshot)
+            self.assertEqual(cold_snapshot.digest, snapshot.digest)
+
     def test_unchanged_hot_hydration_does_not_reverify_initial_factory_release(self):
         self.publish(candidate(parent_state()))
         _reset_execution_cache_owner_for_tests()
@@ -74,6 +111,9 @@ class AcceptedHydrationReuseTests(unittest.TestCase):
         with shape_patch(), patch.object(
                 mlx_checkpoint, "load_bamf_state_payload", wraps=original) as payload:
             first = load_accepted_generation(self.run)
+            first_cache = bind_accepted_execution_cache(self.run)
+            first_snapshot = accepted_baseline_snapshot(first_cache, first)
+            self.assertIsNotNone(first_snapshot)
             self.assertIs(load_accepted_generation(self.run), first)
         self.assertEqual(payload.call_count, 1)
 
@@ -84,7 +124,12 @@ class AcceptedHydrationReuseTests(unittest.TestCase):
         with shape_patch(), patch.object(
                 mlx_checkpoint, "load_bamf_state_payload", wraps=original) as payload:
             second = load_accepted_generation(self.run)
+            second_cache = bind_accepted_execution_cache(self.run)
+            second_snapshot = accepted_baseline_snapshot(second_cache, second)
+            self.assertIsNot(second_snapshot, first_snapshot)
             self.assertIs(load_accepted_generation(self.run), second)
+            with self.assertRaises(BilqisError):
+                accepted_baseline_snapshot(first_cache, first)
         self.assertIsNot(second, first)
         self.assertEqual(payload.call_count, 1)
 

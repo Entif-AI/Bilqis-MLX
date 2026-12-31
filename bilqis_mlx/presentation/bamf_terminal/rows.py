@@ -4,6 +4,7 @@ from __future__ import annotations
 from bilqis_mlx.presentation.school50.formatting import _display, _scaled_lr, _whole
 from bilqis_mlx.presentation.teacher_vnext import teacher_fields
 from .scores import complete_local_pair, paired_scores, protected_deltas
+from .teacher_outcomes import historical_health, regime_outcomes
 
 
 MARKER = "_bamf_terminal_observed"
@@ -196,7 +197,7 @@ def retention_row(visit):
     }
 
 
-def teacher_row(visit, history=None):
+def teacher_row(visit, history=None, regime_history=None):
     strategy = selected_policy(visit)
     retention_decision = visit.get("retention_decision")
     retention_phase = visit.get("retention_phase")
@@ -224,7 +225,7 @@ def teacher_row(visit, history=None):
     )
     retention_pending = retention_decision not in {"PROVISIONAL", "REJECT"}
     projected_health = (
-        projected.get("health")
+        historical_health(projected.get("health"))
         or (PENDING if retention_pending else health(visit)))
     return {
         MARKER: True, "grade": grade(visit),
@@ -239,6 +240,7 @@ def teacher_row(visit, history=None):
         "credit": (_display(visit["credit"]) if number(visit.get("credit")) is not None else NOT_MEASURED),
         "p_ret": projected.get("p_ret", PENDING if retention_pending else NOT_MEASURED),
         "health": projected_health,
+        "regime_outcomes": regime_outcomes(visit, regime_history),
     }
 
 

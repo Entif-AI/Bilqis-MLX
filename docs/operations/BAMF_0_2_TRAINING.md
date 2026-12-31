@@ -150,7 +150,13 @@ report also includes a sample-weighted gradient geometry histogram
 physical gradient row count, and compiled-route state when visible. These are
 sample counts, not executed-step counts. `compiled_route_cache` reports the
 existing process-local compiled-route counters at profile completion, or null
-if the kernel module has not loaded. The sampler reads only active-frame
+if the kernel module has not loaded. `route_geometry_samples` additionally
+reports observed ordinary vector-route decision counts, declared predecessor
+edges, maximum fan-in, uniform-chain and empty-dependency classes;
+`route_geometry_unmeasured_samples` tracks sampled vector routes whose exact
+metadata was unavailable. These are sample-weighted geometry observations,
+not per-step counts. See [native route geometry sampling](../architecture/ROUTE_GEOMETRY_SAMPLING.md)
+for fields, scope, and coverage. The sampler reads only active-frame
 metadata and counters; it adds no gradient materialization or ordinary-path
 instrumentation. This is diagnostic wall-clock evidence, not a learning or
 custody receipt. No

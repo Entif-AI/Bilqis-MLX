@@ -15,10 +15,11 @@ from bilqis_mlx.learning.atlas_readout.semantic_candidates import semantic_head_
 
 
 _CACHE_LIMIT = 8
+_SEEN_LIMIT = 128
 _COMPILE_ENV = "BILQIS_MLX_COMPILE_STABLE_KERNEL"
 _DEFAULT_ENABLED = True
 _CACHE = OrderedDict()
-_SEEN = set()
+_SEEN = OrderedDict()
 _HITS = 0
 _MISSES = 0
 
@@ -110,6 +111,16 @@ def _compile_route(kernel):
     return mx.compile(numerical_route)
 
 
+def _remember_route_key(key):
+    """Bound recent admission metadata independently of compiled numerical objects."""
+    seen = key in _SEEN
+    _SEEN[key] = None
+    _SEEN.move_to_end(key)
+    if len(_SEEN) > _SEEN_LIMIT:
+        _SEEN.popitem(last=False)
+    return seen
+
+
 def learning_first_compiled_route(
         backend, row_batches, answer_plans, targets, masks, kernel):
     """Return a stable compiled route and whether this request populated the cache."""
@@ -118,13 +129,13 @@ def learning_first_compiled_route(
         return None, "disabled"
     key = stable_route_compile_key(
         backend, row_batches, answer_plans, targets, masks, kernel)
+    seen = _remember_route_key(key)
     compiled = _CACHE.get(key)
     if compiled is not None:
         _HITS += 1
         _CACHE.move_to_end(key)
         return compiled, "hit"
-    if key not in _SEEN:
-        _SEEN.add(key)
+    if not seen:
         _MISSES += 1
         return None, "cold"
     compiled = _compile_route(kernel)

@@ -104,7 +104,8 @@ def _legacy_durable_match(live: dict, durable_by_key: dict):
 def _overlay_visit(durable: dict, live: dict) -> dict:
     """Overlay telemetry while terminal durable identity/outcome stays authoritative."""
     result = dict(durable)
-    terminal_fields = {"visit_id", "phase", "outcome", "_terminal_ordinal", "_terminal_event_id"}
+    terminal_fields = {"visit_id", "phase", "outcome", "_terminal_ordinal", "_terminal_event_id",
+                       "teacher_outcome_scope", "_durable_terminal_history"}
     for key, value in live.items():
         if key in terminal_fields:
             continue

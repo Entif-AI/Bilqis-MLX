@@ -165,9 +165,9 @@ def refresh_bamf_terminal_projection(board) -> None:
         candidate_row(visit) for visit in projected_visits)
     board.rows["SENTINEL & RETENTION"].extend(
         retention_row(visit) for visit in projected_visits)
-    teacher_history = {}
+    teacher_history, regime_history = {}, {}
     board.rows["SOUP & TEACHER"].extend(
-        teacher_row(visit, teacher_history) for visit in projected_visits)
+        teacher_row(visit, teacher_history, regime_history) for visit in projected_visits)
     summaries, families = mastery_rows(
         _curriculum_visits(durable.retained, projected_visits))
     for visit in terminal_visits:
