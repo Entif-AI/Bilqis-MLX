@@ -4,6 +4,10 @@ from __future__ import annotations
 import os
 
 
+_BASELINE_REUSE = (
+    "bilqis_mlx/runtime/tests/capability/factory/owner/comparable_baseline/"
+    "test_accepted_baseline_snapshot.py"
+)
 _AUTONOMY = "bilqis_mlx/factory/tests/autonomy/test_planning.py"
 _TEACHER = "bilqis_mlx/runtime/tests/teacher"
 _HOW = f"{_TEACHER}/outcomes/test_incremental_replay.py"
@@ -13,6 +17,8 @@ _EVENT_COUNT = "bilqis_mlx/runtime/tests/custody/data_plane/test_event_index_cou
 
 # Explicit node IDs make removal, accidental deselection, and omitted scales fail.
 REQUIRED = (
+    *(f"{_BASELINE_REUSE}::test_exact_warm_baseline_does_not_reparse_or_hash[{n}]"
+      for n in (32, 128, 512)),
     f"{_AUTONOMY}::AutonomyPlannerTests::test_mastery_projection_verifies_release_once",
     f"{_HOW}::test_incremental_replay_reuses_only_unchanged_authenticated_prefix",
     *(f"{_HOW}::test_cursor_reads_only_new_rows_and_never_retains_a_receipt_copy[{n}]"

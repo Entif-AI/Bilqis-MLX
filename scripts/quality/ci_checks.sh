@@ -120,6 +120,8 @@ case "${1:-}" in
     test_python -m unittest scripts.tests.bamf.test_checked_witness \
       scripts.tests.bamf.learning.test_safety_authority \
       bilqis_mlx.runtime.tests.model.parity.test_mlx_memory \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_accepted_hydration_reuse.AcceptedHydrationReuseTests.test_baseline_snapshot_is_owned_by_exact_hydrated_parent_and_retires \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_accepted_hydration_reuse.AcceptedHydrationReuseTests.test_new_generation_hydrates_once_and_cold_reset_rechecks_lineage \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_census \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_payload \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_stage

@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import mlx.core as mx
 
@@ -224,6 +225,31 @@ class FactoryRetentionOwnerLiveTests(SourceBackboneTestBase):
                 teacher["policy"], legacy_teacher["strategies"][teacher["policy_key"]])
             _successor, _retained, published = _publish_c05_successor(
                 run_dir, source_context, parent, cache, self.artifact, transaction)
+            from bilqis_mlx.runtime.baseline.accepted_snapshot import current_baseline_evidence
+            from bilqis_mlx.runtime.baseline.lifecycle import BaselineLedger
+            from bilqis_mlx.runtime.bamf_bundle.admission import (
+                bind_accepted_execution_cache, load_accepted_generation,
+            )
+
+            accepted = load_accepted_generation(run_dir)
+            accepted_cache = bind_accepted_execution_cache(run_dir)
+            expected = BaselineLedger.from_optional_record(accepted.baseline_evidence)
+            self.assertTrue(any(item.comparison.capability_id == TARGET
+                                for item in expected.measurements))
+            expected_digest = expected.digest
+
+            def forbidden_digest(_ledger):
+                raise AssertionError
+
+            original = BaselineLedger.from_optional_record
+            with (patch.object(BaselineLedger, "from_optional_record", wraps=original) as parse,
+                  patch.object(BaselineLedger, "digest", new=property(forbidden_digest))):
+                ledger, digest = current_baseline_evidence(
+                    accepted_cache, accepted, include_digest=True)
+                self.assertIs(current_baseline_evidence(accepted_cache, accepted)[0], ledger)
+                self.assertEqual(parse.call_count, 0)
+            self.assertEqual(ledger, expected)
+            self.assertEqual(digest, expected_digest)
             owner = load_capability_support_owner(run_dir, TARGET)
             self.assertEqual(
                 owner.support.retained_generation_sha256,
