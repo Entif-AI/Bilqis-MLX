@@ -117,6 +117,8 @@ case "${1:-}" in
     test_python -m scripts.quality.complexity.run
     ;;
   native-witness)
+    test_python -m unittest \
+      bilqis_mlx.runtime.tests.capability.factory.owner.test_factory_source_draw_adversarial
     test_python -m unittest scripts.tests.bamf.test_checked_witness \
       scripts.tests.bamf.learning.test_safety_authority \
       bilqis_mlx.runtime.tests.model.parity.test_mlx_memory \
