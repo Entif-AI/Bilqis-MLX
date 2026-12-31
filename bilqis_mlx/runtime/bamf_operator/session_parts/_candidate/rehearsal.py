@@ -17,7 +17,7 @@ from bilqis_mlx.runtime.priority_rejection_replay import (
 from bilqis_mlx.semantic_sampling import DEFAULT_BINARY_BALANCE
 from bilqis_mlx.semantics.domains import contract_digest
 from .reference_rehearsal import compile_reference_support, reference_support_row
-from .weakness_search import preservation_draw_candidates
+from .weakness_search import preservation_draw_candidates, select_preservation_row
 
 
 _SOURCE_DRAW_EACH = DEFAULT_BINARY_BALANCE.minimum_total
@@ -181,7 +181,9 @@ def compile_rehearsal_plan(run_dir, parent, cache, source_context, selection, *,
         exact_replay_unavailable_reason=exact_replay_unavailable_reason,
         taught_reference=taught_reference,
         reference_support=compile_reference_support(
-            source_context, parent, cache, capability, support, _binding))
+            source_context, parent, cache, capability, support, _binding,
+            steps=steps_per_visit,
+            visit_id=selection.visit.identity.visit_id if steps_per_visit else ""))
 
 
 def _binding(source_context, row, authority, *, role, capability, seed, each):
@@ -271,32 +273,33 @@ def _materialize_preservation(source_context, plan, ordinal, reserved):
     for record in plan.weakness_records:
         weakness = WeaknessClassId.from_record(record["weakness_class"])
         historical = set(record.get("historical_source_ids") or ())
-        for seed, each in preservation_draw_candidates(
-                plan, weakness, ordinal, execution, adapter, _seed, _SOURCE_DRAW_EACH):
-            drawn, parent = source_context.draw_bound_rows(
-                seed=seed, capability=plan.target_capability_id, each=each)
-            candidates = tuple(drawn)
-            if (len(candidates) != each
-                    or any(row.get("capability") != plan.target_capability_id for row in candidates)):
-                _invalid("BAMF_REHEARSAL_SOURCE_DRAW_INVALID")
-            for row in candidates:
-                if row["id"] in reserved or row["id"] in historical:
-                    continue
-                classified = classify_weakness(adapter, execution, row, provider_descriptor=admitted)
-                if classified is None or classified.class_sha256 != weakness.class_sha256:
-                    continue
-                authority = source_context.bind_authorized_subset_rows(candidates, (row,), parent)
-                bindings.append(_binding(source_context, row, authority, role="preservation",
-                    capability=plan.target_capability_id, seed=seed, each=1))
-                authorities.append((row["id"], authority))
-                preservation.append(row)
-                reserved.add(row["id"])
-                break
-            else:
-                continue
-            break
-        else:
+
+        def draws(weakness=weakness):
+            for seed, each in preservation_draw_candidates(
+                    plan, weakness, ordinal, execution, adapter, _seed, _SOURCE_DRAW_EACH):
+                drawn, parent = source_context.draw_bound_rows(
+                    seed=seed, capability=plan.target_capability_id, each=each)
+                candidates = tuple(drawn)
+                if (len(candidates) != each
+                        or any(row.get("capability") != plan.target_capability_id for row in candidates)):
+                    _invalid("BAMF_REHEARSAL_SOURCE_DRAW_INVALID")
+                yield seed, candidates, parent
+
+        def matches(row, weakness=weakness):
+            classified = classify_weakness(adapter, execution, row, provider_descriptor=admitted)
+            return classified is not None and classified.class_sha256 == weakness.class_sha256
+
+        selected = select_preservation_row(draws(), historical, reserved, matches)
+        if selected is None:
             _warn_missing(plan.target_capability_id, weakness.class_sha256)
+            continue
+        seed, candidates, parent, row = selected
+        authority = source_context.bind_authorized_subset_rows(candidates, (row,), parent)
+        bindings.append(_binding(source_context, row, authority, role="preservation",
+            capability=plan.target_capability_id, seed=seed, each=1))
+        authorities.append((row["id"], authority))
+        preservation.append(row)
+        reserved.add(row["id"])
     return tuple(preservation), tuple(bindings), tuple(authorities)
 
 
