@@ -145,9 +145,11 @@ def _compile_instruments(
             authenticated=authenticated,
             release_prevalidated=release_prevalidated,
         ) for row, row_each in zip(rows, each_values))
+    # Reference rows can come from a second authenticated draw. Match
+    # learning_first_source._prepare_row while independently checking its result.
     return tuple(_factory_evaluation_instrument_from_prepared_source(
         source_context, candidate, artifact_path, row, prepared,
-        source_seed=seed, source_each=row_each,
+        source_seed=row.get("source_family_seed", seed), source_each=row_each,
         authenticated=authenticated,
     ) for row, prepared, row_each in zip(rows, prepared_source_rows, each_values))
 
