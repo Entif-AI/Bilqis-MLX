@@ -15,6 +15,7 @@ from bilqis_mlx.runtime.source_prefetch import (
     thaw_source_packet,
 )
 from bilqis_mlx.semantics.domains import contract_digest
+from .session_parts.lesson_budget import budget_plan
 from .session_parts.rehearsal import materialize_rehearsal_rows
 from .session_parts.fresh_support import materialize_fresh_support
 from .source_prefetch_contracts import (
@@ -197,10 +198,16 @@ class CandidateSourceLane:
         else:
             target_rows, _target_authority, target_seed = target_batch
         enrichment_rows = self._enrichment_rows(target_seed)
+        plan = self.rehearsal_plan
+        fresh_slot = self.policy_support_enabled
+        bounded = fresh_slot and plan is not None
+        if bounded:
+            plan, enrichment_rows, fresh_slot = budget_plan(
+                plan, target_rows, ordinal, enrichment_rows, self.selection.visit.identity.visit_id)
         rehearsal = (
-            None if self.rehearsal_plan is None else
+            None if plan is None else
             materialize_rehearsal_rows(
-                self.source_context, self.rehearsal_plan, ordinal,
+                self.source_context, plan, ordinal,
                 reserved_rows=(*target_rows, *enrichment_rows)))
         self.rehearsal_custody[ordinal] = (
             () if rehearsal is None else rehearsal.authorities)
@@ -209,7 +216,7 @@ class CandidateSourceLane:
         self.rehearsal_selected_custody[ordinal] = (
             None if rehearsal is None else rehearsal.exact_replay_selected_sha256)
         fresh_support = None
-        if self.policy_support_enabled:
+        if fresh_slot:
             rehearsal_rows = () if rehearsal is None else (
                 *rehearsal.prior, *rehearsal.preservation,
                 *rehearsal.retention_support, *rehearsal.exact_replay)
@@ -222,7 +229,7 @@ class CandidateSourceLane:
             self.selection, self.source_context, self.parent, ordinal,
             enrichment_rows=enrichment_rows,
             rehearsal_plan=self.rehearsal_plan, rehearsal=rehearsal,
-            fresh_support=fresh_support, target_batch=target_batch)
+            fresh_support=fresh_support, target_batch=target_batch, bounded=bounded)
 
     def _submit(self, ordinal):
         request = self._request(ordinal)
@@ -262,7 +269,7 @@ class CandidateSourceLane:
             _invalid("BAMF_SOURCE_PREFETCH_PACKET_INVALID")
         rows = payload.get("fresh")
         enrichment = payload.get("teaching_enrichment_rows")
-        if not isinstance(rows, list) or len(rows) != self.selection.offer.source_each:
+        if not isinstance(rows, list) or len(rows) != request["source_each"]:
             _invalid("BAMF_SOURCE_PREFETCH_PACKET_INVALID")
         if (not isinstance(enrichment, list)
                 or any(type(row) is not dict for row in enrichment)):
