@@ -97,7 +97,9 @@ certification resets it. Set `BILQIS_PARENT_QUESTION_CACHE=0` to return to the o
 
 Set `BILQIS_REFERENCE_REHEARSAL=1` to replace each existing protected-capability
 retention-support specimen with a rotating, already-correct fixed-reference
-specimen from the accepted parent. Off by default and inactive in strict mode.
+specimen from the accepted parent. Enabled by default in `student:resume`,
+off by default in the direct CLI and inactive in strict mode. Use
+`BILQIS_REFERENCE_REHEARSAL=0` to opt out.
 The visit precomputes reference answers and binds correct specimens once; no
 additional training rows, retention criteria, or assessment questions are added.
 On multi-step visits one existing support slot per other grade starts with
@@ -108,7 +110,7 @@ no extra row. Same-grade support, prerequisite rehearsal, retention scope
 and graduation policy are unchanged. When no correct specimen
 or current source authority is available, ordinary rehearsal continues. Reference
 preparation may add visit overhead; evaluate net competency growth and throughput
-before adopting this experiment. Unset the flag or set it to `0` to opt out.
+when comparing runs. Set the flag to `0` to opt out on either launcher.
 
 ### Experimental reduced learning rate (#1750)
 
@@ -234,8 +236,7 @@ developmental program composes those existing authorities.
 Set `BILQIS_TAUGHT_REFERENCE_PANEL=1` on a normal (non-strict) training
 launch to use the existing stable C05 capability reference panel as an
 explicit acquisition lesson. All exact panel questions replace ordinary primary
-specimens on every optimizer step, deduplicated by identity. Primary row count
-and ordinary rehearsal/graduation practice remain unchanged. The original first
+specimens on every optimizer step, deduplicated by identity. Supplementary rows share the ordinary training batch budget. The original first
 six rows are preserved for fallback; batches too small to fit both panels use
 the original offer when needed. The target preflight and retention screen compare that same
 panel; the ordinary protected-peer and mastery-debt rules are unchanged.
