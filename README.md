@@ -356,6 +356,8 @@ Owner Launch, Stop, checkpoint verification, logs, and recovery.
 
 When a comparable full-school examination includes B.OR and B.XOR, candidate screening also replays their 24 source-oracled, truth-balanced fixed-cohort questions. Any newly wrong answer on these already-correct compositions rejects the trial, without evaluating all school capabilities. Teacher feedback still records the rejection. The dashboard's **LESSON%** column measures fresh instructional examples; cumulative qualification is reported separately under **GRADES & MASTERY**.
 
+The [detached C05 source-draw diagnostics](docs/specifications/c05_source_draw_diagnostic_fixture.md) verify source-family/episode isolation against the canonical fresh-draw owner; they issue no retention authority.
+
 ## Human training boundary
 
 For an already accepted BAMF lineage, a conservative first owner session is:

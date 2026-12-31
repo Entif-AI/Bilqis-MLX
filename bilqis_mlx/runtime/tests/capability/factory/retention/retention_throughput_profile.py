@@ -127,7 +127,7 @@ def _train_candidate(run_dir, parent, source_context, feature_path, artifact,
 
 def _print_preflight(capability, source_each, retention_setup_wall, protection,
                      cached_rows, step, source_context, training_wall) -> None:
-    from bilqis_mlx.runtime.factory_retention_owner import (
+    from bilqis_mlx.runtime._factory_retention_support import (
         _fresh_rows, _training_exclusions,
     )
     training = _training_exclusions(step.transaction)

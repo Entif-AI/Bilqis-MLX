@@ -8,13 +8,13 @@ from bilqis_mlx.learning.atlas_acceptance import candidate_identity_digest
 from bilqis_mlx.learning.retention_policy import retention_reason, scaled_loss_allowance
 from bilqis_mlx.runtime.capability_evaluation import _answer_identity
 from bilqis_mlx.runtime.factory_complete_solver import factory_complete_solver
+from bilqis_mlx.runtime._factory_retention_support import _fresh_rows
 from bilqis_mlx.runtime.factory_retention_owner import (
     C05_FRESH_LESSON_SEED_OFFSET,
     C05_FRESH_TARGET_SEED_OFFSET,
     C05_PROBE_EACH,
     C05_PROTECTED_REFERENCE_LOSS,
     _candidate_from_live_parent,
-    _fresh_rows,
     _instruments,
     _owner_seed,
     _training_exclusions,
