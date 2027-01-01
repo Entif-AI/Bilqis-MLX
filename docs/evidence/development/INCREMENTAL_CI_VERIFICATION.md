@@ -394,3 +394,29 @@ earlier main and PR jobs used the same image and named installed package
 versions yet their aggregate source/environment keys differed; do not
 invent an environment exclusion until actual component evidence supports
 a qualified alternative.
+
+Final mounted owner local qualification on exact `4e33f522` then passed
+the original native C08 witness 1/1 (69.754s test, 73.590s command),
+with actual full installed content, selected source and environment
+identity matching before and after. The same-process local proof was
+90.703s total cold versus 10.985s total warm including 2.418s broader Git
+rebuild, real scoped editable reinstall/probe and original restoration
+(1.869s identity/lookup). This was an 87.9% local reduction with no
+native execution on warm. Detached control `f401f2aa` changed actual
+omitted private clone and study implementation, test, owner document
+and CI scheduling bytes; receipt identity still matched. Included shared
+study-contract byte control `8bc5c7ea` changed the selected source digest
+and actually refused the prior projection, with no unnecessary native
+rerun. Changes were not published; the exact feature checkout was
+restored. This local-only evidence cannot grant hosted reuse and is
+separate from the prior independent 4+52 readiness proof.
+
+At the exact final executable source, actual OS original/broader alias and
+child denial plus installed-origin probes succeeded. Seven real guarded
+negative probes refused omitted private source existence, public module
+alias import, ancestor directory discovery, descriptor-relative omitted
+access, unknown Python child, omitted other-owner test access and a
+journey builder targeting forbidden source output. Each exited 94 with
+the required refusal marker; no invalid execution was admitted. Both
+source projections remained exact and the original editable was
+independently restored.
