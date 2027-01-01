@@ -96,6 +96,11 @@ def validate_projection(root: Path, source: Path, *, profile=READINESS_PROFILE) 
             str(parent) for name in expected for parent in Path(name).parents
             if str(parent) != "."
         }
+        omitted_directories = ()
+        if profile != READINESS_PROFILE:
+            full = _entries(root, READINESS_PROFILE)
+            full_directories = {str(parent) for name in full for parent in Path(name).parents}
+            omitted_directories = full_directories - expected_directories - {"."}
         actual = set()
         directories = set()
         for path in source.rglob("*"):
@@ -114,10 +119,10 @@ def validate_projection(root: Path, source: Path, *, profile=READINESS_PROFILE) 
             resolved = path.resolve()
             if not resolved.is_relative_to(source):
                 return None
-            if (profile != READINESS_PROFILE and path.is_symlink()
-                    and (not resolved.exists() or _excluded(
-                        resolved.relative_to(source).as_posix(), profile))):
-                return None
+            if profile != READINESS_PROFILE and path.is_symlink():
+                target = resolved.relative_to(source).as_posix()
+                if _excluded(target, profile) or target in omitted_directories:
+                    return None
             if _object_id(path, mode, algorithm) != oid:
                 return None
         if profile != READINESS_PROFILE:
