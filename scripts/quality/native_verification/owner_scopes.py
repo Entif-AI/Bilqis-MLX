@@ -11,6 +11,7 @@ MICROBATCH_PROFILE = "native-microbatch-clone-isolated/v1"
 JOURNEY_PROFILE = "bamf-readiness-journey-isolated/v1"
 
 _CLONE = "bilqis_mlx/runtime/_custody/bamf_bundle/publication/clone"
+_STUDY = "bilqis_mlx/runtime/_custody/bamf_bundle/publication/study"
 _ACCEPTED_TESTS = "bilqis_mlx/runtime/tests/custody/bamf_bundle/authority/accepted_authority"
 _PRIVATE_HISTORY = (
     "c09_history.py", "cadence_history.py", "event_lineage.py",
@@ -24,6 +25,18 @@ _PRIVATE_TEST_DIRS = ("clone_advanced", "study")
 PRIVATE_TEST_FILES = tuple(f"{_ACCEPTED_TESTS}/{name}" for name in _CLONE_TEST_FILES)
 PRIVATE_TEST_DIRS = tuple(f"{_ACCEPTED_TESTS}/{name}" for name in _PRIVATE_TEST_DIRS)
 PRIVATE_HISTORY_FILES = tuple(f"{_CLONE}/{name}" for name in _PRIVATE_HISTORY)
+PRIVATE_STUDY_FILES = tuple(f"{_STUDY}/{name}.py" for name in (
+    "qualification", "readonly_qualification", "readonly_semantic", "readonly_source",
+    "readonly_stage", "readonly_target", "source", "staging", "target_margin",
+    "transfer_descriptor",
+))
+PRIVATE_STUDY_DIRS = (f"{_STUDY}/learning", f"{_STUDY}/panel")
+NONEXECUTED_OWNER_DOCS = (
+    "docs/specifications/bamf_run_scoped_checkpoint_clone.md",
+    "docs/specifications/nonpublishing_candidate_study.md",
+    "scripts/quality/ci_checks.sh",
+)
+UNRELATED_TEST_DIRS = ("scripts/tests", "lib/ithkuil/tests")
 
 OWNER_PROFILES = (MICROBATCH_PROFILE, JOURNEY_PROFILE)
 OWNER_CHECKS = MappingProxyType({
@@ -47,8 +60,9 @@ def projection_name(profile: str) -> str:
 def omitted_owner_path(path: str, profile: str) -> bool:
     if profile not in OWNER_PROFILES:
         return False
-    if path in PRIVATE_TEST_FILES or (
-            path.endswith(".py") and
-            any(path.startswith(directory + "/") for directory in PRIVATE_TEST_DIRS)):
+    if path in (*PRIVATE_TEST_FILES, *PRIVATE_HISTORY_FILES, *PRIVATE_STUDY_FILES,
+                *NONEXECUTED_OWNER_DOCS):
         return True
-    return profile == MICROBATCH_PROFILE and path in PRIVATE_HISTORY_FILES
+    return path.endswith(".py") and any(
+        path.startswith(directory + "/") for directory in (
+            *PRIVATE_TEST_DIRS, *PRIVATE_STUDY_DIRS, *UNRELATED_TEST_DIRS))

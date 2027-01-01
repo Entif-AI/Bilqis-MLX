@@ -36,6 +36,7 @@ def main(argv=None, *, root: Path | None = None, stream=None, exact_pass=False) 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("targets", nargs="*", help="required test paths or dotted names")
     parser.add_argument("--bamf-readiness", action="store_true", help="run the canonical launch-critical suite")
+    parser.add_argument("--exact-pass", action="store_true", help="refuse every incomplete or expected-failure result")
     arguments = parser.parse_args(argv)
     if arguments.bamf_readiness == bool(arguments.targets):
         parser.error("choose explicit targets or --bamf-readiness")
@@ -58,7 +59,7 @@ def main(argv=None, *, root: Path | None = None, stream=None, exact_pass=False) 
                 file=stream,
             )
             return 1
-        if exact_pass and (result.testsRun != expected or result.expectedFailures
+        if (exact_pass or arguments.exact_pass) and (result.testsRun != expected or result.expectedFailures
                            or result.unexpectedSuccesses):
             print("REQUIRED_TEST_EXACT_PASS_MISSING", file=stream)
             return 1

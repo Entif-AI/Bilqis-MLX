@@ -24,7 +24,13 @@ class QualityWorkflowEvidenceTests(unittest.TestCase):
         checks = (ROOT / "scripts/quality/ci_checks.sh").read_text()
         native = checks.split("  native-witness)", 1)[1].split("  readiness)", 1)[0]
         self.assertIn("native_original native-pytest -m pytest -q -p no:cacheprovider", native)
-        self.assertIn("run_verified --check native-microbatch", native)
+        self.assertIn(
+            "scripts.quality.native_verification.owner_group native-microbatch-clone-isolated/v1",
+            native)
+        from scripts.quality.native_verification.owner_scopes import MICROBATCH_PROFILE, OWNER_CHECKS
+        self.assertEqual(OWNER_CHECKS[MICROBATCH_PROFILE], "native-microbatch")
+        self.assertIn("scripts.quality.native_verification.readiness_group", checks)
+        self.assertIn("test_python scripts/run_required_tests.py --bamf-readiness", checks)
         self.assertIn("native_microbatch_witness", native)
         self.assertIn("BILQIS_LOCAL_CI", native)
         workflow = WORKFLOW.read_text()

@@ -171,8 +171,7 @@ case "${1:-}" in
     if [[ "${BILQIS_LOCAL_CI:-0}" == 1 ]]; then
       test_python -m bilqis_mlx.runtime.tests.batch.factory.training.native_microbatch_witness
     else
-      python3 -B -m scripts.quality.run_verified --check native-microbatch -- \
-        python3 -B -m bilqis_mlx.runtime.tests.batch.factory.training.native_microbatch_witness
+      python3 -B -m scripts.quality.native_verification.owner_group native-microbatch-clone-isolated/v1
     fi
     ;;
   native-safety)
@@ -186,7 +185,7 @@ case "${1:-}" in
     if [[ "${BILQIS_LOCAL_CI:-0}" == 1 ]]; then
       test_python scripts/run_required_tests.py --bamf-readiness
     else
-      python3 -B -m scripts.quality.run_verified --check bamf-readiness -- python3 -B scripts/run_required_tests.py --bamf-readiness
+      python3 -B -m scripts.quality.native_verification.readiness_group
     fi
     ;;
   semantic-diff)

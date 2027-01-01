@@ -29,7 +29,7 @@ _MICROBATCH_MODULE = "bilqis_mlx.runtime.tests.batch.factory.training.native_mic
 def original_command(profile: str) -> list[str]:
     if profile == MICROBATCH_PROFILE:
         return [sys.executable, "-B", "-m", _MICROBATCH_MODULE]
-    return [sys.executable, "-B", "scripts/run_required_tests.py", JOURNEY_TARGET]
+    return [sys.executable, "-B", "scripts/run_required_tests.py", "--exact-pass", JOURNEY_TARGET]
 
 
 def scoped_command(root: Path, original: Path, group: Path, profile: str) -> list[str]:
@@ -71,6 +71,11 @@ def _fresh(root: Path, profile: str, *, restore: Path | None = None) -> int:
         if (source == root and not clean_tracked_tree(root, command=[])) or not _install(source):
             print("NATIVE_OWNER_ORIGINAL_EDITABLE_UNAVAILABLE", flush=True)
             return 1
+        if source != root:
+            prior_group = source.parent / projection_name(profile)
+            if prior_group.exists() and not _run_probe(root, prior_group, source, installed=True):
+                print("NATIVE_OWNER_ORIGINAL_EDITABLE_UNAVAILABLE", flush=True)
+                return 1
     elif os.environ.get("BILQIS_READINESS_SOURCE"):
         original = Path(os.environ["BILQIS_READINESS_SOURCE"]).resolve()
         if original != root and validate_projection(root, original) is not None:
@@ -124,7 +129,8 @@ def run_scope(root: Path, profile: str) -> int:
     except OSError:
         pass
     if result == 0 and not marker.exists():
-        restored = validate_projection(root, original) is not None and _install(original)
+        restored = (validate_projection(root, original) is not None and _install(original)
+                    and _run_probe(root, group, original, installed=True))
         if not restored:
             print("NATIVE_OWNER_ORIGINAL_EDITABLE_UNAVAILABLE", flush=True)
             return 1

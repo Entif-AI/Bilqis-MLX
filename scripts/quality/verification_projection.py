@@ -111,7 +111,12 @@ def validate_projection(root: Path, source: Path, *, profile=READINESS_PROFILE) 
             return None
         for name, (mode, oid) in expected.items():
             path = source / name
-            if not path.resolve().is_relative_to(source):
+            resolved = path.resolve()
+            if not resolved.is_relative_to(source):
+                return None
+            if (profile != READINESS_PROFILE and path.is_symlink()
+                    and (not resolved.exists() or _excluded(
+                        resolved.relative_to(source).as_posix(), profile))):
                 return None
             if _object_id(path, mode, algorithm) != oid:
                 return None

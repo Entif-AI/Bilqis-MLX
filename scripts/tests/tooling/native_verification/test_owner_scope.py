@@ -21,11 +21,19 @@ class OwnerScopeSourceTests(unittest.TestCase):
             f"{TESTS}/clone_advanced/test_perfect_skip_source.py",
             f"{TESTS}/study/test_study_learning_step.py",
             f"{TESTS}/test_clone_stage.py",
+            f"{STUDY}/readonly_stage.py",
+            f"{STUDY}/learning/study_runtime.py",
+            f"{STUDY}/panel/fixed_panel.py",
+            "scripts/tests/tooling/test_quality_workflow_evidence.py",
+            "lib/ithkuil/tests/test_semantic.py",
+            "docs/specifications/bamf_run_scoped_checkpoint_clone.md",
+            "scripts/quality/ci_checks.sh",
         )
         retained = (
             f"{CLONE}/__init__.py", f"{CLONE}/payload.py",
             f"{CLONE}/destination/allocation.py",
-            f"{STUDY}/contracts.py", f"{STUDY}/typed/numerical.py",
+            f"{STUDY}/contracts.py", f"{STUDY}/typed/numerical.py", f"{STUDY}/__init__.py",
+            "scripts/quality/run_verified.py", "README.md", "docs/provenance/GRADE_A_CANDIDATE_MANIFEST_V2.json",
             f"{TESTS}/clone_advanced/specimen.json",
             "bilqis_mlx/runtime/tests/batch/factory/factory_training_bridge_support.py",
             "bilqis_mlx/runtime/_custody/bamf_bundle/publication/authority.py",
@@ -70,12 +78,14 @@ class OwnerScopeSourceTests(unittest.TestCase):
             self.assertTrue(projection.prepare(root, next_group, profile=C08))
             self.assertNotEqual(projection.validate_projection(root, next_group, profile=C08), old)
 
-    def test_journey_omits_unrelated_tests_but_retains_all_production(self):
+    def test_journey_omits_unrelated_owners_but_retains_shared_production(self):
         from scripts.quality.native_verification.owner_scopes import JOURNEY_PROFILE
         self.assertTrue(projection._excluded(f"{TESTS}/study/test_study_learning_step.py",
                                              JOURNEY_PROFILE))
-        self.assertFalse(projection._excluded(f"{CLONE}/perfect_skip_source.py",
-                                              JOURNEY_PROFILE))
+        self.assertTrue(projection._excluded(f"{CLONE}/perfect_skip_source.py",
+                                             JOURNEY_PROFILE))
+        self.assertFalse(projection._excluded(f"{STUDY}/contracts.py", JOURNEY_PROFILE))
+        self.assertFalse(projection._excluded(f"{CLONE}/payload.py", JOURNEY_PROFILE))
         self.assertFalse(projection._excluded(
             "bilqis_mlx/runtime/tests/operator/pre_neural/test_pre_neural_journey.py",
             JOURNEY_PROFILE))
@@ -133,3 +143,45 @@ class OwnerOrchestrationTests(unittest.TestCase):
         guard.refuse.reset_mock()
         guard._owner_child("/usr/bin/python3", ("/usr/bin/python3", "-c", "pass"), None)
         guard.refuse.assert_called_once_with("unqualified-owner-child")
+
+    def test_scope_entrypoint_does_not_accept_wrong_contract(self):
+        import os
+        from unittest.mock import patch
+        from scripts.quality.native_verification.owner_entrypoint import main
+        with patch.dict(os.environ, {"BILQIS_NATIVE_SAFETY_PROFILE": "unrelated"}):
+            self.assertEqual(main([C08]), 2)
+        self.assertEqual(main(["unknown"]), 2)
+        self.assertEqual(main([C08, "other-command"]), 2)
+
+
+class ReadinessPartitionTests(unittest.TestCase):
+    def test_partition_is_exact_and_cold_does_not_split(self):
+        from unittest.mock import patch
+        from scripts.quality.native_verification import readiness_group as group
+        targets = group.BAMF_READINESS_TARGETS
+        selected = group.readiness_partition(targets)
+        self.assertEqual(len(selected), 12)
+        self.assertEqual(set(selected) | {group.JOURNEY_TARGET}, set(targets))
+        self.assertNotIn(group.JOURNEY_TARGET, selected)
+        self.assertIsNone(group.readiness_partition((*targets, group.JOURNEY_TARGET)))
+        with patch.object(group, "hosted_runner", return_value=True), patch.object(
+                group, "full_requested", return_value=True), patch.object(
+                group, "run_scope", side_effect=AssertionError("cold split")), patch.object(
+                group.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
+            self.assertEqual(group.main(), 0)
+        self.assertIn("--bamf-readiness", run.call_args.args[0])
+
+    def test_normal_runs_selected_journey_then_every_remaining_exact_target(self):
+        from unittest.mock import patch
+        from scripts.quality.native_verification import readiness_group as group
+        with patch.object(group, "hosted_runner", return_value=True), patch.object(
+                group, "full_requested", return_value=False), patch.object(
+                group, "run_scope", return_value=0) as scoped, patch.object(
+                group.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
+            self.assertEqual(group.main(), 0)
+        scoped.assert_called_once_with(group.ROOT, group.JOURNEY_PROFILE)
+        command = run.call_args.args[0]
+        self.assertIn("bamf-readiness-remaining", command)
+        self.assertIn("--exact-pass", command)
+        self.assertEqual(tuple(command[command.index("--exact-pass")+1:]),
+                         group.readiness_partition(group.BAMF_READINESS_TARGETS))
