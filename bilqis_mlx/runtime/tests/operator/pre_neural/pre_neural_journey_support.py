@@ -49,7 +49,7 @@ from bilqis_mlx.runtime.tests.custody.bamf_bundle import helpers as custody_help
 from bilqis_mlx.runtime.tests.custody.bamf_bundle.teacher_custody_fixtures import (
     selection_teacher,
 )
-from bilqis_mlx.semantics.atlas.snapshot import AtlasArtifactSelection
+from bilqis_mlx.semantics.atlas.snapshot import AtlasArtifactSelection, _qualified_pinned_atlas_replay
 from bilqis_mlx.semantics.atlas_projection import (
     _canonical_bytes as _atlas_bytes, _digest as _atlas_sha256,
 )
@@ -265,9 +265,9 @@ class PreNeuralJourneySupport(MixedWitnessSupport):
         stack.enter_context(patch(
             "bilqis_mlx.semantics.atlas.feature_io_pins._qualified_pinned_atlas_replay",
             side_effect=lambda actual: synthetic_a01_replay(actual, selection, snapshot)))
-        stack.enter_context(patch(
-            "bilqis_mlx.semantics.atlas_features.formal._qualified_pinned_atlas_replay",
-            side_effect=lambda actual: synthetic_a01_replay(actual, selection, snapshot)))
+        stack.enter_context(patch("bilqis_mlx.semantics.atlas_features.formal._qualified_pinned_atlas_replay",
+            side_effect=lambda actual: synthetic_a01_replay(actual, selection, snapshot)
+            if actual == selection else _qualified_pinned_atlas_replay(actual)))
         for target in (
             "bilqis_mlx.semantics.atlas.snapshot.load_pinned_atlas_snapshot",
             "bilqis_mlx.semantics.atlas_features.formal.load_pinned_atlas_snapshot",
