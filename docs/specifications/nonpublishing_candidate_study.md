@@ -348,7 +348,10 @@ learning-first accepted peer through ordinary C03/B11/B12/C05/B13, with
 its C05-owned baseline successor and cold accepted measurement. The test
 then stages only a private current seed and exercises the native study
 target and protected policy on the actual parent and candidate weights.
-No fabricated baseline or accepted authority is used by the private study.
+The protected-peer fixture confines the native C09 registry parser and
+currentness witness to the same test-owned synthetic public registry and
+lifecycle lock; it neither assumes nor accesses a workstation authority
+store. No fabricated baseline or accepted authority is used by the private study.
 Private study numerical observations use a distinct typed mapping for the
 actual applied rate. The ordinary cost observation and optional learning
 diagnostics keep their existing scope; a private study refuses ordinary

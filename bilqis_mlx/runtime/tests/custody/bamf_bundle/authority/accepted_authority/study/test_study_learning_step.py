@@ -22,6 +22,10 @@ from bilqis_mlx.runtime.bamf_bundle.publication.clone.staging import _METADATA_A
 from bilqis_mlx.runtime.bamf_bundle.publication.study import readonly_semantic, readonly_stage, readonly_source
 from bilqis_mlx.runtime.bamf_bundle.publication.study.learning.study_runtime import require_private_study_runtime
 from bilqis_mlx.runtime.bamf_bundle.records import canonical, sha
+from bilqis_mlx.runtime.bamf_bundle.source_authority_custody import HOST_SYSTEM_SOURCE_AUTHORITY_ORIGIN
+from bilqis_mlx.runtime.bamf_bundle.source_authority_custody.currentness import (
+    bind_source_authority_currentness, require_source_authority_currentness,
+)
 from bilqis_mlx.runtime.bamf_operator.locking import bamf_operator_lock
 from bilqis_mlx.runtime.disk import FILE_AND_DATABASE_WRITE_COPIES, assert_headroom
 from bilqis_mlx.runtime.disk_budget import BOUNDED_IMAGE_ENV
@@ -31,7 +35,7 @@ from bilqis_mlx.runtime.tests.custody.bamf_bundle.publication.publication_helper
 from bilqis_mlx.runtime.tests.test_atlas_revalidation import AUTHORITY
 from bilqis_mlx.semantics.atlas.snapshot import AtlasArtifactSelection, load_fresh_pinned_atlas_snapshot
 from . import test_study_stage
-from .peer_fixture_support import establish_measured_peer
+from .peer_fixture_support import establish_measured_peer, fixture_peer_host_registry
 
 
 class PrivateStudyLearningTests(TestCase):
@@ -123,12 +127,34 @@ class PrivateStudyLearningTests(TestCase):
                 finally:
                     close_data_planes()
 
+    def test_peer_fixture_currentness_rejects_registry_replacement(self):
+        frontier = {"source_authority_registry_origin": HOST_SYSTEM_SOURCE_AUTHORITY_ORIGIN,
+                    "source_authority_registry": AUTHORITY.to_record(),
+                    "source_authority_registry_sha256": AUTHORITY.digest}
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            with fixture_peer_host_registry(root):
+                witness = bind_source_authority_currentness(root, frontier, AUTHORITY)
+                self.assertEqual(
+                    require_source_authority_currentness(witness, root, frontier, AUTHORITY),
+                    AUTHORITY)
+                registry = root / "fixture-account/.entif-ai/bilqis/source-authority-registry.json"
+                self.assertFalse((registry.parent / "source-authority-signer.json").exists())
+                replacement = registry.with_suffix(".new")
+                replacement.write_bytes(registry.read_bytes())
+                replacement.chmod(0o600)
+                replacement.replace(registry)
+                with self.assertRaises(BilqisError) as caught:
+                    require_source_authority_currentness(witness, root, frontier, AUTHORITY)
+                self.assertEqual(caught.exception.context["reason"],
+                                 "BAMF_C09_SOURCE_AUTHORITY_TRUST_ROOT_MISMATCH")
+
     def test_native_fixed_policy_protected_peer(self):
         repo=Path(__file__).resolve().parents[8]
         source_root=repo/"vendor/legacy-v16"
         with TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()
-            with patch.dict(os.environ,{"BILQIS_DATA_PLANE":str(root/"source.sqlite3")}),host_source_authority_patch(AUTHORITY):
+            with patch.dict(os.environ,{"BILQIS_DATA_PLANE":str(root/"source.sqlite3")}),fixture_peer_host_registry(root):
                 try:
                     stage=self._prepare_closed_stage(root,source_root,repo,measured_peer=True)
                     self.assertIn("B.IDBOOLOPS",[cohort.capability_id for cohort in self.policy_panel.cohorts[1:]])

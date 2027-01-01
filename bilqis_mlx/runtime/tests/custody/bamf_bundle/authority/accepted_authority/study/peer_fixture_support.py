@@ -1,7 +1,13 @@
 """One native source-owned accepted synthetic peer, no fabricated baseline."""
+from contextlib import contextmanager
+import os
+from unittest.mock import patch
+
 from bilqis_mlx.learning.atlas_retention_decision import issue_factory_retention_decision
 from bilqis_mlx.runtime.accepted_teacher_custody import derive_c03_successor_bundle
 from bilqis_mlx.runtime.baseline.lifecycle import BaselineLedger
+from bilqis_mlx.runtime.bamf_bundle import _darwin_source_authority
+from bilqis_mlx.runtime.bamf_bundle.records import canonical
 from bilqis_mlx.runtime.bamf_bundle.admission import accept_and_publish, load_accepted_generation
 from bilqis_mlx.runtime.factory_retention_owner import (bind_current_retention_protection_plan, bind_factory_baseline_successor, evaluate_factory_retention_candidate)
 from bilqis_mlx.runtime._factory_identity_evaluation import _finalize_factory_generation_authority
@@ -12,6 +18,23 @@ from bilqis_mlx.runtime.tests.capability.factory.owner.bamf_c16_2c_witness_suppo
 )
 from bilqis_mlx.runtime.tests.capability.factory.retention.factory_retention_live_support import C05_TRAINING_LEARNING_RATE
 from bilqis_mlx.runtime.tests.capability.factory.retention.live.owner_live_disk_fixture import fixture_publication_budget
+from bilqis_mlx.runtime.tests.test_atlas_revalidation import AUTHORITY
+
+
+@contextmanager
+def fixture_peer_host_registry(root):
+    """Bind both native registry reads and currentness to one synthetic file."""
+    home = root / "fixture-account"
+    directory = home / ".entif-ai" / "bilqis"
+    directory.mkdir(parents=True, mode=0o700)
+    registry = directory / "source-authority-registry.json"
+    registry.write_bytes(canonical(AUTHORITY.to_record()))
+    registry.chmod(0o600)
+    lock = directory / ".authority-store-lifecycle.lock"
+    lock.touch(mode=0o600)
+    with patch.object(_darwin_source_authority, "_effective_account_home",
+                      return_value=(os.geteuid(), str(home))):
+        yield
 
 
 def establish_measured_peer(root,run,parent,context,atlas):
