@@ -13,12 +13,14 @@ from bilqis_mlx.runtime.active_grade_cadence_replay import (
 from bilqis_mlx.runtime.bamf_operator.locking import bamf_operator_lock
 from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
 from bilqis_mlx.runtime.foundation_teacher_owner import current_foundation_teacher_projection
+from bilqis_mlx.runtime.priority_rejection_replay import current_exact_misses
 
 from ....records import canonical, invalid, sha
 from ...accepted_authority_checkpoint import read_protected_accepted_authority_tip
 from ....admission import bind_accepted_execution_cache, load_accepted_generation
 from ..event_lineage import AcceptedJournalCloneCensus, capture_accepted_journal_lineage
 from ..source_paths import require_source_file
+from ..rejection_history import NativeExactMissFold, native_exact_miss_fold
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,7 @@ class AdvancedCloneColdWitness:
     source_profile_sha256: str
     teacher_fold_sha256: str | None
     cadence_attempts: int
+    current_exact_miss_folds: tuple[NativeExactMissFold, ...]
 
 
 def _digest_wire(value):
@@ -49,6 +52,25 @@ def source_profile_digest(scope: AcceptedJournalCloneCensus) -> str:
     if type(scope) is not AcceptedJournalCloneCensus:
         invalid("BAMF_CLONE_SOURCE_PROFILE_REQUIRED")
     return sha(canonical(_digest_wire(scope)))
+
+
+def _verify_current_rejection_folds(run_dir, student, scope):
+    teacher_fold = dict(scope.rejections.teacher_folds).get(student.generation)
+    expected = tuple(fold for fold in scope.rejections.exact_miss_folds
+                     if fold.generation == student.generation)
+    if teacher_fold is None and not expected:
+        return teacher_fold, expected
+    cache = bind_accepted_execution_cache(run_dir)
+    if teacher_fold is not None:
+        projection = current_foundation_teacher_projection(run_dir, accepted_parent=student, accepted_cache=cache)
+        if sha(canonical(restore_teacher_lineage(projection.teacher_state).teacher())) != teacher_fold:
+            invalid("BAMF_CLONE_DESTINATION_PAYLOAD_DRIFT")
+    actual = tuple(native_exact_miss_fold(student.generation, fold.capability_id,
+                   current_exact_misses(run_dir, student, cache, fold.capability_id))
+                   for fold in expected)
+    if actual != expected:
+        invalid("BAMF_CLONE_DESTINATION_PAYLOAD_DRIFT")
+    return teacher_fold, actual
 
 
 def qualify_private_advanced_clone_stage(
@@ -91,14 +113,8 @@ def qualify_private_advanced_clone_stage(
         attempts = rebuild_authenticated_cadence_attempts(run_dir)
         if attempts or authenticated_cadence_attempts(run_dir):
             invalid("BAMF_CLONE_CADENCE_INITIAL_AUTHORITY_UNQUALIFIED")
-        teacher_folds = dict(scope.rejections.teacher_folds)
-        teacher_fold = teacher_folds.get(student.generation)
-        if teacher_fold is not None:
-            cache = bind_accepted_execution_cache(run_dir)
-            projection = current_foundation_teacher_projection(run_dir, accepted_parent=student, accepted_cache=cache)
-            if sha(canonical(restore_teacher_lineage(projection.teacher_state).teacher())) != teacher_fold:
-                invalid("BAMF_CLONE_DESTINATION_PAYLOAD_DRIFT")
+        teacher_fold, exact_folds = _verify_current_rejection_folds(run_dir, student, scope)
         if capture_accepted_journal_lineage(run_dir, **args) != scope:
             invalid("BAMF_CLONE_DESTINATION_PAYLOAD_DRIFT")
         return AdvancedCloneColdWitness(tip.manifest_sha256, tip.digest, tip.run_identity_sha256,
-            tip.optimizer_step, expected_source_profile_sha256, teacher_fold, len(attempts))
+            tip.optimizer_step, expected_source_profile_sha256, teacher_fold, len(attempts), exact_folds)
