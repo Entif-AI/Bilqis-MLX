@@ -59,6 +59,14 @@ class PreparedFactoryTrainingBatch:
                 or any(type(item) is not BamfCompiledBatch
                        for item in self.compiled_rows)):
             _invalid("FACTORY_TRAINING_BRIDGE_INVALID")
+        from bilqis_mlx.runtime.atlas_study_provenance import BamfStudyStepProvenance
+        if (any(type(getattr(getattr(row, "provenance", None), "visit", None))
+                is BamfStudyStepProvenance
+                or getattr(compiled, "study_provenance", None) is not None
+                for row, compiled in zip(self.training_batch.rows, self.compiled_rows, strict=True))
+                or any(getattr(compiled, "study_provenance", None) is not None
+                       for compiled in (self.gradient_rows or ()))):
+            _invalid("FACTORY_ORDINARY_TRAINER_STUDY_PROVENANCE_FORBIDDEN")
         if strict:
             self.semantic_context.__post_init__()
 

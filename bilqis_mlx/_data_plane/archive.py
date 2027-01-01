@@ -5,6 +5,7 @@ import fcntl
 import hashlib
 import os
 import sqlite3
+import stat
 import struct
 import uuid
 import zlib
@@ -15,6 +16,10 @@ from .contracts import DataPlaneError
 _MAGIC = b"BQPK1"
 _HEADER = struct.Struct(">5s32sQQ")
 _METADATA_UPDATE_BATCH_RECORDS = 1000
+# Fresh zlib-compressed study records may expand slightly when incompressible.
+# Bound declared compressed reads independently of untrusted archive metadata.
+_STUDY_COMPRESSED_MAX_FACTOR = 2
+_STUDY_COMPRESSED_MAX_OVERHEAD = 64
 _METADATA_COMPRESSED_ALLOWANCE_BYTES = 64 * 1024
 
 
@@ -123,15 +128,45 @@ class DataPlaneArchiveMixin:
             self._fsync_directory(path.parent)
         self._archive_dirty_paths.clear()
 
+    def _numerical_study_pack_matches(self, kind, rows, expected) -> bool:
+        """Constrain a fresh seed's exact pack extents before any archived read."""
+        if kind not in {"nodes", "objects"} or len(rows) != len(expected):
+            return False
+        archive = self.path.with_name(self.path.name + ".archive")
+        directory = archive / kind
+        pack, lock = directory / "0.pack", directory / ".pack.lock"
+        try:
+            device = self.path.stat().st_dev
+            if (any(path.resolve() != path or path.is_symlink() or path.is_mount()
+                    or path.stat().st_dev != device or not path.is_dir() for path in (archive, directory))
+                    or {p.name for p in archive.iterdir()} != {"nodes", "objects"}
+                    or {p.name for p in directory.iterdir()} != {"0.pack", ".pack.lock"}):
+                return False
+            for path in (pack, lock):
+                detail = path.lstat()
+                if (path.resolve() != path or not stat.S_ISREG(detail.st_mode)
+                        or detail.st_dev != device or detail.st_nlink != 1):
+                    return False
+            cursor = 0
+            for digest, pack_id, offset, raw, compressed in sorted(rows, key=lambda row: row[2]):
+                if (digest not in expected or expected[digest] != raw or pack_id != "0"
+                        or type(offset) is not int or offset != cursor or type(raw) is not int or raw < 0
+                        or type(compressed) is not int or not 0 < compressed <= raw * _STUDY_COMPRESSED_MAX_FACTOR + _STUDY_COMPRESSED_MAX_OVERHEAD):
+                    return False
+                cursor += _HEADER.size + compressed
+            return cursor == pack.stat().st_size and lock.stat().st_size == 0
+        except (OSError, TypeError, ValueError):
+            return False
+
     def _archive_read(self, kind: str, pack_id: str, offset: int,
                       digest: str, raw_bytes: int, compressed_bytes: int, *,
-                      max_raw_bytes: int | None = None) -> bytes:
+                      max_raw_bytes: int | None = None, stream_opener=None) -> bytes:
         if max_raw_bytes is not None and (not 0 <= raw_bytes <= max_raw_bytes
                 or not 0 <= compressed_bytes <= max_raw_bytes + _METADATA_COMPRESSED_ALLOWANCE_BYTES):
             raise ValueError(DataPlaneError.ARCHIVE_CONTENT_DRIFT.value)
         path = self.path.with_name(self.path.name + ".archive") / kind / f"{pack_id}.pack"
         with self._archive_lock(kind, exclusive=False):
-            with path.open("rb") as stream:
+            with (path.open("rb") if stream_opener is None else stream_opener(path)) as stream:
                 stream.seek(offset)
                 header = stream.read(_HEADER.size)
                 if len(header) != _HEADER.size:

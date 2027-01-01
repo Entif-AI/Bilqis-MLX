@@ -62,7 +62,9 @@ def _trust_record(prepared, manifest_sha256: str) -> dict:
     }
 
 
-def _stored_trust(run_id: str):
+def _stored_trust(run_id: str, *, reader=None):
+    if reader is not None:
+        return reader._genesis_trust_metadata(run_id)
     plane = data_plane()
     with plane._lock:
         return plane._db.execute(
@@ -191,13 +193,13 @@ def initial_generation_trust_sha256(run_id: str) -> str:
     return payload_sha256
 
 
-def read_clone_genesis_trust(checkpoint) -> bytes:
+def read_clone_genesis_trust(checkpoint, *, reader=None) -> bytes:
     """Select an existing exact run-scoped genesis witness, never mint trust."""
     from .accepted_authority_checkpoint import AcceptedAuthorityCheckpoint
 
     if type(checkpoint) is not AcceptedAuthorityCheckpoint or checkpoint.kind != "GENESIS":
         invalid("BAMF_INITIAL_GENERATION_TRUST_ROOT_INVALID")
-    stored = _stored_trust(checkpoint.run_id)
+    stored = _stored_trust(checkpoint.run_id, reader=reader)
     if stored is None:
         invalid("BAMF_INITIAL_GENERATION_TRUST_ROOT_REQUIRED")
     generation, manifest, digest, raw = stored

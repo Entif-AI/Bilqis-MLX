@@ -15,6 +15,7 @@ from bilqis_mlx.semantics.cognitive_dependencies import DependencyRef
 from bilqis_mlx.semantics.frame_compiler import CompiledFrameBatch
 
 from .atlas_visit_provenance import BamfVisitProvenance
+from .atlas_study_provenance import BamfStudyStepProvenance, require_private_study_step
 
 
 @dataclass(frozen=True)
@@ -100,7 +101,7 @@ class BamfLearningRowMetadata:
     delivered_count: int
     rehearsal: str | None
     optimizer_step_seed: int
-    visit: BamfVisitProvenance
+    visit: BamfVisitProvenance | BamfStudyStepProvenance
     source_family_id: str | None = None
     episode_id: str | None = None
     source_row_content_sha256: str | None = None
@@ -123,6 +124,12 @@ class BamfLearningRowMetadata:
                 or self.auxiliary_role not in (None, "fresh_support")
                 or (self.rehearsal is not None and self.auxiliary_role is not None)):
             _invalid("LEARNING_ROW_METADATA_INVALID")
+        if type(self.visit) is BamfStudyStepProvenance:
+            require_private_study_step(self.visit)
+            if (self.capability_id!=self.visit.capability_id
+                    or self.optimizer_step_seed!=self.visit.optimizer_step_seed
+                    or self.rehearsal is not None or self.auxiliary_role is not None):
+                _invalid("BAMF_STUDY_STEP_PROVENANCE_REQUIRED")
 
 
 @dataclass(frozen=True)

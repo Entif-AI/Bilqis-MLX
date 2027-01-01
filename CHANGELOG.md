@@ -2,6 +2,493 @@
 
 All new releases use [Semantic Versioning](https://semver.org/) and Conventional Commit subjects. Dates refer to the tagged source release, not to any claim that a neural student has qualified new capabilities.
 
+## [1.7.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.3...v1.7.0) (2027-01-01)
+
+
+### Features
+
+* **admission:** inspect accepted Atlas enrollment proposal without writes ([#1768](https://github.com/Entif-AI/Bilqis-MLX/issues/1768)) ([f563b53](https://github.com/Entif-AI/Bilqis-MLX/commit/f563b530bb9068ff66d6fce2820684fe8c0f3989))
+* **custody:** stage bounded advanced current checkpoints ([#1777](https://github.com/Entif-AI/Bilqis-MLX/issues/1777)) ([36a44cc](https://github.com/Entif-AI/Bilqis-MLX/commit/36a44ccb972da1576f8ab2b4307107b6915cbad5))
+* **custody:** stage independent private genesis checkpoints ([#1774](https://github.com/Entif-AI/Bilqis-MLX/issues/1774)) ([ddf0cc4](https://github.com/Entif-AI/Bilqis-MLX/commit/ddf0cc48b5f7bd9204a9560d0ebfe280bdb2224e))
+* **diagnostics:** record applied rates, Boolean margins and supervision weights ([#1772](https://github.com/Entif-AI/Bilqis-MLX/issues/1772)) ([8460bc1](https://github.com/Entif-AI/Bilqis-MLX/commit/8460bc1b40787d41029273454ce3289e9952a5a5))
+* **diagnostics:** sample causal route dependency geometry ([#1785](https://github.com/Entif-AI/Bilqis-MLX/issues/1785)) ([7585b67](https://github.com/Entif-AI/Bilqis-MLX/commit/7585b67675e3d5d45c689f2d421b12f80c9a3cb6))
+
+
+### Bug Fixes
+
+* **admission:** stop certified successor safely without accepted lease ([#1767](https://github.com/Entif-AI/Bilqis-MLX/issues/1767)) ([4f49438](https://github.com/Entif-AI/Bilqis-MLX/commit/4f49438a3fd0344b5f6c20e89aed1cb82e2508b3))
+* **b11:** validate source-bound operand route custody ([#1780](https://github.com/Entif-AI/Bilqis-MLX/issues/1780)) ([50b1c42](https://github.com/Entif-AI/Bilqis-MLX/commit/50b1c42d59fb4c398f470780f704130d5f5e0d85))
+* **rehearsal:** bound lesson rows, rotate weaknesses and preserve mentor draw identity ([#1783](https://github.com/Entif-AI/Bilqis-MLX/issues/1783)) ([10f3893](https://github.com/Entif-AI/Bilqis-MLX/commit/10f3893a0ec86f1cbd81f86fe834c230e4a6cf07))
+* **rehearsal:** bound training batches, rotate weaknesses and preserve mentor provenance ([#1778](https://github.com/Entif-AI/Bilqis-MLX/issues/1778)) ([1727c76](https://github.com/Entif-AI/Bilqis-MLX/commit/1727c76729cfa0fc73107517b66b2bcbd788f38d))
+* **teacher:** distinguish readout-regime outcomes from historical credit ([#1769](https://github.com/Entif-AI/Bilqis-MLX/issues/1769)) ([6715312](https://github.com/Entif-AI/Bilqis-MLX/commit/671531208b2dad8568018a21f941561949f70535))
+* **tests:** restore canonical C05 fresh-row diagnostic fixtures ([#1791](https://github.com/Entif-AI/Bilqis-MLX/issues/1791)) ([d8375d4](https://github.com/Entif-AI/Bilqis-MLX/commit/d8375d43b7d02b10a76fa64d685354878fcd33ba))
+* **tests:** restore mounted Atlas Factory microbatch fixture ([#1787](https://github.com/Entif-AI/Bilqis-MLX/issues/1787)) ([aca2129](https://github.com/Entif-AI/Bilqis-MLX/commit/aca212967fa406cf23b1a9bdd15d4c87f83acfa0))
+* **tests:** restore native C05 acquisition and publication fixture ([#1794](https://github.com/Entif-AI/Bilqis-MLX/issues/1794)) ([ca0f4ba](https://github.com/Entif-AI/Bilqis-MLX/commit/ca0f4ba32d70aaf3e454b029834f6b1c9c254858))
+
+
+### Performance Improvements
+
+* **ci:** partition cold semantic determinism cases ([#1798](https://github.com/Entif-AI/Bilqis-MLX/issues/1798)) ([#1799](https://github.com/Entif-AI/Bilqis-MLX/issues/1799)) ([c26f840](https://github.com/Entif-AI/Bilqis-MLX/commit/c26f840505f7d389cf2516f3d4efce180322bc43))
+* **ci:** restore trusted native verification receipts ([#1797](https://github.com/Entif-AI/Bilqis-MLX/issues/1797)) ([782c275](https://github.com/Entif-AI/Bilqis-MLX/commit/782c27570fd2852bcfec4e40412931f1a0c3c417))
+* **custody:** maintain exact event cardinality at the ledger frontier ([#1762](https://github.com/Entif-AI/Bilqis-MLX/issues/1762)) ([ca8f358](https://github.com/Entif-AI/Bilqis-MLX/commit/ca8f358aeb08be755e3b45ede1682ecadfd74125))
+* **retention:** index comparable baseline coverage ([#1786](https://github.com/Entif-AI/Bilqis-MLX/issues/1786)) ([9589ee9](https://github.com/Entif-AI/Bilqis-MLX/commit/9589ee9b48e348febf4417b2225efa4da7d0bdb1))
+* **retention:** reuse accepted baseline evidence across visits ([#1795](https://github.com/Entif-AI/Bilqis-MLX/issues/1795)) ([3da92de](https://github.com/Entif-AI/Bilqis-MLX/commit/3da92deeabdb2808a44361aa9250608f0e04f4e6))
+* **trainer:** bound stable-route cold admission metadata ([#1763](https://github.com/Entif-AI/Bilqis-MLX/issues/1763)) ([af901d4](https://github.com/Entif-AI/Bilqis-MLX/commit/af901d443b97e5a47e047f87338ead2ba7d22223))
+
+<!-- release-history:pr:1762:start -->
+### PR #1762 constituent commit inventory
+
+Release Please summarized PR #1762 as [`ca8f358`](https://github.com/Entif-AI/Bilqis-MLX/commit/ca8f358aeb08be755e3b45ede1682ecadfd74125). This generated inventory preserves **3 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **1 source commit and 2 internal merge commits**.
+
+<details>
+<summary>1 source commit (newest-first PR order)</summary>
+
+- [`57f99fece6`](https://github.com/Entif-AI/Bilqis-MLX/commit/57f99fece63f52b0a41b936f98f0a7bdb51a2104) perf(custody): maintain exact event cardinality at the ledger frontier
+
+</details>
+
+<details>
+<summary>2 internal merge commits (newest-first PR order)</summary>
+
+- [`a3d53fe4fb`](https://github.com/Entif-AI/Bilqis-MLX/commit/a3d53fe4fba6a8cdf4dfedf05ff8ef733cbf39a3) Merge branch 'main' into codex/sheba-1733-ledger-count-20261230
+- [`c95982ff18`](https://github.com/Entif-AI/Bilqis-MLX/commit/c95982ff185e9006071980e5dcf3c69a1f720496) Merge branch 'main' into codex/sheba-1733-ledger-count-20261230
+
+</details>
+
+<!-- release-history:pr:1762:end -->
+
+<!-- release-history:pr:1763:start -->
+### PR #1763 constituent commit inventory
+
+Release Please summarized PR #1763 as [`af901d4`](https://github.com/Entif-AI/Bilqis-MLX/commit/af901d443b97e5a47e047f87338ead2ba7d22223). This generated inventory preserves **5 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **2 source commits and 3 internal merge commits**.
+
+<details>
+<summary>2 source commits (newest-first PR order)</summary>
+
+- [`2e8d9bfd27`](https://github.com/Entif-AI/Bilqis-MLX/commit/2e8d9bfd2741c07eb6fe0681a342f145ad60d59a) chore(integration): reconcile bounded route metadata branch
+- [`e4f8f327d7`](https://github.com/Entif-AI/Bilqis-MLX/commit/e4f8f327d7680b4ee74c3ada88945e27f38e190e) perf(trainer): bound stable-route cold admission metadata
+
+</details>
+
+<details>
+<summary>3 internal merge commits (newest-first PR order)</summary>
+
+- [`660c42dac3`](https://github.com/Entif-AI/Bilqis-MLX/commit/660c42dac3d46eb496cdca9a9700f4229ef62823) Merge branch 'main' into codex/sheba-1712-bound-cold-route-keys-20261230
+- [`9b449f64e6`](https://github.com/Entif-AI/Bilqis-MLX/commit/9b449f64e6a40fa58c5fc84eda61ba0e313d286e) Merge branch 'main' into codex/sheba-1712-bound-cold-route-keys-20261230
+- [`8aea1fece6`](https://github.com/Entif-AI/Bilqis-MLX/commit/8aea1fece696ac39afd2564b25bb274d4e9094e4) Merge branch 'main' into codex/sheba-1712-bound-cold-route-keys-20261230
+
+</details>
+
+<!-- release-history:pr:1763:end -->
+
+<!-- release-history:pr:1767:start -->
+### PR #1767 constituent commit inventory
+
+Release Please summarized PR #1767 as [`4f49438`](https://github.com/Entif-AI/Bilqis-MLX/commit/4f49438a3fd0344b5f6c20e89aed1cb82e2508b3). This generated inventory preserves **4 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **1 source commit and 3 internal merge commits**.
+
+<details>
+<summary>1 source commit (newest-first PR order)</summary>
+
+- [`49288f3281`](https://github.com/Entif-AI/Bilqis-MLX/commit/49288f328146119debf1449db933aea83a19b502) fix(admission): stop certified successor safely without accepted lease
+
+</details>
+
+<details>
+<summary>3 internal merge commits (newest-first PR order)</summary>
+
+- [`50a892f51e`](https://github.com/Entif-AI/Bilqis-MLX/commit/50a892f51e0d05e5d5039e93849b63254f4b00eb) Merge branch 'main' into codex/sheba-1765-successor-lease-stop-20261230
+- [`5e7fbc318f`](https://github.com/Entif-AI/Bilqis-MLX/commit/5e7fbc318fa896aaab8efcc1998bee3da1d48853) Merge branch 'main' into codex/sheba-1765-successor-lease-stop-20261230
+- [`a6da57c59d`](https://github.com/Entif-AI/Bilqis-MLX/commit/a6da57c59d767e8d2e1977acb45d9bbff4f0920e) Merge branch 'main' into codex/sheba-1765-successor-lease-stop-20261230
+
+</details>
+
+<!-- release-history:pr:1767:end -->
+
+<!-- release-history:pr:1768:start -->
+### PR #1768 constituent commit inventory
+
+Release Please summarized PR #1768 as [`f563b53`](https://github.com/Entif-AI/Bilqis-MLX/commit/f563b530bb9068ff66d6fce2820684fe8c0f3989). This generated inventory preserves **6 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **4 source commits and 2 internal merge commits**.
+
+<details>
+<summary>4 source commits (newest-first PR order)</summary>
+
+- [`d96a7feb56`](https://github.com/Entif-AI/Bilqis-MLX/commit/d96a7feb567ac94cc553551023c82072f0baafc6) fix(test): use canonical paths in Atlas proposal fixtures
+- [`0f5decc367`](https://github.com/Entif-AI/Bilqis-MLX/commit/0f5decc3679b8a857f8302d8b42711a9a02a3386) chore(integration): sync approved main for #1766
+- [`8a7d7e7d1f`](https://github.com/Entif-AI/Bilqis-MLX/commit/8a7d7e7d1fd5e24e6cbd30a41bdf36a98b7d46cd) fix(custody): preserve current B13 authority at proposal boundary
+- [`6bcefe5f16`](https://github.com/Entif-AI/Bilqis-MLX/commit/6bcefe5f1659380a5c9473111e8c35bc63473e43) feat(admission): inspect accepted Atlas enrollment proposal without writes
+
+</details>
+
+<details>
+<summary>2 internal merge commits (newest-first PR order)</summary>
+
+- [`d2a00fdb43`](https://github.com/Entif-AI/Bilqis-MLX/commit/d2a00fdb436d7ddab773e960a0f3784b6587f871) Merge branch 'main' into codex/sheba-1766-read-only-atlas-proposal-20261230
+- [`4dd8cb5206`](https://github.com/Entif-AI/Bilqis-MLX/commit/4dd8cb52065efb70560660828b2a5abb76b8bab4) Merge branch 'main' into codex/sheba-1766-read-only-atlas-proposal-20261230
+
+</details>
+
+<!-- release-history:pr:1768:end -->
+
+<!-- release-history:pr:1769:start -->
+### PR #1769 constituent commit inventory
+
+Release Please summarized PR #1769 as [`6715312`](https://github.com/Entif-AI/Bilqis-MLX/commit/671531208b2dad8568018a21f941561949f70535). This generated inventory preserves **7 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **4 source commits and 3 internal merge commits**.
+
+<details>
+<summary>4 source commits (newest-first PR order)</summary>
+
+- [`e020fee511`](https://github.com/Entif-AI/Bilqis-MLX/commit/e020fee5116ac7307de45e46081583df37a8a5c4) chore(integration): reconcile current teacher evidence branch
+- [`173f450ce2`](https://github.com/Entif-AI/Bilqis-MLX/commit/173f450ce201ff66f4f0a728872533b7ebb6e70f) chore(integration): sync current main for #1752
+- [`eb64215445`](https://github.com/Entif-AI/Bilqis-MLX/commit/eb642154455bfb0c1cd226f6a872bc1a1b33a8a6) refactor(teacher): name readout digest integrity checks
+- [`644d2de35f`](https://github.com/Entif-AI/Bilqis-MLX/commit/644d2de35fdfe94b52af82a16e303b48afb1bd2d) fix(teacher): distinguish readout-regime outcomes from historical credit
+
+</details>
+
+<details>
+<summary>3 internal merge commits (newest-first PR order)</summary>
+
+- [`2e3c2b0aae`](https://github.com/Entif-AI/Bilqis-MLX/commit/2e3c2b0aae92e191dae70f7c120d328e9425d01a) Merge branch 'main' into codex/sheba-1752-readout-regime-evidence-20261230
+- [`5ca00b9909`](https://github.com/Entif-AI/Bilqis-MLX/commit/5ca00b99090f45e5934af1f20717852b7590a021) Merge branch 'main' into codex/sheba-1752-readout-regime-evidence-20261230
+- [`52bac2d875`](https://github.com/Entif-AI/Bilqis-MLX/commit/52bac2d87578e3cdebc34825e19360dd7259cbeb) Merge branch 'main' into codex/sheba-1752-readout-regime-evidence-20261230
+
+</details>
+
+<!-- release-history:pr:1769:end -->
+
+<!-- release-history:pr:1772:start -->
+### PR #1772 constituent commit inventory
+
+Release Please summarized PR #1772 as [`8460bc1`](https://github.com/Entif-AI/Bilqis-MLX/commit/8460bc1b40787d41029273454ce3289e9952a5a5). This generated inventory preserves **10 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **8 source commits and 2 internal merge commits**.
+
+<details>
+<summary>8 source commits (newest-first PR order)</summary>
+
+- [`9a78f08bbe`](https://github.com/Entif-AI/Bilqis-MLX/commit/9a78f08bbec99f1eea59c99c73e0b00a683e9e62) fix(diagnostics): fail closed on invalid supervision observations
+- [`e5e02fd285`](https://github.com/Entif-AI/Bilqis-MLX/commit/e5e02fd285c8e1c8d89fe5f3245ebf90a86b8bd6) feat(diagnostics): capture native Boolean supervision weights
+- [`4e668d117c`](https://github.com/Entif-AI/Bilqis-MLX/commit/4e668d117c41dabbc4e10fd7a010f6fa1601532a) chore(diagnostics): reconcile trainer delivery main
+- [`c1ebf9cf88`](https://github.com/Entif-AI/Bilqis-MLX/commit/c1ebf9cf883e592e5697711f32c250f601ac06bc) test(ci): enforce candidate learning diagnostics in native witness
+- [`6806237a07`](https://github.com/Entif-AI/Bilqis-MLX/commit/6806237a07bd9245ccaced35e5da2f53b5ef2292) test(diagnostics): simulate a failed publication through mock
+- [`6446e6b248`](https://github.com/Entif-AI/Bilqis-MLX/commit/6446e6b24854fcd74bf85230d5d0837d7f782a50) fix(diagnostics): name semantic observation bounds
+- [`a487481cc0`](https://github.com/Entif-AI/Bilqis-MLX/commit/a487481cc0253d67400f78fd5f28dd4645559062) fix(diagnostics): bind margins to native target census
+- [`e8ea5acd23`](https://github.com/Entif-AI/Bilqis-MLX/commit/e8ea5acd2329c7be2a4376766dada721263e1031) feat(diagnostics): record applied rates and Boolean target margins
+
+</details>
+
+<details>
+<summary>2 internal merge commits (newest-first PR order)</summary>
+
+- [`8ba28aed06`](https://github.com/Entif-AI/Bilqis-MLX/commit/8ba28aed061568b084f702168c57718948f05693) Merge branch 'main' into codex/sheba-1770-learning-diagnostics-main-20261230
+- [`abb680838e`](https://github.com/Entif-AI/Bilqis-MLX/commit/abb680838e579ec7dd350f601bcfa8575b671084) Merge branch 'main' into codex/sheba-1770-learning-diagnostics-main-20261230
+
+</details>
+
+<!-- release-history:pr:1772:end -->
+
+<!-- release-history:pr:1774:start -->
+### PR #1774 constituent commit inventory
+
+Release Please summarized PR #1774 as [`ddf0cc4`](https://github.com/Entif-AI/Bilqis-MLX/commit/ddf0cc48b5f7bd9204a9560d0ebfe280bdb2224e). This generated inventory preserves **4 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **4 source commits**.
+
+<details>
+<summary>4 source commits (newest-first PR order)</summary>
+
+- [`cce44f4b92`](https://github.com/Entif-AI/Bilqis-MLX/commit/cce44f4b927fdf9368ccdbbb7d6d3cefe022a4be) fix(custody): use typed clone authority contracts (#1773)
+- [`d360f6a523`](https://github.com/Entif-AI/Bilqis-MLX/commit/d360f6a523c47c1379194885c252b20cccccf0db) chore(custody): integrate current main release (#1773)
+- [`0a8b7dc365`](https://github.com/Entif-AI/Bilqis-MLX/commit/0a8b7dc365b2a52ca3d7bc94ead342986ce746dd) feat(custody): stage independent private genesis clones (#1773)
+- [`8fc61b0510`](https://github.com/Entif-AI/Bilqis-MLX/commit/8fc61b051066c4d43e5e00a5611172b5a402938b) feat(custody): census exact protected checkpoint lineage (#1773)
+
+</details>
+
+<!-- release-history:pr:1774:end -->
+
+<!-- release-history:pr:1777:start -->
+### PR #1777 constituent commit inventory
+
+Release Please summarized PR #1777 as [`36a44cc`](https://github.com/Entif-AI/Bilqis-MLX/commit/36a44ccb972da1576f8ab2b4307107b6915cbad5). This generated inventory preserves **11 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **7 source commits and 4 internal merge commits**.
+
+<details>
+<summary>7 source commits (newest-first PR order)</summary>
+
+- [`5ec63a6735`](https://github.com/Entif-AI/Bilqis-MLX/commit/5ec63a673579a20fcce1c2472da604d307fe9c1a) chore(custody): reconcile accepted trainer integration
+- [`dc703ac286`](https://github.com/Entif-AI/Bilqis-MLX/commit/dc703ac28666a23fd7b74df9bac3fd9009616d1b) chore(custody): reconcile read-only source inspection
+- [`ffbcc44075`](https://github.com/Entif-AI/Bilqis-MLX/commit/ffbcc440756f6b05d7589e205beffff1c9626737) test(custody): type injected protected checkpoint failure (#1773)
+- [`76337b9243`](https://github.com/Entif-AI/Bilqis-MLX/commit/76337b92439e3837e622f56ba03e312127e3fbc6) fix(custody): use canonical cadence digest width (#1773)
+- [`518212cd5b`](https://github.com/Entif-AI/Bilqis-MLX/commit/518212cd5b9ed3f9142678e053d9926f45576a37) feat(custody): stage bounded advanced native checkpoints (#1773)
+- [`3473f1d5ea`](https://github.com/Entif-AI/Bilqis-MLX/commit/3473f1d5eaf8a39aa5c6a70237341b6694f9daae) feat(custody): verify native advanced rejection and cadence evidence (#1773)
+- [`17b4e210d7`](https://github.com/Entif-AI/Bilqis-MLX/commit/17b4e210d78e75942ede6995cc9ed33b8bf3cff7) feat(custody): authenticate advanced clone source history (#1773)
+
+</details>
+
+<details>
+<summary>4 internal merge commits (newest-first PR order)</summary>
+
+- [`4b83e56355`](https://github.com/Entif-AI/Bilqis-MLX/commit/4b83e56355ee0a61b9deafb4c774e3e3c3ca6320) Merge branch 'main' into codex/sheba-1773-advanced-current-tip-20261230
+- [`a0bda47198`](https://github.com/Entif-AI/Bilqis-MLX/commit/a0bda471980075502ce2550f43515a8528f3f3a9) Merge branch 'main' into codex/sheba-1773-advanced-current-tip-20261230
+- [`9850535c41`](https://github.com/Entif-AI/Bilqis-MLX/commit/9850535c410ce83f13bf8e4a9b54ffe42652b9fc) Merge branch 'main' into codex/sheba-1773-advanced-current-tip-20261230
+- [`51b52d8ac8`](https://github.com/Entif-AI/Bilqis-MLX/commit/51b52d8ac89022a635d018db60f472e65dd77e92) Merge branch 'main' into codex/sheba-1773-advanced-current-tip-20261230
+
+</details>
+
+<!-- release-history:pr:1777:end -->
+
+<!-- release-history:pr:1778:start -->
+### PR #1778 constituent commit inventory
+
+Release Please summarized PR #1778 as [`1727c76`](https://github.com/Entif-AI/Bilqis-MLX/commit/1727c76729cfa0fc73107517b66b2bcbd788f38d). This generated inventory preserves **78 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **63 source commits and 15 internal merge commits**.
+
+<details>
+<summary>63 source commits (newest-first PR order)</summary>
+
+- [`a6385b7b4a`](https://github.com/Entif-AI/Bilqis-MLX/commit/a6385b7b4aa73425ce46a0724be28fb60e71ebcc) fix(rehearsal): derive weakness history from realized teaching rows
+- [`c2b7c3cf43`](https://github.com/Entif-AI/Bilqis-MLX/commit/c2b7c3cf43e1b5b8f96fe23ed90609bda2220e65) fix(const): fix for opaque operator
+- [`86fd9db272`](https://github.com/Entif-AI/Bilqis-MLX/commit/86fd9db272a0345bca76d64a721bc95f65ebbc27) fix(bamf): various additional retention fixes for the trainer
+- [`124d153a35`](https://github.com/Entif-AI/Bilqis-MLX/commit/124d153a35e89d391aa86ae7f993e07ece23bcd5) chore(trainer): integrate main
+- [`c3b5851c8e`](https://github.com/Entif-AI/Bilqis-MLX/commit/c3b5851c8e9098ec098054e81e9d166a83aa5fff) fix(trainer): derive baseline comparisons from panel and graduation contracts
+- [`ffae8a15bc`](https://github.com/Entif-AI/Bilqis-MLX/commit/ffae8a15bc6cc4e899b8d9f40716715d906d3eac) fix(trainer): register instructional coverage at the source adapter boundary
+- [`2384d8f8dc`](https://github.com/Entif-AI/Bilqis-MLX/commit/2384d8f8dcbc1e56e853c67a1c36daf2fd8ba2e6) fix(trainer): align graduation with taught recall and refresh semantic coverage
+- [`0d1ae9a915`](https://github.com/Entif-AI/Bilqis-MLX/commit/0d1ae9a915573335b099161f4f12c81edb8ae840) fix(trainer): verify fixed panel delivery and record case outcomes
+- [`6c67cbfb2b`](https://github.com/Entif-AI/Bilqis-MLX/commit/6c67cbfb2b0cf541adae589fd9522f1488d9f0fb) fix(trainer): compare Boolean panel counts explicitly
+- [`b59624b1d1`](https://github.com/Entif-AI/Bilqis-MLX/commit/b59624b1d185dc550b879a96020e89028bd6ab8b) test(trainer): enforce learning safeguards and warn on Boolean collapse
+- [`addb8647c3`](https://github.com/Entif-AI/Bilqis-MLX/commit/addb8647c3d566ee2dd0568711e57cca23cfb473) fix(trainer): separate foundation identities and restore readout scaling
+- [`ca9bfbc5d6`](https://github.com/Entif-AI/Bilqis-MLX/commit/ca9bfbc5d666e9a0f10e24e7ebb0926734ee3a94) fix(trainer): reconcile operator contract checks
+- [`3f83117c4a`](https://github.com/Entif-AI/Bilqis-MLX/commit/3f83117c4a0a9b53a8e262e34ba3706e0c53081e) fix(trainer): restore semantic learning signals and trial frozen readout
+- [`300af93a81`](https://github.com/Entif-AI/Bilqis-MLX/commit/300af93a8171f4a8e82d82bd79aaee2eb485cc1f) fix(trainer): recover from metadata-only journal drift
+- [`499c6bad4c`](https://github.com/Entif-AI/Bilqis-MLX/commit/499c6bad4ca8dd71af5e1ee1a4cefd2fa3d8b214) fix(trainer): accept student paths in RUN_DIR
+- [`e48622ee5c`](https://github.com/Entif-AI/Bilqis-MLX/commit/e48622ee5c2c3f2139fab423be80aa110117fc13) fix(trainer): bootstrap fresh teachers and simplify student lifecycle
+- [`d3e3d91570`](https://github.com/Entif-AI/Bilqis-MLX/commit/d3e3d915702475c12e8353d21ea9ca44b302ba5c) fix(trainer): learn full-width Boolean semantic readout (#1751)
+- [`c487244ec0`](https://github.com/Entif-AI/Bilqis-MLX/commit/c487244ec070dc39e6589e36bda7c8352d13746b) fix(trainer): supervise typed semantic answer vectors (#1751)
+- [`32cf4aab64`](https://github.com/Entif-AI/Bilqis-MLX/commit/32cf4aab64645b8756614d647c3ad1e3b5dedf8d) feat(trainer): trial fixed-reference preservation rehearsal (#1750)
+- [`fafe1304ca`](https://github.com/Entif-AI/Bilqis-MLX/commit/fafe1304ca2e26e862c19e8975f87fb80e2a43af) perf(trainer): enable bounded frame and parent caches by default
+- [`c8bb9c7cb8`](https://github.com/Entif-AI/Bilqis-MLX/commit/c8bb9c7cb8c5514f48fb255499d52100558bff73) feat(trainer): add reduced learning rate experiment (#1750)
+- [`11c72abaf4`](https://github.com/Entif-AI/Bilqis-MLX/commit/11c72abaf45a7ca5da973d5e4be9ff4f9ce4a782) fix(dashboard): exclude expired running visit steps from rate
+- [`0d2b632340`](https://github.com/Entif-AI/Bilqis-MLX/commit/0d2b632340abd4258cafdc079d2d3928eb3abe52) fix(trainer): replace primary rows with taught reference panels (#1740)
+- [`63a61b1c2f`](https://github.com/Entif-AI/Bilqis-MLX/commit/63a61b1c2f075b7fb37f46b614c57ad3ec759534) fix(trainer): teach comparable acquisition panels (#1740)
+- [`76c905b9f7`](https://github.com/Entif-AI/Bilqis-MLX/commit/76c905b9f7effbf8a0eda19cca62b807bafa43ec) fix(experiments): preserve long-run clone custody (#1749)
+- [`3fb3a2712c`](https://github.com/Entif-AI/Bilqis-MLX/commit/3fb3a2712cc917d2921f73f102620308f1f92e1c) test(experiments): add combined pedagogy trial (#1749)
+- [`623b6176e4`](https://github.com/Entif-AI/Bilqis-MLX/commit/623b6176e4fe357de6bc9db0d4d20e72d690eb1c) fix(trainer): recover weighted teacher selection replay (#1738)
+- [`b4a4b1dd68`](https://github.com/Entif-AI/Bilqis-MLX/commit/b4a4b1dd688cf56347ad77e6da1a883a4672e81f) fix(teacher): challenge stagnant retained policies (#1738)
+- [`6f8f7a2a26`](https://github.com/Entif-AI/Bilqis-MLX/commit/6f8f7a2a2676c58c34e06c0ae7fbb5a7e3b2a5c3) fix(trainer): rotate cross-grade protection sentinels (#1737)
+- [`c0ce214740`](https://github.com/Entif-AI/Bilqis-MLX/commit/c0ce2147403496e6f9e141bdbff3f1f10fa0a00a) fix(trainer): assess instructed foundation specimens (#1736)
+- [`e45414ba7b`](https://github.com/Entif-AI/Bilqis-MLX/commit/e45414ba7bfab47d9cbcc8053b45ec934edd37ed) fix(trainer): count distinct terminal attempts in BAMF dashboard (#1735)
+- [`12b62cdde5`](https://github.com/Entif-AI/Bilqis-MLX/commit/12b62cdde50016bf96a6a16704d4ea31a0670d30) fix(trainer): restore BAMF dashboard reporting parity (#1735)
+- [`beb8520507`](https://github.com/Entif-AI/Bilqis-MLX/commit/beb85205078ba0675f6f6f0240b12555ae34f63b) test(trainer): require deterministic complexity contracts (#1734)
+- [`962fbc7c66`](https://github.com/Entif-AI/Bilqis-MLX/commit/962fbc7c66dad2b3877aea5c1a34a8c2f24840cf) perf(trainer): validate release once per mastery projection (#1729)
+- [`30d612573a`](https://github.com/Entif-AI/Bilqis-MLX/commit/30d612573afa08fb81ec62a22b60dca3d2c93956) perf(trainer): index cadence replay receipts atomically (#1730)
+- [`b635fc4875`](https://github.com/Entif-AI/Bilqis-MLX/commit/b635fc48757b95c8794381fd845d0155995efa3a) perf(trainer): amortize rejection projection checkpoints (#1732)
+- [`51c0341d67`](https://github.com/Entif-AI/Bilqis-MLX/commit/51c0341d670cdac183e7f4052c2dea8795a4626c) refactor(tests): group rejection projection coverage (#1732)
+- [`3ec731cc7f`](https://github.com/Entif-AI/Bilqis-MLX/commit/3ec731cc7f8d6e8784d701cfbe9717f2bbca37a9) perf(trainer): consume authenticated HOW replay cursor (#1731)
+- [`7c4036dac8`](https://github.com/Entif-AI/Bilqis-MLX/commit/7c4036dac88fa8aabe0869948d1c822393ef9e36) perf(trainer): deduplicate ordinary teacher custody validation (#1729)
+- [`fa55055b78`](https://github.com/Entif-AI/Bilqis-MLX/commit/fa55055b78b0011a1cce74514a65c7bb104950bb) fix(trainer): match production missing-adviser reason (#1725)
+- [`b0e56e7419`](https://github.com/Entif-AI/Bilqis-MLX/commit/b0e56e74193099fea6d0c395080f51144632d767) perf(trainer): eliminate repeated adviser and replay work (#1725)
+- [`fcebe007a7`](https://github.com/Entif-AI/Bilqis-MLX/commit/fcebe007a7d4feaf0dd91e655744855ded8cabcf) test(trainer): exercise memo cleanup through failing producer
+- [`609c1666ad`](https://github.com/Entif-AI/Bilqis-MLX/commit/609c1666ad9b44b74de2d81628ed7db468b6993b) perf(trainer): reuse primary teaching specimens per visit (#1724)
+- [`bb43404f6b`](https://github.com/Entif-AI/Bilqis-MLX/commit/bb43404f6bed9160177b006a84238bb9bbcdff0b) perf(trainer): make diagnostic telemetry opt-in
+- [`eaca756040`](https://github.com/Entif-AI/Bilqis-MLX/commit/eaca756040d252630a7fb9152122038979bed093) perf(trainer): reuse bounded accepted-parent evaluation results (#1722)
+- [`954c5f5557`](https://github.com/Entif-AI/Bilqis-MLX/commit/954c5f5557104df1c2398f3a93094ea65e1f9d43) perf(trainer): opt in to invocation-local frame factor memoization (#1715)
+- [`4011e0d870`](https://github.com/Entif-AI/Bilqis-MLX/commit/4011e0d870c97eead615577d30e3e336fcf68c45) docs: require evidence before promoting performance fixes
+- [`5ba124ca64`](https://github.com/Entif-AI/Bilqis-MLX/commit/5ba124ca64a8ebe9552dc057cd3fb766222db6b6) perf(trainer): reuse pinned graphs within C05 cohorts (#1711)
+- [`fc22580a88`](https://github.com/Entif-AI/Bilqis-MLX/commit/fc22580a886b7bab8f742ecd60f31cd2c1061ba2) fix(trainer): recover historical cadence replay (#1709)
+- [`c11f8fefa4`](https://github.com/Entif-AI/Bilqis-MLX/commit/c11f8fefa4c22a79f07b2a3bd157dd9c76cb7a7f) revert(trainer): revert bounded enriched microbatch trial (#1708)
+- [`cc8fb271ac`](https://github.com/Entif-AI/Bilqis-MLX/commit/cc8fb271acb6dacfad495418d28877539ed48b1c) perf: allow bounded enriched gradient microbatches (#1708)
+- [`2b9019acce`](https://github.com/Entif-AI/Bilqis-MLX/commit/2b9019acce01e7b6bd02514afda1e49c13809a04) perf(trainer): sample gradient batch geometry and compile reuse (#1707)
+- [`fbc105de6d`](https://github.com/Entif-AI/Bilqis-MLX/commit/fbc105de6d2134db6588522ca2978c81b2a4f282) fix(bamf): recover or stop cleanly on operator fingerprint drift (#1702)
+- [`805b7052d0`](https://github.com/Entif-AI/Bilqis-MLX/commit/805b7052d0315e3861bab0dca3db975c99338c25) perf(bamf): reuse verified operator declarations per visit (#1700)
+- [`01d30b792f`](https://github.com/Entif-AI/Bilqis-MLX/commit/01d30b792fb37a437030eaad5d26fa144d9d34a3) perf(trainer): qualify pinned source graph once per learning batch (#1699)
+- [`5cab8b234e`](https://github.com/Entif-AI/Bilqis-MLX/commit/5cab8b234ef120afc92620a3fd5aef10e3708690) test(trainer): exercise interruption without raw error-catalog debt (#1698)
+- [`101dbb63a8`](https://github.com/Entif-AI/Bilqis-MLX/commit/101dbb63a8ba70890d599520581b9c414ff721af) perf(trainer): reuse canonical source registry within selected treatment (#1698)
+- [`7522be23ed`](https://github.com/Entif-AI/Bilqis-MLX/commit/7522be23edf723c9e4382c0be659de99636f0257) feat(trainer): add opt-in bounded Python sampling profiler (#1697)
+- [`fb41959b4c`](https://github.com/Entif-AI/Bilqis-MLX/commit/fb41959b4cec9760f6b716adb3c456f16b74a539) test(trainer): specify child PID buffer exhaustion behavior
+- [`e0c7bb547e`](https://github.com/Entif-AI/Bilqis-MLX/commit/e0c7bb547e0d67bef8f1e8fe443b8f934906ef12) perf(trainer): enumerate macOS descendants through libproc during CR-8s polling (#1696)
+- [`87f0d0d3d2`](https://github.com/Entif-AI/Bilqis-MLX/commit/87f0d0d3d22f40e785bd83988a46d06974971c62) perf(trainer): trial 500 ms human governor polling with fast failure retries (#1696)
+- [`ea9be634d4`](https://github.com/Entif-AI/Bilqis-MLX/commit/ea9be634d4ac00da41d8218dde4849e09b69b54e) perf(trainer): validate cadence incrementally within a training session (#1691)
+- [`c125bbe54a`](https://github.com/Entif-AI/Bilqis-MLX/commit/c125bbe54a5558e933fc8c0b3266ebb25ffa2d3d) fix(trainer): resume compatible cadence records from policies 4 and 5
+
+</details>
+
+<details>
+<summary>15 internal merge commits (newest-first PR order)</summary>
+
+- [`56b60225f2`](https://github.com/Entif-AI/Bilqis-MLX/commit/56b60225f230ba7e7b4c7581ef6c4f4177582c95) Merge remote-tracking branch 'origin/main' into codex/trainer-local-stack-20261221
+- [`ee8d3473d8`](https://github.com/Entif-AI/Bilqis-MLX/commit/ee8d3473d859be9b0f482f5a977d9c291f9e4156) Merge remote-tracking branch 'origin/main' into codex/trainer-local-stack-20261221
+- [`1b7b6e47f2`](https://github.com/Entif-AI/Bilqis-MLX/commit/1b7b6e47f22c268479ca7b6142150b2634f07826) Merge bounded C05 source graph reuse (#1711) into local trainer stack
+- [`e12ed561c6`](https://github.com/Entif-AI/Bilqis-MLX/commit/e12ed561c653716eb0234881838e1cccd1034b09) Merge historical cold-resume repair (#1709, #1710) into local trainer stack
+- [`54ae739763`](https://github.com/Entif-AI/Bilqis-MLX/commit/54ae739763a91418e6e5cf8cdda469403569cb27) Merge bounded enriched microbatch trial (#1708) into local trainer stack
+- [`1a7527afc2`](https://github.com/Entif-AI/Bilqis-MLX/commit/1a7527afc2d4f46f533da19a533555e55d1a197b) Merge opt-in gradient geometry sampling (#1707) into local trainer stack
+- [`2dbbe4ff82`](https://github.com/Entif-AI/Bilqis-MLX/commit/2dbbe4ff822ea4b58c8d2d132862159565a90ce9) Merge operator drift recovery (#1702) into local trainer stack
+- [`8129f4b6c8`](https://github.com/Entif-AI/Bilqis-MLX/commit/8129f4b6c8e8d5edffc68ba21e4c925adfa1a63f) Merge operator validation reuse (#1700) into local trainer stack
+- [`040a5e4d2e`](https://github.com/Entif-AI/Bilqis-MLX/commit/040a5e4d2eb164542396b4ae533180b4cd3e83b2) merge(trainer): stack batch-scoped pinned micro graph reuse (#1699)
+- [`1b1bcb5d54`](https://github.com/Entif-AI/Bilqis-MLX/commit/1b1bcb5d5470884222d9cd1ba4b3b5e90a3ac134) merge(trainer): stack sampling-cache interruption regression (#1698)
+- [`5ce14ca981`](https://github.com/Entif-AI/Bilqis-MLX/commit/5ce14ca9812333e42e056c6f987d076a9a1982be) merge(trainer): stack scoped source atom registry reuse (#1698)
+- [`090c2e77e3`](https://github.com/Entif-AI/Bilqis-MLX/commit/090c2e77e3094e90f32247c2b0f54027898c6f19) merge(trainer): stack opt-in sampling profile (#1697)
+- [`8d805e123c`](https://github.com/Entif-AI/Bilqis-MLX/commit/8d805e123cadc455b7892d3432e4453f1e51a8fb) merge(trainer): include PID buffer bound and failure test
+- [`5485e50d93`](https://github.com/Entif-AI/Bilqis-MLX/commit/5485e50d9337b853fbcf268ffa876fb7cb299272) merge(trainer): stack native descendant monitoring on governor polling trial
+- [`c41c90dedd`](https://github.com/Entif-AI/Bilqis-MLX/commit/c41c90deddfdfb43d422af802d025d166bad4fb7) merge(trainer): stack governor polling trial on incremental cadence
+
+</details>
+
+<!-- release-history:pr:1778:end -->
+
+<!-- release-history:pr:1780:start -->
+### PR #1780 constituent commit inventory
+
+Release Please summarized PR #1780 as [`50b1c42`](https://github.com/Entif-AI/Bilqis-MLX/commit/50b1c42d59fb4c398f470780f704130d5f5e0d85). This generated inventory preserves **3 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **1 source commit and 2 internal merge commits**.
+
+<details>
+<summary>1 source commit (newest-first PR order)</summary>
+
+- [`3fe1e70ec3`](https://github.com/Entif-AI/Bilqis-MLX/commit/3fe1e70ec384f9cb2d8aeb4198019f2567c9b5af) fix(b11): validate source-bound operand route custody
+
+</details>
+
+<details>
+<summary>2 internal merge commits (newest-first PR order)</summary>
+
+- [`0ce8f31acb`](https://github.com/Entif-AI/Bilqis-MLX/commit/0ce8f31acb3e7193f7d05125330a59581bbfffbe) Merge branch 'main' into codex/sheba-1779-b11-bound-route-custody-20261231
+- [`fadb016403`](https://github.com/Entif-AI/Bilqis-MLX/commit/fadb016403d9ab134b8b2b8906a42ae405851745) Merge branch 'main' into codex/sheba-1779-b11-bound-route-custody-20261231
+
+</details>
+
+<!-- release-history:pr:1780:end -->
+
+<!-- release-history:pr:1785:start -->
+### PR #1785 constituent commit inventory
+
+Release Please summarized PR #1785 as [`7585b67`](https://github.com/Entif-AI/Bilqis-MLX/commit/7585b67675e3d5d45c689f2d421b12f80c9a3cb6). This generated inventory preserves **3 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **1 source commit and 2 internal merge commits**.
+
+<details>
+<summary>1 source commit (newest-first PR order)</summary>
+
+- [`36985dee6b`](https://github.com/Entif-AI/Bilqis-MLX/commit/36985dee6b5fc0390971ce89217423ea7a395377) feat(diagnostics): sample causal route dependency geometry
+
+</details>
+
+<details>
+<summary>2 internal merge commits (newest-first PR order)</summary>
+
+- [`6a3cddd72e`](https://github.com/Entif-AI/Bilqis-MLX/commit/6a3cddd72e68366c2353ce8b7819723eb4e6529f) Merge branch 'main' into codex/sheba-1704-sampled-route-geometry-20261231
+- [`ff4b286af2`](https://github.com/Entif-AI/Bilqis-MLX/commit/ff4b286af2d6c44afe4dcc95a215c4ab2e1772a4) Merge branch 'main' into codex/sheba-1704-sampled-route-geometry-20261231
+
+</details>
+
+<!-- release-history:pr:1785:end -->
+
+<!-- release-history:pr:1786:start -->
+### PR #1786 constituent commit inventory
+
+Release Please summarized PR #1786 as [`9589ee9`](https://github.com/Entif-AI/Bilqis-MLX/commit/9589ee9b48e348febf4417b2225efa4da7d0bdb1). This generated inventory preserves **3 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **1 source commit and 2 internal merge commits**.
+
+<details>
+<summary>1 source commit (newest-first PR order)</summary>
+
+- [`0a1c4bb5d0`](https://github.com/Entif-AI/Bilqis-MLX/commit/0a1c4bb5d0bced60521290f2849faba7745722d7) perf(retention): index comparable baseline coverage
+
+</details>
+
+<details>
+<summary>2 internal merge commits (newest-first PR order)</summary>
+
+- [`b3aca295b6`](https://github.com/Entif-AI/Bilqis-MLX/commit/b3aca295b60b3f9578c96c3e36198457395af98f) Merge branch 'main' into codex/sheba-1693-index-baseline-coverage-20261231
+- [`fe67a24dcd`](https://github.com/Entif-AI/Bilqis-MLX/commit/fe67a24dcd9f333eabf40931ea2ca3d5cb610087) Merge branch 'main' into codex/sheba-1693-index-baseline-coverage-20261231
+
+</details>
+
+<!-- release-history:pr:1786:end -->
+
+<!-- release-history:pr:1787:start -->
+### PR #1787 constituent commit inventory
+
+Release Please summarized PR #1787 as [`aca2129`](https://github.com/Entif-AI/Bilqis-MLX/commit/aca212967fa406cf23b1a9bdd15d4c87f83acfa0). This generated inventory preserves **4 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **3 source commits and 1 internal merge commit**.
+
+<details>
+<summary>3 source commits (newest-first PR order)</summary>
+
+- [`1ef5e3d09f`](https://github.com/Entif-AI/Bilqis-MLX/commit/1ef5e3d09fe7f10871160f4893647aca9e8542b8) chore(ci): reconcile accepted main for mounted Atlas fixture
+- [`3847e1a9a7`](https://github.com/Entif-AI/Bilqis-MLX/commit/3847e1a9a72ebad921f5c6e4be6b143766854c0e) test(ci): require one canonical mounted Factory native witness
+- [`675af7287f`](https://github.com/Entif-AI/Bilqis-MLX/commit/675af7287f8a134434a14ddf9c92a713dde441ad) fix(tests): restore mounted Atlas Factory microbatch fixture
+
+</details>
+
+<details>
+<summary>1 internal merge commit (newest-first PR order)</summary>
+
+- [`45483aecdf`](https://github.com/Entif-AI/Bilqis-MLX/commit/45483aecdfd93dbee048de6a741ea34daa81ec93) Merge branch 'main' into codex/sheba-1781-atlas-backbone-fixture-20261231
+
+</details>
+
+<!-- release-history:pr:1787:end -->
+
+<!-- release-history:pr:1791:start -->
+### PR #1791 constituent commit inventory
+
+Release Please summarized PR #1791 as [`d8375d4`](https://github.com/Entif-AI/Bilqis-MLX/commit/d8375d43b7d02b10a76fa64d685354878fcd33ba). This generated inventory preserves **2 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **2 source commits**.
+
+<details>
+<summary>2 source commits (newest-first PR order)</summary>
+
+- [`8bbe19dd94`](https://github.com/Entif-AI/Bilqis-MLX/commit/8bbe19dd94b24e19b4502a995671de51fd1994a6) test(c05): require tracked real-source diagnostic fixture
+- [`01b43a36b1`](https://github.com/Entif-AI/Bilqis-MLX/commit/01b43a36b1d9933c95c37d53f9fe51b4f33e51d2) fix(tests): restore canonical C05 fresh-row diagnostic fixtures
+
+</details>
+
+<!-- release-history:pr:1791:end -->
+
+<!-- release-history:pr:1794:start -->
+### PR #1794 constituent commit inventory
+
+Release Please summarized PR #1794 as [`ca0f4ba`](https://github.com/Entif-AI/Bilqis-MLX/commit/ca0f4ba32d70aaf3e454b029834f6b1c9c254858). This generated inventory preserves **8 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **8 source commits**.
+
+<details>
+<summary>8 source commits (newest-first PR order)</summary>
+
+- [`d0576d8777`](https://github.com/Entif-AI/Bilqis-MLX/commit/d0576d87773c4db4bcad35b2a1d2d0260ee5e3d1) docs(tests): regenerate fixture diagnostic catalog
+- [`572eaad4ee`](https://github.com/Entif-AI/Bilqis-MLX/commit/572eaad4ee19736ef90c715a294fbeb3726738c1) chore(tests): reconcile owner-merged mounted fixture prerequisite
+- [`cb42e8e0c6`](https://github.com/Entif-AI/Bilqis-MLX/commit/cb42e8e0c682b2f65bd55fa8bcbc215d6ceb69f3) docs(tests): record actual bounded C05 fixture acceptance
+- [`958b05b61f`](https://github.com/Entif-AI/Bilqis-MLX/commit/958b05b61f7918c3badf0cb1cf0acc37b299bb73) fix(tests): integrate native C05 owner baseline handoff
+- [`6a687e0ed1`](https://github.com/Entif-AI/Bilqis-MLX/commit/6a687e0ed11410c7abd2b05620d79435846a8297) fix(tests): bind C05-owned baseline in native fixture
+- [`ab5886893f`](https://github.com/Entif-AI/Bilqis-MLX/commit/ab5886893fe08119bbeacafe0fce5d601b9fc465) test(c05): integrate pinned source acquisition fixture
+- [`467a5781b2`](https://github.com/Entif-AI/Bilqis-MLX/commit/467a5781b2c946302924b90fe1cb15c561ff9db3) test(c05): pin initially wrong source acquisition fixture
+- [`3c977baadb`](https://github.com/Entif-AI/Bilqis-MLX/commit/3c977baadb30ee6b44b1046167c9ae1ce2bb536a) fix(tests): bind native C05 fixture disk custody (#1793)
+
+</details>
+
+<!-- release-history:pr:1794:end -->
+
+<!-- release-history:pr:1795:start -->
+### PR #1795 constituent commit inventory
+
+Release Please summarized PR #1795 as [`3da92de`](https://github.com/Entif-AI/Bilqis-MLX/commit/3da92deeabdb2808a44361aa9250608f0e04f4e6). This generated inventory preserves **7 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **7 source commits**.
+
+<details>
+<summary>7 source commits (newest-first PR order)</summary>
+
+- [`06150f7d59`](https://github.com/Entif-AI/Bilqis-MLX/commit/06150f7d592776de3b0b91d6f6c9a2d35dca6fcc) docs(retention): distinguish merged coverage index and snapshot proof
+- [`c5a9042d08`](https://github.com/Entif-AI/Bilqis-MLX/commit/c5a9042d088c6ae7445d2b638b0e4d4a026a4f8d) chore(retention): reconcile owner-merged comparable coverage index
+- [`dcfa749b6c`](https://github.com/Entif-AI/Bilqis-MLX/commit/dcfa749b6cb2dc1f69981f23e79ff5c98059db26) docs(retention): record actual accepted baseline snapshot qualification
+- [`8972e91f07`](https://github.com/Entif-AI/Bilqis-MLX/commit/8972e91f0780f14ff7d0046674d65c6827c1978f) chore(retention): reconcile owner-merged native fixture prerequisites
+- [`c8daa8fff8`](https://github.com/Entif-AI/Bilqis-MLX/commit/c8daa8fff80de3ae84324b7edc366d42a98921c2) test(retention): isolate native owner snapshot assertion
+- [`5796bb976e`](https://github.com/Entif-AI/Bilqis-MLX/commit/5796bb976e43e1e59eaf37829a11149119301acf) test(retention): require exact owner snapshot qualification
+- [`1bff038ee6`](https://github.com/Entif-AI/Bilqis-MLX/commit/1bff038ee6a9de7cd05974ee89350b306716a839) perf(retention): project accepted baseline evidence at B13 hydration
+
+</details>
+
+<!-- release-history:pr:1795:end -->
+
+<!-- release-history:pr:1797:start -->
+### PR #1797 constituent commit inventory
+
+Release Please summarized PR #1797 as [`782c275`](https://github.com/Entif-AI/Bilqis-MLX/commit/782c27570fd2852bcfec4e40412931f1a0c3c417). This generated inventory preserves **4 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **4 source commits**.
+
+<details>
+<summary>4 source commits (newest-first PR order)</summary>
+
+- [`f99e4c3abc`](https://github.com/Entif-AI/Bilqis-MLX/commit/f99e4c3abc0a2c0ae8e945bc8aac8e09e3aae03b) docs(ci): distinguish current stable-route source frontier
+- [`e1251de3df`](https://github.com/Entif-AI/Bilqis-MLX/commit/e1251de3df0b1ab46a7cd57529cf969ee5eaeaa7) chore(ci): reconcile owner-merged stable route admission
+- [`fae0d8e2c9`](https://github.com/Entif-AI/Bilqis-MLX/commit/fae0d8e2c93afc80db0ff2ac413d1946abd05c43) docs(ci): record exact projected native witness qualification
+- [`e62047c4f3`](https://github.com/Entif-AI/Bilqis-MLX/commit/e62047c4f39ae656294df93d0424be0db466ea7c) perf(ci): restore trusted native verification receipts (#1796)
+
+</details>
+
+<!-- release-history:pr:1797:end -->
 ## [1.6.3](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.2...v1.6.3) (2026-12-30)
 
 

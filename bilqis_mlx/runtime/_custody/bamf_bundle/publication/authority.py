@@ -63,6 +63,8 @@ def require_acceptance(
         candidate: BamfBundleCandidate,
         acceptance: AcceptedCandidateBinding | None) -> AcceptedCandidateBinding:
     """Publication is not acceptance: the retention owner must have accepted it."""
+    from .study.contracts import reject_study_publication_authority
+    reject_study_publication_authority(candidate, acceptance)
     if candidate.generation == 0:
         invalid("BAMF_INITIAL_GENERATION_BOOTSTRAP_REQUIRED")
     if type(acceptance) is not AcceptedCandidateBinding:

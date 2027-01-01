@@ -61,11 +61,11 @@ def _require_bundle_root(run_dir: Path, *, create: bool) -> Path:
     return root
 
 
-def _open_pointer_lock(lock: Path, *, create: bool) -> int:
+def _open_pointer_lock(lock: Path, *, create: bool, read_only: bool = False) -> int:
     nofollow = getattr(os, "O_NOFOLLOW", 0)
     if not create:
         try:
-            return os.open(lock, os.O_RDWR | nofollow)
+            return os.open(lock, (os.O_RDONLY if read_only else os.O_RDWR) | nofollow)
         except OSError:
             invalid(DataPlaneError.BUNDLE_ENTRY_UNSAFE)
     try:
@@ -79,14 +79,16 @@ def _open_pointer_lock(lock: Path, *, create: bool) -> int:
         invalid(DataPlaneError.BUNDLE_ENTRY_UNSAFE)
 
 
-def _validate_pointer_lock(lock: Path, fd: int) -> None:
+def _validate_pointer_lock(lock: Path, fd: int, *, read_only: bool = False) -> None:
     opened = os.fstat(fd)
     try:
         named = os.stat(lock, follow_symlinks=False)
     except OSError:
         invalid(DataPlaneError.BUNDLE_ENTRY_UNSAFE)
     same_file = (opened.st_dev, opened.st_ino) == (named.st_dev, named.st_ino)
-    if not stat.S_ISREG(opened.st_mode) or not stat.S_ISREG(named.st_mode) or not same_file:
+    if (not stat.S_ISREG(opened.st_mode) or not stat.S_ISREG(named.st_mode) or not same_file
+            or (read_only and (opened.st_nlink != 1 or named.st_nlink != 1
+                              or opened.st_dev != lock.parent.stat().st_dev))):
         invalid(DataPlaneError.BUNDLE_ENTRY_UNSAFE)
 
 
@@ -154,16 +156,18 @@ def _pointer_file_lock(
     lock = run_dir / ".bamf-pointer.lock"
     if lock.is_symlink():
         invalid(DataPlaneError.BUNDLE_ENTRY_UNSAFE)
-    fd = _open_pointer_lock(lock, create=create)
+    fd = _open_pointer_lock(lock, create=create, read_only=operation == fcntl.LOCK_SH)
     locked = False
     primary_error = None
     try:
-        _validate_pointer_lock(lock, fd)
+        _validate_pointer_lock(lock, fd, read_only=operation == fcntl.LOCK_SH)
         _acquire_pointer_lock(fd, operation)
         locked = True
         _synchronize_pointer_lock(fd, run_dir, synchronize=synchronize)
         try:
             yield
+            if operation == fcntl.LOCK_SH:
+                _validate_pointer_lock(lock, fd, read_only=True)
         except BaseException as error:
             primary_error = error
             raise

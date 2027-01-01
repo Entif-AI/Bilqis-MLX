@@ -125,6 +125,7 @@ case "${1:-}" in
     test_python -m unittest scripts.tests.bamf.test_checked_witness \
       scripts.tests.bamf.learning.test_safety_authority \
       bilqis_mlx.runtime.tests.model.parity.test_mlx_memory \
+      bilqis_mlx.runtime.tests.model.optimization.test_optimizer_materialization.OptimizerMaterializationTests.test_private_study_rate_observation_does_not_change_ordinary_cost \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_accepted_hydration_reuse.AcceptedHydrationReuseTests.test_baseline_snapshot_is_owned_by_exact_hydrated_parent_and_retires \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_accepted_hydration_reuse.AcceptedHydrationReuseTests.test_new_generation_hydrates_once_and_cold_reset_rechecks_lineage \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_census \
@@ -138,7 +139,14 @@ case "${1:-}" in
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_c09_clone_reissue \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_advanced_stage \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_run_stop_history \
-      bilqis_mlx.presentation.operator_cli.tests.test_sampling_route_geometry_native
+      bilqis_mlx.presentation.operator_cli.tests.test_sampling_route_geometry_native \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_source \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_readonly_source \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_readonly_stage \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_stage \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_semantic_source \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_fixed_panel \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_learning_step
     test_python -m pytest -q -p no:cacheprovider \
       bilqis_mlx/runtime/tests/custody/bamf_bundle/contracts/genesis/test_foundation_initialization.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py \

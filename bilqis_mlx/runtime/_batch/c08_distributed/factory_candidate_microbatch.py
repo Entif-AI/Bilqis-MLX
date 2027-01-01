@@ -127,6 +127,9 @@ def execute_factory_training_row(
         salience_supervision=None, mentor_supervision=None,
         learning_first_cache=None):
     """Preserve the scalar B11 path as correctness oracle and fallback."""
+    if getattr(compiled, "study_provenance", None) is not None:
+        from bilqis_mlx.runtime.atlas_study_provenance import _invalid
+        _invalid("BAMF_STUDY_LOGICAL_BATCH_REQUIRED")
     bound, authority, targets, mask, plan = _row_execution_inputs(
         source_context, compiled, feature_snapshot, generation,
         learning_first_cache=learning_first_cache)
@@ -142,6 +145,42 @@ def execute_factory_training_row(
     return gradient, authority, targets
 
 
+def _validate_private_study_batch(compiled_rows, gradient_rows, salience_supervision,
+                                  mentor_supervision, learning_diagnostics):
+    study = (any(getattr(item, "study_provenance", None) is not None for item in compiled_rows)
+             or any(getattr(item, "study_provenance", None) is not None
+                    for item in (gradient_rows or ())))
+    if study:
+        from bilqis_mlx.runtime.atlas_study_provenance import _invalid
+        if (gradient_rows is not None or learning_diagnostics.active()
+                or salience_supervision is not None or mentor_supervision is not None):
+            _invalid("BAMF_STUDY_AUXILIARY_SUPERVISION_UNSUPPORTED")
+        if not all(getattr(item, "study_provenance", None) is not None
+                   for item in compiled_rows):
+            _invalid("BAMF_STUDY_SUPERVISION_ROW_DRIFT")
+    return study
+
+
+def _logical_supervision_observers(study, compiled_rows, mentor_supervision,
+                                   bound, plans, targets, masks, resource_plan,
+                                   learning_diagnostics):
+    if not study:
+        return None, (learning_diagnostics.observe_supervision_row
+                      if learning_diagnostics.active() else None)
+    from bilqis_mlx.runtime.atlas_study_provenance import record_private_study_supervision
+    multipliers = tuple(_mentor_multiplier(mentor_supervision, item) for item in compiled_rows)
+    record_private_study_supervision(bound, plans, targets, masks, multipliers, resource_plan)
+    return multipliers, None
+
+
+def _attach_logical_batch_observation(gradient, row_seconds, cache, hits_before, misses_before):
+    observation = dict(getattr(gradient, "_performance_observation", {}) or {})
+    observation["c08_row_execution_inputs_wall_seconds"] = float(row_seconds)
+    observation["learning_first_task_cache_hits"] = int(getattr(cache, "task_hits", 0)) - hits_before
+    observation["learning_first_task_cache_misses"] = int(getattr(cache, "task_misses", 0)) - misses_before
+    attach_performance_observation(gradient, observation)
+
+
 def execute_factory_logical_batch(
         parameters, prepared, source_context, feature_snapshot, generation, cache,
         resource_plan, *, salience_supervision=None, mentor_supervision=None):
@@ -154,10 +193,16 @@ def execute_factory_logical_batch(
     task_hits_before = int(getattr(learning_first_cache, "task_hits", 0)) if strict else 0
     task_misses_before = int(getattr(learning_first_cache, "task_misses", 0)) if strict else 0
     row_inputs_started = diagnostic_clock() if strict else None
+    gradient_rows = getattr(prepared, "gradient_rows", None)
+    compiled_rows = prepared.compiled_rows
+    from bilqis_mlx.runtime import learning_diagnostics
+    study = _validate_private_study_batch(
+        compiled_rows, gradient_rows, salience_supervision,
+        mentor_supervision, learning_diagnostics)
     rows = tuple(_row_execution_inputs(
         source_context, compiled, feature_snapshot, generation,
         learning_first_cache=learning_first_cache)
-        for compiled in (getattr(prepared, "gradient_rows", None) or prepared.compiled_rows))
+        for compiled in (gradient_rows or compiled_rows))
     row_execution_inputs_wall_seconds = (
         diagnostic_clock() - row_inputs_started if strict else 0.0)
     bound = tuple(item[0] for item in rows)
@@ -165,18 +210,21 @@ def execute_factory_logical_batch(
     targets = tuple(item[2] for item in rows)
     masks = tuple(item[3] for item in rows)
     plans = tuple(item[4] for item in rows)
-    from bilqis_mlx.runtime import learning_diagnostics
-    observe = (learning_diagnostics.observe_supervision_row
-               if learning_diagnostics.active() else None)
+    study_multipliers, observe = _logical_supervision_observers(
+        study, compiled_rows, mentor_supervision, bound, plans, targets, masks,
+        resource_plan, learning_diagnostics)
 
     def observe_row(index, multiplier):
         if observe is not None:
-            observe(index, prepared.compiled_rows[index], bound[index],
+            observe(index, compiled_rows[index], bound[index],
                     plans[index], targets[index], masks[index], multiplier)
 
+    def multiplier_for(index):
+        return (study_multipliers[index] if study_multipliers is not None else
+                _mentor_multiplier(mentor_supervision, compiled_rows[index]))
+
     def execute_row(index):
-        multiplier = _mentor_multiplier(
-            mentor_supervision, prepared.compiled_rows[index])
+        multiplier = multiplier_for(index)
         result = bamf_value_and_grad(
             parameters, bound[index], plans[index], targets[index], masks[index], cache,
             salience_supervision=salience_supervision,
@@ -190,9 +238,7 @@ def execute_factory_logical_batch(
         group_plans = tuple(plans[index] for index in group)
         group_targets = tuple(targets[index] for index in group)
         group_masks = tuple(masks[index] for index in group)
-        group_multipliers = tuple(
-            _mentor_multiplier(mentor_supervision, prepared.compiled_rows[index])
-            for index in group)
+        group_multipliers = tuple(multiplier_for(index) for index in group)
         if not microbatch_compatible(
                 group_rows, group_plans, group_targets, group_masks):
             return None
@@ -213,15 +259,9 @@ def execute_factory_logical_batch(
     gradient = accumulate_logical_batch_gradients(
         resource_plan, execute_row, execute_group=execute_group)
     if strict:
-        observation = dict(
-            getattr(gradient, "_performance_observation", {}) or {})
-        observation["c08_row_execution_inputs_wall_seconds"] = float(
-            row_execution_inputs_wall_seconds)
-        observation["learning_first_task_cache_hits"] = int(
-            getattr(learning_first_cache, "task_hits", 0)) - task_hits_before
-        observation["learning_first_task_cache_misses"] = int(
-            getattr(learning_first_cache, "task_misses", 0)) - task_misses_before
-        attach_performance_observation(gradient, observation)
+        _attach_logical_batch_observation(
+            gradient, row_execution_inputs_wall_seconds, learning_first_cache,
+            task_hits_before, task_misses_before)
     return gradient, authorities, targets
 
 
