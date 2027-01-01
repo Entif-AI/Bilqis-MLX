@@ -48,12 +48,50 @@ capabilities and witnesses. The capability cannot be converted into B13
 accepted cache or an accepted-generation admission. No study arrays are
 exposed by this first source operation.
 
+The existing-source owner performs full native B12 hydration and numerical
+authentication exactly once per live qualification. Its private, frozen
+observation holds only the authenticated protected B13 census, immutable
+numerical witness, native parent candidate binding, and the canonical selected
+file paths, roots, device/inode/size/mtime/ctime identities. It is scoped to
+that issued capability, never persisted or transferred to another source
+qualification or arm, and retains neither model arrays nor AdamW state.
+
+Every recheck requires the live process/thread/operator and the exact already
+opened data plane; it re-censuses the entire protected B13 chain, current
+pointer and acceptance, checks all original file identities, authenticates
+the current native manifest and CAS sidecars tensor-thin, verifies the actual
+detached tensor's native content/owner/size, resolves current host C09 trust,
+and authenticates the immediate historical parent under the exact original
+acceptance and candidate anchor without reading an old tensor. Complete
+authority and file identities are checked again before return. Changed bytes,
+aliases, removed CAS entries, trust drift or replacement of even a same-byte
+file invalidate the live operation; acquire a fresh independent qualification
+rather than refreshing an existing proof. This is equivalent numerical
+custody evidence over unchanged source inputs, not an accepted-execution
+cache or a relaxation of independent cold destination hydration. The
+strictly-read-only external source owner is unchanged.
+
+The #1809 matched existing native fixed B.NOT panel case passed on both sides
+of the owner change (145.434s to 105.411s locally; 27.5% lower wall time).
+The same 22 live numeric rechecks fell from 38.892s to 0.880s: full numerical
+captures 23 to 1, raw optimizer streams within those captures 46 to 2, while
+actual native B13 census calls remained 74 and registry resolutions 195.
+All fixed panel, independent cold target, custody, drift and no-publication
+assertions remain intact. This measures one native synthetic case, not a
+hosted CI latency or durable learning improvement.
+
 Synthetic native tests use actual owner-published genesis and accepted
 incremental fixture. They verify numerical and raw AdamW identity, current
 single detached tensor with obsolete synthetic tensor absent, no unrelated
 source dependency, source pointer/journal/protected tip unchanged, wrong
 operator and underfunded payload refusal before numeric hydration, stale token
-refusal and explicit ordinary publication/serialization refusal. This is a
+refusal and explicit ordinary publication/serialization refusal. Separate
+genesis/incremental qualifications hydrate independently. Native mutation
+tests verify successful initial qualification, actual current or historical
+CAS/acceptance drift, same-size tensor rewrite with restored mtime, detached
+inode replacement or alias/owner revocation, host trust/thread/plane identity,
+and direct and exit-time refusal. A copy-time mutation after actual copying
+retires only the new private stage; the consumed allocation remains consumed. This is a
 source identity proof, not a candidate optimization experiment or real source
 admission.
 

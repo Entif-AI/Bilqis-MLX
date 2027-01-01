@@ -1,6 +1,9 @@
 """Exact current B13 accepted numerical identity, never publication authority."""
 import json
+import os
 import pickle
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -15,7 +18,8 @@ from bilqis_mlx.runtime.bamf_bundle.publication.study.contracts import Numerical
 from bilqis_mlx.runtime.bamf_operator.locking import bamf_operator_lock
 from bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_fixture import CloneFixture
 from bilqis_mlx.runtime.tests.custody.bamf_bundle.helpers import next_accepted_step
-from bilqis_mlx.runtime.tests.custody.bamf_bundle.publication.publication_helpers import acceptance
+from bilqis_mlx.runtime.tests.custody.bamf_bundle.publication.publication_helpers import acceptance, host_source_authority_patch
+from bilqis_mlx.runtime.tests.test_atlas_revalidation import AUTHORITY
 
 
 class NumericalStudySourceTests(CloneFixture, TestCase):
@@ -117,3 +121,135 @@ class NumericalStudySourceTests(CloneFixture, TestCase):
             with self.assertRaises(BilqisError), self._qualify(owner):
                 self.fail("escaped historical acceptance admitted")
             load.assert_not_called()
+
+
+    def test_exact_live_operation_rechecks_do_not_rehydrate_and_new_operations_do(self):
+        for generation in (0, 1):
+            if generation:
+                self.pointer, _student = self._advance()
+                self.tip = read_protected_accepted_authority_tip("donor")
+            with bamf_operator_lock(self.run) as owner, patch.object(
+                    study, "accepted_generation", wraps=study.accepted_generation) as hydrate, patch.object(
+                    study, "optimizer_snapshot_digest", wraps=study.optimizer_snapshot_digest) as raw:
+                for expected_calls in (1, 2):
+                    with self._qualify(owner) as (witness, token):
+                        self.assertEqual(witness.generation, generation)
+                        self.assertEqual(study.require_current_study_source(token), witness)
+                        self.assertEqual(study.require_current_study_source(token), witness)
+                    self.assertEqual(hydrate.call_count, expected_calls)
+                    self.assertEqual(raw.call_count, expected_calls)
+
+    @contextmanager
+    def _refuse_live_drift(self):
+        checked = False
+        with bamf_operator_lock(self.run) as owner, self.assertRaises(BilqisError), self._qualify(owner) as (witness, token):
+            yield witness
+            with self.assertRaises(BilqisError):
+                study.require_current_study_source(token)
+            checked = True
+        self.assertTrue(checked, "initial qualification and mutation must succeed before drift refusal")
+
+    def test_same_size_tensor_rewrite_with_restored_mtime_refused(self):
+        with self._refuse_live_drift() as witness:
+            path = self.plane.file_object_destination(witness.tensor_object_sha256)
+            before = path.stat()
+            with path.open("r+b") as stream:
+                first = stream.read(1)
+                stream.seek(0)
+                stream.write(bytes((first[0] ^ 1,)))
+            os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+            self.assertEqual(path.stat().st_size, before.st_size)
+            self.assertEqual(path.stat().st_mtime_ns, before.st_mtime_ns)
+
+    def test_detached_owner_revocation_refused_even_with_unchanged_bytes(self):
+        from bilqis_mlx._data_plane.file_objects import _OWNER_KEY_PREFIX
+        with self._refuse_live_drift() as witness:
+            self.plane._db.execute("DELETE FROM meta WHERE key=?", (_OWNER_KEY_PREFIX + witness.tensor_object_sha256,))
+
+    def test_same_byte_detached_replacement_invalidates_original_operation(self):
+        with self._refuse_live_drift() as witness:
+            path = self.plane.file_object_destination(witness.tensor_object_sha256)
+            replacement = path.with_suffix(".replacement")
+            replacement.write_bytes(path.read_bytes())
+            os.replace(replacement, path)
+
+    def test_detached_hardlink_invalidates_native_owner(self):
+        with self._refuse_live_drift() as witness:
+            path = self.plane.file_object_destination(witness.tensor_object_sha256)
+            os.link(path, self.root / "fixture-hardlink")
+            self.assertEqual(path.stat().st_nlink, 2)
+
+    def test_current_local_sidecar_drift_refused(self):
+        with self._refuse_live_drift() as witness:
+            bundle = self.run / "bamf-bundles" / witness.manifest_sha256
+            record = json.loads((bundle / "manifest.json").read_bytes())
+            path = bundle / record["sidecars"]["outbox"]["filename"]
+            path.write_bytes(path.read_bytes() + b" ")
+
+    def _delete_outbox_cas(self, manifest):
+        record = json.loads(self.plane.get_node(manifest))
+        digest = record["sidecars"]["outbox"]["object_sha256"]
+        self.plane._db.execute("DELETE FROM objects WHERE sha256=?", (digest,))
+        self.plane._db.execute("DELETE FROM archived_objects WHERE sha256=?", (digest,))
+        with self.assertRaises(ValueError):
+            self.plane.get_object(digest)
+        return digest
+
+    def test_current_cas_sidecar_disappearance_refused(self):
+        with self._refuse_live_drift() as witness:
+            self._delete_outbox_cas(witness.manifest_sha256)
+
+    def test_parent_cas_sidecar_disappearance_refused_without_old_tensor(self):
+        old = self.tip.manifest_sha256
+        self.pointer, _student = self._advance()
+        self.tip = read_protected_accepted_authority_tip("donor")
+        old_record = json.loads(self.plane.get_node(old))
+        self.plane.file_object_destination(old_record["tensors"]["object_sha256"]).unlink()
+        current = json.loads(self.plane.get_node(self.tip.manifest_sha256))
+        self.assertNotEqual(old_record["sidecars"]["outbox"]["object_sha256"],
+                            current["sidecars"]["outbox"]["object_sha256"])
+        with self._refuse_live_drift():
+            self._delete_outbox_cas(old)
+
+    def test_parent_cas_manifest_disappearance_refused(self):
+        old = self.tip.manifest_sha256
+        self.pointer, _student = self._advance()
+        self.tip = read_protected_accepted_authority_tip("donor")
+        with self._refuse_live_drift():
+            self.plane._db.execute("DELETE FROM nodes WHERE sha256=?", (old,))
+            self.plane._db.execute("DELETE FROM archived_nodes WHERE sha256=?", (old,))
+            with self.assertRaises(ValueError):
+                self.plane.get_node(old)
+
+    def test_current_acceptance_byte_drift_refused(self):
+        with self._refuse_live_drift() as witness:
+            path = self.run / "bamf-acceptance" / f"{witness.manifest_sha256}.json"
+            path.write_bytes(path.read_bytes() + b" ")
+
+    def test_parent_acceptance_byte_drift_refused(self):
+        old = self.tip.manifest_sha256
+        self.pointer, _student = self._advance()
+        self.tip = read_protected_accepted_authority_tip("donor")
+        with self._refuse_live_drift():
+            path = self.run / "bamf-acceptance" / f"{old}.json"
+            path.write_bytes(path.read_bytes() + b" ")
+
+    def test_live_host_trust_root_and_thread_and_plane_rechecked(self):
+        with bamf_operator_lock(self.run) as owner, self._qualify(owner) as (witness, token):
+            self.assertNotEqual(AUTHORITY.digest, witness.source_authority_registry_sha256)
+            with host_source_authority_patch(AUTHORITY), self.assertRaises(BilqisError):
+                study.require_current_study_source(token)
+            with ThreadPoolExecutor(max_workers=1) as pool, self.assertRaises(BilqisError):
+                pool.submit(study.require_current_study_source, token).result()
+            with patch.dict(os.environ, {"BILQIS_DATA_PLANE": str(self.root / "wrong.sqlite3")}), self.assertRaises(ValueError):
+                study.require_current_study_source(token)
+            database, original = self.plane.path, self.root / "original.sqlite3"
+            database.rename(original)
+            try:
+                database.write_bytes(b"foreign fixture database")
+                with self.assertRaises(ValueError):
+                    study.require_current_study_source(token)
+            finally:
+                database.unlink()
+                original.rename(database)
+            self.assertEqual(study.require_current_study_source(token), witness)
