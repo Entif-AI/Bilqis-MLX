@@ -28,6 +28,26 @@ per byte. Avoid further grouping unless measurements demonstrate a need,
 because independently scheduled groups repeat the class's reference corpus
 compilation. This is a timing heuristic, not a measured post-change speedup.
 
+## Cold workflow concurrency isolation
+
+The exhaustive workflow gives change-triggered pushes a ref-scoped
+`bilqis-semantic-exhaustive-push-<ref>` concurrency group. A newer push may
+supersede an older push on the same ref. Scheduled and manually dispatched
+runs instead use `bilqis-semantic-exhaustive-cold-<run_id>`, with cancellation
+disabled. GitHub's [workflow concurrency semantics](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)
+permit replacement of a pending run within the same group even when
+in-progress cancellation is disabled. The [run identity](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#github-context)
+is unique to an individual workflow run in the repository, so a cold lane is
+distinct from all pushes and other cold runs, including those on the same
+ref. Reruns retain their original run ID.
+
+This changes only workflow concurrency, not event triggers, permissions,
+matrix, dependencies, or the forced FULL command. Scheduled/manual work
+continues to schedule all original test identities and honor existing
+explicit-live-only conditions. Post-adoption evidence should compare
+actual overlapping workflow runs and the full cold result; do not manufacture
+extra scheduled/manual runs merely to exercise cancellation.
+
 ## Exact execution and failure behavior
 
 The plan emits a path plus group identifier for the split file. Each shard

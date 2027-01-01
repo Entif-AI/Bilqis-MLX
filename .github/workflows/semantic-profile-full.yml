@@ -22,8 +22,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: bilqis-semantic-exhaustive-${{ github.ref }}
-  cancel-in-progress: true
+  group: bilqis-semantic-exhaustive-${{ github.event_name == 'push' && format('push-{0}', github.ref) || format('cold-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   receipt:

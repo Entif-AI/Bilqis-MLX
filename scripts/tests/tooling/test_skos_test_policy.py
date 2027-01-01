@@ -258,5 +258,16 @@ class SkosTestPolicyTests(unittest.TestCase):
                     shard_targets.resolve_targets((shard_targets.DETERMINISM_TEST + "::repeat",))
 
 
+    def test_exhaustive_workflow_cold_runs_have_distinct_concurrency_authority(self):
+        root = Path(__file__).resolve().parents[3]
+        workflow = (root / ".github/workflows/semantic-profile-full.yml").read_text()
+        concurrency = workflow.split("\nconcurrency:\n", 1)[1].split("\n\n", 1)[0]
+        self.assertEqual(concurrency.splitlines(), [
+            "  group: bilqis-semantic-exhaustive-${{ github.event_name == 'push' "
+            "&& format('push-{0}', github.ref) || format('cold-{0}', github.run_id) }}",
+            "  cancel-in-progress: ${{ github.event_name == 'push' }}",
+        ])
+
+
 if __name__ == "__main__":
     unittest.main()
