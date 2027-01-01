@@ -31,15 +31,15 @@ class _ProductionModules:
         if not _project_module(fullname):
             return None
         if "tests" in fullname.split("."):
-            self.refuse()
+            self.refuse("test-module", fullname)
         spec = importlib.machinery.PathFinder.find_spec(fullname, path, target)
         if spec is None:
-            self.refuse()
+            self.refuse("unknown-project-module", fullname)
         origins = ([spec.origin] if spec.origin is not None else []) + list(
             spec.submodule_search_locations or ())
         if not origins or any(not Path(origin).resolve().is_relative_to(self.group)
                               for origin in origins):
-            self.refuse()
+            self.refuse("foreign-module-origin", fullname)
         return spec
 
 
@@ -75,13 +75,15 @@ class _SourceGuard:
             self.refuse()
         self.blocked = self._blocked_directories()
 
-    def refuse(self):
+    def refuse(self, reason="source-boundary", detail=""):
         # Child failures remain visible even if a caller ignores their exit.
         try:
             descriptor = self.original_open(self.marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL
                                             | getattr(os, "O_NOFOLLOW", 0), 0o600)
             try:
-                os.write(descriptor, b"NATIVE_SAFETY_SCOPE_VIOLATION\n")
+                record = json.dumps({"reason": reason, "detail": detail[:240]},
+                                    sort_keys=True).encode() + b"\n"
+                os.write(descriptor, record)
             finally:
                 os.close(descriptor)
         finally:
@@ -92,19 +94,19 @@ class _SourceGuard:
             blocked = frozenset(json.loads(os.environ["BILQIS_NATIVE_SAFETY_BLOCKED_DIRECTORIES"]))
             if "." not in blocked or any(Path(name).is_absolute() or ".." in Path(name).parts
                                          for name in blocked):
-                self.refuse()
+                self.refuse("invalid-directory-contract")
             return blocked
         except (ValueError, TypeError, KeyError):
-            self.refuse()
+            self.refuse("invalid-directory-contract")
 
     def _loaded_project_modules(self):
         for name, module in tuple(sys.modules.items()):
             if _project_module(name):
                 if "tests" in name.split("."):
-                    self.refuse()
+                    self.refuse("preloaded-test-module", name)
                 origin = getattr(module, "__file__", None)
                 if origin and not Path(origin).resolve().is_relative_to(self.group):
-                    self.refuse()
+                    self.refuse("preloaded-foreign-module", name)
 
     def _descriptor_path(self, descriptor):
         # Darwin's descriptor paths close the relative openat and directory-fd
@@ -116,7 +118,7 @@ class _SourceGuard:
             value = fcntl.fcntl(descriptor, fcntl.F_GETPATH, b"\0" * 1024)
             return os.fsdecode(value.split(b"\0", 1)[0])
         except (AttributeError, OSError, TypeError):
-            self.refuse()
+            self.refuse("unknown-descriptor")
 
     def _absolute_path(self, raw, dir_fd):
         if type(raw) is int:
@@ -128,7 +130,7 @@ class _SourceGuard:
         if dir_fd is not None and not os.path.isabs(name):
             parent = self._descriptor_path(dir_fd)
             if not parent:
-                self.refuse()
+                self.refuse("unknown-relative-descriptor")
             name = os.path.join(parent, name)
         return Path(os.path.abspath(name))
 
@@ -136,27 +138,30 @@ class _SourceGuard:
         relative = path.relative_to(self.group)
         if relative.as_posix() in self.blocked:
             if directory and not _import_resolution():
-                self.refuse()
+                self.refuse("source-discovery", relative.as_posix())
             if not directory:
                 try:
                     self.original_lstat(path)
                 except OSError:
-                    self.refuse()
+                    self.refuse("omitted-directory", relative.as_posix())
         if (_excluded(relative.as_posix(), SAFETY_PROFILE)
                 or ("tests" in relative.parts and (directory or not path.suffix))):
-            self.refuse()
+            self.refuse("excluded-source-path", relative.as_posix())
 
     def check_path(self, raw, *, directory=False, dir_fd=None):
         path = self._absolute_path(raw, dir_fd)
         if path is None:
             return
         if any(path.is_relative_to(item) for item in self.forbidden):
-            self.refuse()
+            self.refuse("broader-source-read")
         if path.is_relative_to(self.group):
             self._check_relative(path, directory)
 
     def audit(self, event, args):
-        if event in ("open", "os.listdir", "os.scandir", "glob.glob", "glob.glob/2") and args:
+        if event in ("os.listdir", "os.scandir"):
+            target = args[0] if args and args[0] is not None else "."
+            self.check_path(target, directory=True)
+        elif event in ("open", "glob.glob", "glob.glob/2") and args:
             self.check_path(args[0], directory=event != "open")
 
     def wrap(self, operation):
