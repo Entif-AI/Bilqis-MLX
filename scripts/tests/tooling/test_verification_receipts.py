@@ -330,6 +330,31 @@ class TrustedArtifactTests(unittest.TestCase):
                 self.assertEqual(dest.read_bytes(), b"fixture evidence")
                 self.assertEqual(download.call_count, 1)
 
+    def test_study_restorer_uses_only_exact_study_artifact(self):
+        repo = "Entif-AI/Bilqis-MLX"
+        with tempfile.TemporaryDirectory() as temporary:
+            dest = Path(temporary) / "restored" / "ledger.sqlite3"
+            with patch.dict(os.environ, {
+                "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+                "GITHUB_REPOSITORY": repo, "GITHUB_RUN_ID": "999",
+                "GITHUB_RUN_ATTEMPT": "1", "BILQIS_VERIFICATION_FULL": "0",
+            }), patch("scripts.quality.restore_verification_ledger._runs",
+                      return_value=[self.run_metadata()]), patch(
+                      "scripts.quality.restore_verification_ledger.subprocess.run") as download:
+                def write_download(args, **_kwargs):
+                    self.assertEqual(args[3], "123")
+                    self.assertEqual(args[args.index("--name") + 1],
+                                     "verification-ledger-study-2")
+                    folder = Path(args[args.index("--dir") + 1])
+                    (folder / "ledger.sqlite3").write_bytes(b"study fixture evidence")
+                    return subprocess.CompletedProcess(args, 0)
+                download.side_effect = write_download
+                self.assertFalse(restore(dest, "unknown"))
+                download.assert_not_called()
+                self.assertTrue(restore(dest, "study"))
+                self.assertEqual(dest.read_bytes(), b"study fixture evidence")
+                self.assertEqual(download.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

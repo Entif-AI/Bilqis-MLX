@@ -10,6 +10,7 @@ from unittest.mock import patch
 from bilqis_mlx.factory.adapters import SourceAdapterRegistry
 from bilqis_mlx.factory.candidate_frontier import load_candidate_frontier
 from bilqis_mlx.factory.candidate_staging import StagedCandidate
+from bilqis_mlx.factory.executable_release import ExecutableFactoryRelease
 from bilqis_mlx.factory.live_answers import live_answer_registry
 from bilqis_mlx.factory.schedule import schedule_program_from_executable_release
 from bilqis_mlx.errors import BilqisError
@@ -30,6 +31,25 @@ from .pre_neural_journey_support import (
 
 
 class PreNeuralProductionJourneyTests(PreNeuralJourneySupport, unittest.TestCase):
+    def historical_release_for_case(self):
+        # The four journey cases exercise independent accepted runs, not
+        # repeated construction of the same pure Factory source fixture.
+        # Compile real source once after normal per-case setup, hold only its
+        # canonical immutable wire, and revalidate fresh objects for each case.
+        owner = type(self)
+        wire = owner.__dict__.get("_historical_fixture_wire")
+        if wire is None:
+            release, graph = historical_school_release()
+            wire = (json.dumps(release.manifest(), sort_keys=True, separators=(",", ":")),
+                    release.release_sha256,
+                    json.dumps(graph, sort_keys=True, separators=(",", ":")))
+            owner._historical_fixture_wire = wire
+            owner.addClassCleanup(delattr, owner, "_historical_fixture_wire")
+        release = ExecutableFactoryRelease.from_manifest(json.loads(wire[0]), wire[1])
+        graph = json.loads(wire[2])
+        release.verify_semantic_catalog(graph)
+        return release, graph
+
     def _staged_bytes(self):
         root = self.run / "autonomy" / "staged-candidates"
         if not root.exists():
@@ -124,7 +144,14 @@ class PreNeuralProductionJourneyTests(PreNeuralJourneySupport, unittest.TestCase
             state_path.write_bytes(pointer_bytes)
 
     def test_staged_generation_zero_bootstraps_real_active_generated_grade(self):
-        self.current, self.parent_graph = historical_school_release()
+        self.current, self.parent_graph = self.historical_release_for_case()
+        independent_release, independent_graph = self.historical_release_for_case()
+        self.assertIsNot(independent_release, self.current)
+        self.assertIsNot(independent_graph, self.parent_graph)
+        self.assertEqual(independent_release, self.current)
+        self.assertEqual(independent_graph, self.parent_graph)
+        independent_graph["tokens"].clear()
+        self.assertTrue(self.parent_graph["tokens"])
         snapshot = portable_atlas_snapshot()
         schema, features, atlas_selection = journey_source(snapshot)
         with wide_shape_patch(len(snapshot.abi_entries)):
@@ -161,7 +188,7 @@ class PreNeuralProductionJourneyTests(PreNeuralJourneySupport, unittest.TestCase
         self.assertEqual(after.generation, before.generation)
 
     def test_initial_grade_bootstrap_generation_race_fails_before_pointer_publish(self):
-        self.current, self.parent_graph = historical_school_release()
+        self.current, self.parent_graph = self.historical_release_for_case()
         snapshot = portable_atlas_snapshot()
         schema, features, atlas_selection = journey_source(snapshot)
         with wide_shape_patch(len(snapshot.abi_entries)):
@@ -217,7 +244,7 @@ class PreNeuralProductionJourneyTests(PreNeuralJourneySupport, unittest.TestCase
         self._assert_custody_corruption_fails_closed(pointer_bytes, event_bytes)
 
     def test_historical_accepted_run_reaches_real_candidate_preflight_without_neural_mutation(self):
-        self.current, self.parent_graph = historical_school_release()
+        self.current, self.parent_graph = self.historical_release_for_case()
         snapshot = portable_atlas_snapshot()
         schema, features, atlas_selection = journey_source(snapshot)
         captured = {}

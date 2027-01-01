@@ -6,6 +6,10 @@ import sys
 import tempfile
 from unittest.mock import patch
 
+from scripts.quality.native_verification.safety_guard import enforce_if_scoped
+
+enforce_if_scoped()
+
 from .fixture import FIXTURE_RESERVE_GIB, fixture_account, provision_fixture_account
 
 

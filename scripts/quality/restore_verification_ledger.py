@@ -14,6 +14,7 @@ import tempfile
 from .verification_frontier import hosted_runner, trusted_producer
 from .verification_ledger import full_requested
 
+SCOPES = ("core", "readiness", "study")
 WORKFLOW = ".github/workflows/quality.yml"
 
 
@@ -54,7 +55,7 @@ def _runs(repository: str) -> list[dict]:
 
 def restore(destination: Path, scope: str) -> bool:
     repository = os.environ.get("GITHUB_REPOSITORY", "")
-    if not hosted_runner() or full_requested() or destination.exists():
+    if scope not in SCOPES or not hosted_runner() or full_requested() or destination.exists():
         return False
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
         return False
@@ -85,7 +86,7 @@ def restore(destination: Path, scope: str) -> bool:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scope", choices=("core", "readiness"), required=True)
+    parser.add_argument("--scope", choices=SCOPES, required=True)
     parser.add_argument("--destination", type=Path, required=True)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)

@@ -173,3 +173,250 @@ and projection contract unchanged; an earlier projected witness receipt
 cannot be reused for those changed runtime bytes. The current-head local
 mandatory gate exercises the mounted test on the actual new base, and the
 first hosted execution qualifies the current projection before any reuse.
+
+
+## Independent native groups and component diagnostics (issue #1806)
+
+The trusted quality runner retains the exact source-draw, core contracts,
+clone, private study, sampling, pytest, mounted microbatch, learning-safety
+and readiness commands as independent groups. The original-root unittest and
+pytest commands keep their ordinary exit semantics; a successful but empty,
+skipped or expected-failure suite cannot publish a passing reuse receipt.
+The actual runner supplies its separate nonempty, unskipped result witness.
+Native safety is its own canonical workflow and local pre-push command; every
+existing target remains scheduled, and full/retry/scheduled/manual verification
+does not consume a previous passing receipt. Group duration, scope and cache
+hit/miss are observable without counting cached evidence as new execution.
+
+Cache keys still bind exact source, command, actual installed content/tools,
+runner image and included environment. A trusted successful main run can
+attach versioned, named **diagnostic** identity components to its PASS receipt.
+The bounded immutable restored ledger comparison on a miss reports the actual
+prior producer and changed component names, without environment values or
+individual secret-bearing fingerprints. Older receipts remain valid under
+their exact original key but cannot diagnose absent component provenance.
+The diagnostic is never a lookup authority, and relevant/unclassified runner
+configuration still participates in the existing aggregate environment
+fingerprint. No new volatile environment exclusions are assumed.
+
+The optional native learning-safety production view removes only repository
+test Python code from the existing readiness projection under the designated
+bilqis_mlx, lib/ithkuil and scripts test roots; all other source and data inputs,
+including non-Python test assets, remain. It is a separate Git-exact executable
+view with an actual editable installation. The hosted command runs only after
+an OS-level source boundary probe denies raw and child access to the original
+checkout and broader projection, allows the exact production view, and denies
+writes to it. The group verifies its actual installed project origin; the
+production-module and file-observation guard refuses excluded dependencies in
+the parent and its governed native children, including Python existence queries
+and general directory discovery where the selected view differs. Omitted
+directory topology is derived from the committed tree and bound separately;
+standard project import resolution stays confined to the selected source,
+and standard distribution-metadata lookup may enumerate the bound editable
+root (not general recursive source discovery).
+This is a canonical production-only predicate, not a claim that arbitrary
+unobserved host inputs or unrelated production modules are independent. The sandbox executable, command,
+source/profile and actual environment remain part of the exact receipt identity.
+On unavailable scope, source/installation ambiguity, violation, execution
+failure or post-check drift, reset the original editable installation when
+needed and run the original full learning-safety command fresh, without reuse
+of the narrower result. Scheduled/manual/retry runs remain independent full
+cold runs. The mounted microbatch and other groups are deliberately not given
+this narrower production-only profile: they use real cross-owner native test
+fixtures and require separate exact dependency qualification before narrowing.
+
+The observed [PR #1804 readiness job 164483162827](https://github.com/Entif-AI/Bilqis-MLX/actions/runs/53116812045/job/164483162827)
+restored a valid trusted main artifact but spent 181.830 seconds on the mounted
+microbatch and 95.041 seconds on readiness, both FRESH. The unconditional
+native unittest group took 105.799 seconds and the independent learning-safety
+fixture approximately 104 seconds. This is measured execution latency,
+separate from queue cancellation. These groups are not parallelized on the
+shared native device and no additional concurrent runner job is introduced.
+An unaffected test-code edit is eligible for the narrowly qualified safety
+profile only, not arbitrary unrelated production changes. Actual hosted warm
+speed requires a trusted main publication followed by a matching normal
+consumer; a local modeled receipt handoff or cold synthetic witness is
+reported separately.
+
+### Actual local qualification and remaining latency
+
+On exact source head `3d63964f`, the real confined learning-safety cold
+command passed in 41.211 seconds with unchanged selected source and no scope
+violation. Its three native geometry traces and recall 6 → 10 → 10, losses
+0.6924135983 → 0.4392818660 → 0.5548711121 exactly matched the independently
+run ordinary full-source witness. Actual OS original/alias/child descriptor
+denial, installed project origins and omitted test existence/import,
+recursive/default-directory/descriptor discovery refusals were verified.
+
+A separate same-account **local qualification only** used an isolated
+installation of the ordinary required dependencies, actual pre/post installed
+content and source identity, and the real native command. Cold execution
+took 37.358 seconds, 41.804 seconds total; the actual local PASS receipt was
+written mode 0600. A detached control commit `4d1c7c9` changed only omitted
+test Python content, then actually rebuilt the broader Git projection in
+2.425 seconds. The selected source and environment key matched the earlier
+receipt, the actual identity/lookup took 1.626 seconds, and no native child
+was invoked. Even including that broader rebuild, the measured local warm
+path was 4.051 versus 41.804 seconds (90.3% lower total time); the actual
+37.358-second native command was avoided. A second detached control
+`cbd1e4ef` changed included production bytes, invalidated the old selected
+projection, and produced a different source digest without an unnecessary
+native rerun. These controls were not published; the exact feature checkout
+was restored. The local qualification ledger is not accepted by hosted CI
+and is not used by ordinary mandatory pre-push.
+
+The observed hosted safety fixture was approximately 104 seconds; a genuine
+matching hosted warm receipt could avoid that native execution, less measured
+identity/setup overhead. Neither that hosted saving nor a total latency
+reduction has yet been measured. At the #1807 baseline the mounted microbatch (181.830 seconds)
+and readiness (95.041 seconds) still bound the broad readiness projection;
+the native raw groups bind full source. Unrelated production changes can
+therefore still invalidate these. Actual trusted main publication and the next
+natural matching consumer must establish hosted warm timing and distinguish
+source from runner/environment component mismatches.
+
+A more powerful microbatch owner boundary was identified as the next qualification:
+ordinary B13 publication directly requires the study contract owner, and the
+mounted C08 witness uses real cross-owner test fixtures. A candidate scope
+must retain those and shared custody/Factory/Atlas inputs, isolate only exact
+unrelated private clone implementation/test owner leaves, and prove the real
+mounted single-test cold boundary, omitted-source/escape negatives and
+unchanged-vs-relevant-input receipt behavior before narrowing its key. The
+readiness path similarly requires its own actual launch-critical closure.
+No existing assertion, full cold coverage, runner protection or acceptance
+threshold is removed to obtain a cache hit.
+
+## Independent heavy native owners and cold critical path
+
+The follow-on changes retain ordinary mandatory local fresh execution of the
+full native witness and canonical 56-case readiness. On hosted normal runs,
+the mounted C08 owner and four-case pre-neural journey have separate confined
+source profiles. Their source selection declarations are in
+`scripts/quality/native_verification/owner_scopes.py`, not a central tracked
+hash inventory. These exclude exact private clone history and private study
+implementation/test owner leaves, unrelated test Python, the other selected
+witness's private test owner, named private owner docs and shell scheduling
+text. Shared B13 authority, common clone payload/census/allocation, study
+contracts/typed records, Atlas/Factory/data and real cross-owner test helpers
+remain in the input view. A source-guard refusal never authorizes reuse. The
+canonical source profile, command, actual editable installation, source
+topology, real installed artifacts and runner identity are bound before and
+after. The parent and child guard rejects omitted imports, source observations,
+directory and descriptor traversal and unknown subprocesses. The journey's
+actual production-requested curriculum frontier Python child re-enters the
+guard through the exact builder script and retains its arguments, environment,
+script path / import precedence and native source/output checks. Other child
+interpreters cannot silently observe the narrower view. Restore the independently
+probed broader editable before any later group or fresh fallback. Scheduled,
+manual and retry execution retains the original full cold readiness command;
+normal journey partition runs the exact one canonical path and remaining
+twelve paths, without changing test identity or skipped-test rules.
+
+The [actual combined #1804 macOS job](https://github.com/Entif-AI/Bilqis-MLX/actions/runs/53121156532/job/164496896805)
+took 18m51s (09:46:34–10:05:25 UTC, January 1), with the combined
+133-case native unittest block alone 810.711s. The
+[actual #1807 macOS job](https://github.com/Entif-AI/Bilqis-MLX/actions/runs/53123507225/job/164504195084)
+took 14m24s (10:09:42–10:24:06), still fully cold. Its study suite alone
+was 35 cases / 491.037s (494.633s command), clone 77 / 64.838s,
+mounted C08 1 / 107.387s, readiness 56 / 61.959s and confined safety
+52.580s command. These are observed durations, not a matched hardware
+comparison. The group identities enabled attribution but did not yet
+establish trusted warm reuse. Native pytest reported 30 passing cases plus
+subtests but declined its receipt due to counting passing subtest reports
+as top-level selected cases. The follow-on counts only actual top-level
+TestReport success, still refusing every failed, skipped or xfailed
+subtest; real pytest pass/fail/skip/subtest, deselection and teardown
+regressions verify the qualification. Standard-library per-test duration
+reporting on Python 3.12+ does not change the native test loader or results.
+
+Actual same-account local source qualification (not hosted producer evidence):
+- At `771e31ba`, confined pre-neural journey 4/4 succeeded in 46.029s
+  (50.433s command) with exact guarded real builder child, full-content
+  pre/post identity and original editable restore. The 12 remaining
+  readiness paths actually ran 52/52 in 6.825s, preserving the canonical
+  56-case partition. The actual local scoped cold path was 67.091s total,
+  warm was 11.759s including broader Git projection rebuild and editable
+  reinstallation/restoration, with 2.089s lookup and no native command.
+  This 82.5% local reduction used a real detached multi-owner source/test/doc
+  and scheduling change; changed shared study contract bytes actually
+  invalidated the selected projection instead. No local receipt is trusted
+  by hosted CI.
+- The mounted C08 expanded private-owner scope also actually ran the
+  identical original native single test at `d0bcb233` (68.778s test,
+  72.087s command; true pass, source and installed metadata verified).
+  A previous separate-process local warm probe found the same source
+  digest but a different environment identity and correctly refused
+  reuse; its actual native PASS is not represented as a warm pass.
+- Two actual runs of the readiness historical source fixture compiled the
+  same exact release and canonical graph (5.121s and 2.172s); fresh
+  verified manifest/graph decoding was 0.0036s. The four downstream
+  pre-neural cases now hold only the class-scoped immutable wire, reconstruct
+  independent verified release/graph objects and continue separate actual
+  native B13 runs. An actual unrelated-donor fixture hypothesis in study
+  measured only 0.0206s preparation + 0.0337s publication; the existing
+  cross-run fixtures are retained instead of weakening them for immaterial
+  latency savings.
+
+Only two native macOS jobs are now scheduled when the existing expensive
+verification policy requires them. The independent `native-study` job
+moves (does not duplicate) the exact original seven study targets from
+the main hosted native witness. The existing `native-witness` command
+remains complete for local pre-push, and the hosted paired commands
+execute that same command census. Both jobs declare the same pinned
+runner/setup/dependency and acquisition timeout policy. The portable
+aggregate requires **both** success when expensive verification applies
+and both legitimate skips otherwise. A distinct study ledger artifact
+is published/restored only under the existing exact successful trusted
+main quality-workflow admission; no new producer authority or branch
+protection bypass. The two jobs can use independent runners, not concurrent
+native workloads in one MLX device/process.
+
+The observed #1807 14m24s sequential baseline consists of roughly 8m15s
+study command and a roughly 6m09s remaining runner path; one duplicate
+checkout/dependency setup was around 22s in that observed job. If assigned
+independent runners together, the critical path is consequently dominated
+by the longer study lane rather than their sum; this is a conditional
+projection, not a measured new hosted runtime. Six recent successful
+macOS jobs had created-to-start delays 55–160s (median 75.5s), with two
+actual concurrent runner allocations (08:05:45–08:25:20 and
+08:16:04–08:24:15 UTC). Previous no-step queue cancellations remain
+separate evidence that such capacity is not guaranteed. Total native test
+work is unchanged; the extra job adds only duplicate setup/identity
+overhead and one additional queue request, not additional native test
+iterations. Verify actual overlap, total runner time, scope fallback
+and trusted warm results on normal hosted runs before claiming savings.
+Named current aggregate source/command/platform/tool/distribution/editable
+identities and the existing overall environment fingerprint now aid
+diagnosis even when the previous producer lacks named components.
+No standalone hash of configuration values, environment values, variable
+names or individual secret-bearing digests is logged. Actual observed
+earlier main and PR jobs used the same image and named installed package
+versions yet their aggregate source/environment keys differed; do not
+invent an environment exclusion until actual component evidence supports
+a qualified alternative.
+
+Final mounted owner local qualification on exact `4e33f522` then passed
+the original native C08 witness 1/1 (69.754s test, 73.590s command),
+with actual full installed content, selected source and environment
+identity matching before and after. The same-process local proof was
+90.703s total cold versus 10.985s total warm including 2.418s broader Git
+rebuild, real scoped editable reinstall/probe and original restoration
+(1.869s identity/lookup). This was an 87.9% local reduction with no
+native execution on warm. Detached control `f401f2aa` changed actual
+omitted private clone and study implementation, test, owner document
+and CI scheduling bytes; receipt identity still matched. Included shared
+study-contract byte control `8bc5c7ea` changed the selected source digest
+and actually refused the prior projection, with no unnecessary native
+rerun. Changes were not published; the exact feature checkout was
+restored. This local-only evidence cannot grant hosted reuse and is
+separate from the prior independent 4+52 readiness proof.
+
+At the exact final executable source, actual OS original/broader alias and
+child denial plus installed-origin probes succeeded. Seven real guarded
+negative probes refused omitted private source existence, public module
+alias import, ancestor directory discovery, descriptor-relative omitted
+access, unknown Python child, omitted other-owner test access and a
+journey builder targeting forbidden source output. Each exited 94 with
+the required refusal marker; no invalid execution was admitted. Both
+source projections remained exact and the original editable was
+independently restored.

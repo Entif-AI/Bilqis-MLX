@@ -8,6 +8,10 @@ import stat
 import sys
 from unittest.mock import patch
 
+from scripts.quality.native_verification.safety_guard import enforce_if_scoped
+
+enforce_if_scoped()
+
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 

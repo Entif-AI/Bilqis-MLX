@@ -10,6 +10,32 @@ test_python() {
   fi
 }
 
+native_original() {
+  local check="$1"
+  shift
+  if [[ "${BILQIS_LOCAL_CI:-0}" == 1 ]]; then
+    if [[ "${1:-}" == -m && "${2:-}" == unittest ]] && \
+       python3 -B -c 'import sys; raise SystemExit(sys.version_info < (3, 12))'; then
+      test_python -m unittest --durations 0 "${@:3}"
+    else
+      test_python "$@"
+    fi
+  else
+    python3 -B -m scripts.quality.run_verified --check "$check" --full-source -- python3 -B -m scripts.quality.native_verification.result "$@"
+  fi
+}
+
+native_study() {
+  native_original native-study -m unittest \
+    bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_source \
+    bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_readonly_source \
+    bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_readonly_stage \
+    bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_stage \
+    bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_semantic_source \
+    bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_fixed_panel \
+    bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_learning_step
+}
+
 case "${1:-}" in
   release)
     python3 -B scripts/maintenance/release_version.py --check
@@ -99,6 +125,7 @@ case "${1:-}" in
       scripts/tests/tooling/test_verification_environment.py \
       scripts/tests/tooling/test_verification_projection.py \
       scripts/tests/tooling/test_quality_workflow_evidence.py \
+      scripts/tests/tooling/native_verification \
       scripts/tests/governance/test_pr_scope.py \
       scripts/tests/test_run_required_tests.py \
       bilqis_mlx/factory/tests/lifecycle/test_release.py \
@@ -119,15 +146,16 @@ case "${1:-}" in
   trainer-complexity)
     test_python -m scripts.quality.complexity.run
     ;;
-  native-witness)
-    test_python -m unittest \
+  native-witness|native-witness-without-study)
+    native_original native-source-draw -m unittest \
       bilqis_mlx.runtime.tests.capability.factory.owner.test_factory_source_draw_adversarial
-    test_python -m unittest scripts.tests.bamf.test_checked_witness \
+    native_original native-contracts -m unittest scripts.tests.bamf.test_checked_witness \
       scripts.tests.bamf.learning.test_safety_authority \
       bilqis_mlx.runtime.tests.model.parity.test_mlx_memory \
       bilqis_mlx.runtime.tests.model.optimization.test_optimizer_materialization.OptimizerMaterializationTests.test_private_study_rate_observation_does_not_change_ordinary_cost \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_accepted_hydration_reuse.AcceptedHydrationReuseTests.test_baseline_snapshot_is_owned_by_exact_hydrated_parent_and_retires \
-      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_accepted_hydration_reuse.AcceptedHydrationReuseTests.test_new_generation_hydrates_once_and_cold_reset_rechecks_lineage \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_accepted_hydration_reuse.AcceptedHydrationReuseTests.test_new_generation_hydrates_once_and_cold_reset_rechecks_lineage
+    native_original native-clone -m unittest \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_census \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_payload \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_clone_stage \
@@ -139,33 +167,39 @@ case "${1:-}" in
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_checkpoint_chain_stage \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_c09_clone_reissue \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_advanced_stage \
-      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_run_stop_history \
-      bilqis_mlx.presentation.operator_cli.tests.test_sampling_route_geometry_native \
-      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_source \
-      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_readonly_source \
-      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_readonly_stage \
-      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_stage \
-      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_semantic_source \
-      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_fixed_panel \
-      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.study.test_study_learning_step
-    test_python -m pytest -q -p no:cacheprovider \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_run_stop_history
+    native_original native-sampling -m unittest \
+      bilqis_mlx.presentation.operator_cli.tests.test_sampling_route_geometry_native
+    if [[ "$1" == native-witness ]]; then
+      native_study
+    fi
+    native_original native-pytest -m pytest -q -p no:cacheprovider \
       bilqis_mlx/runtime/tests/custody/bamf_bundle/contracts/genesis/test_foundation_initialization.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_candidate_learning_diagnostics.py \
-      bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_candidate_supervision_diagnostics.py
-    test_python -m scripts.quality.learning.safety
+      bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_candidate_supervision_diagnostics.py \
+      scripts/tests/tooling/native_verification/native_pytest_receipt_witness.py
     if [[ "${BILQIS_LOCAL_CI:-0}" == 1 ]]; then
       test_python -m bilqis_mlx.runtime.tests.batch.factory.training.native_microbatch_witness
     else
-      python3 -B -m scripts.quality.run_verified --check native-microbatch -- \
-        python3 -B -m bilqis_mlx.runtime.tests.batch.factory.training.native_microbatch_witness
+      python3 -B -m scripts.quality.native_verification.owner_group native-microbatch-clone-isolated/v1
+    fi
+    ;;
+  native-study)
+    native_study
+    ;;
+  native-safety)
+    if [[ "${BILQIS_LOCAL_CI:-0}" == 1 ]]; then
+      test_python -m scripts.quality.learning.safety
+    else
+      python3 -B -m scripts.quality.native_verification.safety_group
     fi
     ;;
   readiness)
     if [[ "${BILQIS_LOCAL_CI:-0}" == 1 ]]; then
       test_python scripts/run_required_tests.py --bamf-readiness
     else
-      python3 -B -m scripts.quality.run_verified --check bamf-readiness -- python3 -B scripts/run_required_tests.py --bamf-readiness
+      python3 -B -m scripts.quality.native_verification.readiness_group
     fi
     ;;
   semantic-diff)

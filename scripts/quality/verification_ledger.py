@@ -158,6 +158,40 @@ class VerificationLedger:
         self.misses += 1
         return None
 
+    def trusted_diagnostic_candidate(self, scope: str, *, validate):
+        """Read bounded previous hosted evidence for diagnostics only, not reuse."""
+        if self.full or self.reader is None or os.environ.get("GITHUB_ACTIONS") != "true":
+            return None
+        try:
+            rows = self.reader.execute(
+                "SELECT key,length(payload),digest FROM receipt_v1 WHERE scope=? LIMIT 65",
+                (scope,),).fetchall()
+            if not rows or len(rows) > 64:
+                return None
+            candidates = []
+            for key, size, digest in rows:
+                if (not isinstance(key, str) or len(key) != 64
+                        or type(size) is not int or not 0 < size <= 65536
+                        or not isinstance(digest, str) or len(digest) != 64):
+                    return None
+                raw, = self.reader.execute(
+                    "SELECT payload FROM receipt_v1 WHERE scope=? AND key=?",
+                    (scope, key),).fetchone()
+                payload = json.loads(raw)
+                if fingerprint(scope, key, raw) != digest or not validate(payload):
+                    return None
+                run, attempt = payload["run_id"], payload["run_attempt"]
+                if not (run.isascii() and attempt.isascii()
+                        and 0 < len(run) <= 20 and 0 < len(attempt) <= 10
+                        and int(run) > 0 and int(attempt) > 0):
+                    return None
+                candidates.append(((int(run), int(attempt)), payload))
+            latest = max(item[0] for item in candidates)
+            selected = [item[1] for item in candidates if item[0] == latest]
+            return selected[0] if len(selected) == 1 else None
+        except (sqlite3.Error, ValueError, TypeError, KeyError):
+            return None
+
     def record(self, scope: str, key: str, payload) -> None:
         self.pending[scope, key] = payload
 
