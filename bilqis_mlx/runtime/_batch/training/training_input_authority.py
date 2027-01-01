@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from bilqis_mlx.semantics.atlas_features import AtlasFeatures
-from bilqis_mlx.semantics.atlas_features.formal import source_qualified_feature_row
+from bilqis_mlx.semantics.atlas_features.formal import source_qualified_feature_rows
 from bilqis_mlx.semantics.context_eligibility import (
     ApprovedContextProjection, ContextPolicy, SourceFrontier, TaskScope,
 )
@@ -130,21 +130,20 @@ def row_contexts(value, expected_type, count: int, reason: str):
 def source_features(
         projection: ApprovedContextProjection,
         atlas_features: AtlasFeatures, atlas_selection) -> tuple:
-    result = []
-    for envelope in projection.envelopes:
-        frame = envelope.frame
-        if type(frame) is not FrameInstance:
-            continue
-        for binding in frame.bindings:
-            concepts = ((binding.concept,) if binding.concept is not None
-                        else binding.alternatives)
-            for concept in concepts:
-                result.append(source_qualified_feature_row(
-                    atlas_features, concept, binding.role_id, frame,
-                    envelope.scope, atlas_selection,
-                    invalid=lambda: _invalid(
-                        "UPSTREAM_SEMANTIC_AUTHORITY_MISMATCH")))
-    return tuple(result)
+    def requests():
+        for envelope in projection.envelopes:
+            frame = envelope.frame
+            if type(frame) is not FrameInstance:
+                continue
+            for binding in frame.bindings:
+                concepts = ((binding.concept,) if binding.concept is not None
+                            else binding.alternatives)
+                for concept in concepts:
+                    yield concept, binding.role_id, frame, envelope.scope
+
+    return source_qualified_feature_rows(
+        atlas_features, requests(), atlas_selection,
+        invalid=lambda: _invalid("UPSTREAM_SEMANTIC_AUTHORITY_MISMATCH"))
 
 
 __all__ = (

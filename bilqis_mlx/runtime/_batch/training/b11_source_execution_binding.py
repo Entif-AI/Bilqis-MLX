@@ -8,7 +8,7 @@ from bilqis_mlx.learning._engram.atlas_engram_source_context import (
 from bilqis_mlx.learning.atlas_engram_reads.source import (
     _schema_grant_live, schema_source_handle,
 )
-from bilqis_mlx.semantics.atlas_features.formal import source_qualified_feature_row
+from bilqis_mlx.semantics.atlas_features.formal import source_qualified_feature_rows
 from bilqis_mlx.semantics.context_eligibility import (
     ApprovedContextProjection, ContextHold, project_context,
 )
@@ -87,26 +87,29 @@ def motif_schema_map(motifs):
 
 def bind_motif_feature_rows(projection, motifs, features, source):
     schemas = motif_schema_map(motifs)
-    rows = []
-    for envelope in projection.envelopes:
-        if type(envelope.frame) is not FrameInstance:
-            continue
-        if schemas.get(envelope.frame.occurrence_id) is None:
-            _invalid("B11_SOURCE_EXECUTION_MOTIF_SCHEMA_MISSING")
-        for binding in envelope.frame.bindings:
-            if binding.concept is None:
+    handles = []
+
+    def requests():
+        for envelope in projection.envelopes:
+            if type(envelope.frame) is not FrameInstance:
                 continue
-            member = next((item for item in envelope.members
-                           if item.key == binding.key), None)
-            if member is None:
-                _invalid("B11_SOURCE_EXECUTION_MOTIF_MEMBER_MISSING")
-            row = source_qualified_feature_row(
-                features, binding.concept, binding.role_id, envelope.frame,
-                envelope.scope, source.selection,
-                invalid=lambda: _invalid(
-                    "B11_SOURCE_EXECUTION_FEATURE_AUTHORITY_INVALID"))
-            rows.append((envelope.frame_handle, member.source_handle, row))
-    return tuple(rows)
+            if schemas.get(envelope.frame.occurrence_id) is None:
+                _invalid("B11_SOURCE_EXECUTION_MOTIF_SCHEMA_MISSING")
+            for binding in envelope.frame.bindings:
+                if binding.concept is None:
+                    continue
+                member = next((item for item in envelope.members
+                               if item.key == binding.key), None)
+                if member is None:
+                    _invalid("B11_SOURCE_EXECUTION_MOTIF_MEMBER_MISSING")
+                handles.append((envelope.frame_handle, member.source_handle))
+                yield binding.concept, binding.role_id, envelope.frame, envelope.scope
+
+    rows = source_qualified_feature_rows(
+        features, requests(), source.selection,
+        invalid=lambda: _invalid("B11_SOURCE_EXECUTION_FEATURE_AUTHORITY_INVALID"))
+    return tuple((frame, member, row)
+                 for (frame, member), row in zip(handles, rows, strict=True))
 
 
 def bind_motif_execution_projection(

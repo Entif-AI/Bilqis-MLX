@@ -60,3 +60,51 @@ learning claim is made. Independently admitted synthetic fixture boundaries
 substitute A01 alone where source artifacts were already synthetic, preserving
 actual A03/A06 validation; the existing unrelated legacy C07 conformance
 fixture defect is tracked in #1811.
+
+## C02/B11 projection-local formal feature derivation (#1813)
+
+C02 source input and B11 motif source binding derive every formal feature in
+the original projection traversal order. C02 retains alternative concepts;
+B11 retains exact frame and source-member handles, schema/membership checks,
+and excludes the same absent concepts. Repeated rows remain repeated. The
+ordinary single-row owner remains on its independent cold path.
+
+A projection enters the private A01 replay lazily at its first qualified
+formal row. It fully authenticates the original selection, materializes a
+fresh immutable source snapshot independent of caller-local reuse, and
+retains it only inside that projection. Before every subsequent formal type
+derivation and every discrete A03 schema lookup, the A01 owner checks the
+registered source pin, exact original directory/member identities and actual
+raw manifest and every member's bytes and digest. Each formal row separately
+derives its native source graph type, validates its semantic reference,
+release, ABI index, selected schema revision and permitted role/type, and
+runs the existing independent A03 registry, manifest, schema-map and body
+qualification against that exact already-authenticated snapshot. Graph and
+factor/overflow computation remain unchanged. Full raw authentication is
+repeated at successful projection exit; no partial feature tuple is returned
+on failure. Empty and nonformal-only derivation never open an A01 replay.
+There is no global snapshot cache, caller-supplied replay, cross-projection
+or cross-arm authority, and no source read added to gradient execution.
+
+The same original mounted C08 B.AND four-row native vectorized witness
+measured 53.993s before and 22.264s after. Both C02 and B11 each derived 27
+formal features in four projections: the 54 fresh Atlas materializations
+per owner became four full fresh materializations plus 54 full raw
+source checks, including projection exit. Across the two owners, there were
+still exactly 54 source graph lookups, source type derivations and
+independent A03 schema lookups. Strict preparation measured 34.396s before
+and 4.727s after (86.3% lower); C02 source preparation 16.376s versus
+1.962s, and B11 authority binding 17.306s versus 2.097s. Accepted B13
+custody, delivered row identities/source digest, native resource plan and
+gradient launch/authority/target receipts were byte-equivalent under their
+canonical serialization. These are actual local cold measurements, not a
+claim that hosted CI now meets a particular latency target.
+
+The unchanged native fixed B.NOT panel source-parity/no-scheduler/no-
+acceptance case also passed in 64.268s. The mounted formal replay controls
+cover original ordered cold-row parity and independent A01 despite poisoned
+caller-local context, lexical-only/empty fallback, actual owned artifact
+mutation before A03/next-row/final, unregistered selection, forged source
+reference, wrong graph/type/role/schema revision, and mid-projection A03
+source registry drift. The native mounted retained-source case and the
+existing gradient source-read traps remain in their original CI groups.

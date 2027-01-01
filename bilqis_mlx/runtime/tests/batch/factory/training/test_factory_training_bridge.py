@@ -113,6 +113,9 @@ class FactoryTrainingBridgeTests(FactoryTrainingBridgeFixture):
                     formal_features_impl, "load_pinned_atlas_snapshot",
                     side_effect=AssertionError("B08 reopened formal Atlas")), \
                 patch.object(
+                    formal_features_impl, "_qualified_pinned_atlas_replay",
+                    side_effect=AssertionError("B08 reopened formal Atlas replay")), \
+                patch.object(
                     formal_features_impl, "lookup_source_pinned_frame_schema",
                     side_effect=AssertionError("B08 reopened formal schema")), \
                 patch.object(
