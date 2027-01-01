@@ -13,6 +13,15 @@ _CHECKPOINT_PAYLOAD_INDEX = 4
 class DataPlaneAcceptedAuthorityMixin:
     """Private persistence API consumed only by the B13 accepted-authority owner."""
 
+    def _accepted_authority_empty(self) -> bool:
+        """Prove a private numerical study plane owns no protected B13 rows."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT EXISTS(SELECT 1 FROM bamf_accepted_authority_checkpoints), "
+                "EXISTS(SELECT 1 FROM bamf_accepted_authority_tips), "
+                "EXISTS(SELECT 1 FROM bamf_genesis_trust)").fetchone()
+        return row == (0, 0, 0)
+
     def _store_accepted_authority_checkpoint(
             self, checkpoint_sha256: str, run_id: str, generation: int,
             manifest_sha256: str, parent_checkpoint_sha256: str | None,

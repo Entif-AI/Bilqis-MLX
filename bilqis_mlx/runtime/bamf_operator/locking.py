@@ -70,6 +70,52 @@ def bamf_operator_lock_held(run_dir: Path) -> bool | None:
 
 
 @contextmanager
+def bamf_operator_read_lock(run_dir: Path):
+    """Hold only the existing native operator lock, never mint writer custody."""
+    root = Path(run_dir)
+    path = root / LOCKFILE
+
+    def stamp():
+        try:
+            info = path.lstat()
+            if (root.resolve(strict=True) != root or not root.is_dir()
+                    or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or info.st_dev != root.stat().st_dev):
+                ErrorBus.Raise(SCHOOL.BAMF_FIRST_STUDENT.INVALID,
+                               reason="BAMF_OPERATOR_EXISTING_READ_LOCK_REQUIRED")
+            return (info.st_dev, info.st_ino, info.st_size, info.st_ctime_ns)
+        except OSError:
+            ErrorBus.Raise(SCHOOL.BAMF_FIRST_STUDENT.INVALID,
+                           reason="BAMF_OPERATOR_EXISTING_READ_LOCK_REQUIRED")
+
+    expected = stamp()
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        ErrorBus.Raise(SCHOOL.BAMF_FIRST_STUDENT.INVALID,
+                       reason="BAMF_OPERATOR_EXISTING_READ_LOCK_REQUIRED")
+    try:
+        opened = os.fstat(fd)
+        if (opened.st_dev, opened.st_ino, opened.st_size, opened.st_ctime_ns) != expected:
+            ErrorBus.Raise(SCHOOL.BAMF_FIRST_STUDENT.INVALID,
+                           reason="BAMF_OPERATOR_EXISTING_READ_LOCK_REQUIRED")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            ErrorBus.Raise(SCHOOL.BAMF_FIRST_STUDENT.INVALID,
+                           reason="BAMF_OPERATOR_ANOTHER_WRITER_ACTIVE")
+        if stamp() != expected:
+            ErrorBus.Raise(SCHOOL.BAMF_FIRST_STUDENT.INVALID,
+                           reason="BAMF_OPERATOR_EXISTING_READ_LOCK_REQUIRED")
+        yield
+        if stamp() != expected:
+            ErrorBus.Raise(SCHOOL.BAMF_FIRST_STUDENT.INVALID,
+                           reason="BAMF_OPERATOR_EXISTING_READ_LOCK_REQUIRED")
+    finally:
+        os.close(fd)
+
+
+@contextmanager
 def bamf_operator_lock(run_dir: Path):
     run_dir = Path(run_dir).resolve()
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -96,5 +142,5 @@ def bamf_operator_lock(run_dir: Path):
 
 __all__ = (
     "LOCKFILE", "bamf_operator_lock", "bamf_operator_lock_covers",
-    "bamf_operator_lock_held",
+    "bamf_operator_lock_held", "bamf_operator_read_lock",
 )

@@ -48,7 +48,7 @@ from bilqis_mlx.runtime.tests.test_atlas_revalidation import AUTHORITY
 from bilqis_mlx.semantics.atlas.snapshot import AtlasArtifactSelection
 
 
-def _initialize_generation(run_dir: Path, source_context, snapshot, artifact):
+def _initialize_generation(run_dir: Path, source_context, snapshot, artifact, *, run_seed=C05_GENESIS_SEED):
     run_id = f"factory-c05-live-{run_dir.name}"
     selection = AtlasArtifactSelection(
         str(artifact), snapshot.bundle_id, snapshot.release_sha256,
@@ -60,13 +60,13 @@ def _initialize_generation(run_dir: Path, source_context, snapshot, artifact):
     with host_source_authority_patch(AUTHORITY):
         semantic, compiler, *_ = initial_foundation_sidecars(
             source_context.release, factory.admission, source_context.graph,
-            run_seed=C05_GENESIS_SEED, feature_authority=features)
+            run_seed=run_seed, feature_authority=features)
         motif = MotifManifest(provenance.release_digest)
         extents = b01_generation_extents(
             semantic_abi=semantic, compiler_features=compiler,
             motif_page_count=1, motif_key_map_digest=motif.digest)
         prepared = prepare_initial_generation(
-            run_id=run_id, run_seed=C05_GENESIS_SEED,
+            run_id=run_id, run_seed=run_seed,
             graph=source_context.graph, factory_authority=factory,
             model_authority=b01_generation_authority(extents),
             optimizer_hyperparameters=HP, provenance=provenance,

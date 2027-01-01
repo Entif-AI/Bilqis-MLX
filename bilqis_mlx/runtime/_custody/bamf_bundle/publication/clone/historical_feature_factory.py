@@ -66,7 +66,7 @@ def _require_bundle_binding(checkpoint, bundle, receipt):
         invalid("BAMF_CLONE_HISTORICAL_FEATURE_BINDING_DRIFT")
 
 
-def _require_predecessor(payload, run_dir, checkpoint, commitment):
+def _require_predecessor(payload, run_dir, checkpoint, commitment, parent):
     receipt = commitment.receipt
     if checkpoint.kind == "GENESIS":
         if receipt.predecessor_feature_sha256 is not None or commitment.artifact_predecessor_digest is not None:
@@ -74,8 +74,8 @@ def _require_predecessor(payload, run_dir, checkpoint, commitment):
         return
     if checkpoint.kind != "INCREMENTAL":
         invalid("BAMF_CLONE_HISTORICAL_FEATURE_BINDING_DRIFT")
-    parent = load_accepted_authority_checkpoint(checkpoint.parent_checkpoint_sha256)
-    if (parent.run_id != checkpoint.run_id or parent.generation + 1 != checkpoint.generation
+    if (type(parent) is not AcceptedAuthorityCheckpoint
+            or parent.digest != checkpoint.parent_checkpoint_sha256 or parent.run_id != checkpoint.run_id or parent.generation + 1 != checkpoint.generation
             or parent.manifest_sha256 != checkpoint.parent_manifest_sha256):
         invalid("BAMF_CLONE_HISTORICAL_FEATURE_BINDING_DRIFT")
     prior, _artifact = _selected_commitment(payload, run_dir, parent)
@@ -125,9 +125,18 @@ def select_historical_feature_factory(payload, run_dir: Path, checkpoint, bundle
     if (type(checkpoint) is not AcceptedAuthorityCheckpoint
             or load_accepted_authority_checkpoint(checkpoint.digest) != checkpoint):
         invalid("BAMF_CLONE_HISTORICAL_FEATURE_BINDING_DRIFT")
+    parent = (load_accepted_authority_checkpoint(checkpoint.parent_checkpoint_sha256)
+              if checkpoint.kind == "INCREMENTAL" else None)
+    _select_authenticated_historical_feature_factory(payload, run_dir, checkpoint, bundle, parent)
+
+
+def _select_authenticated_historical_feature_factory(payload, run_dir, checkpoint, bundle, parent):
+    # Both ordinary and quiescent owners authenticate the exact protected
+    # checkpoint and immediate parent before entering this pure file census.
     commitment, artifact = _selected_commitment(payload, run_dir, checkpoint)
     _require_bundle_binding(checkpoint, bundle, commitment.receipt)
-    _require_predecessor(payload, run_dir, checkpoint, commitment)
+    _require_predecessor(payload, run_dir, checkpoint, commitment, parent)
     _select_feature_artifact(payload, run_dir, commitment, artifact)
     _select_factory(payload, run_dir, checkpoint)
     payload.require_unchanged()
+    return commitment, artifact

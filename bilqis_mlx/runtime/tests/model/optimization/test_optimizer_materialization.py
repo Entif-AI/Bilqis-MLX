@@ -67,5 +67,32 @@ class OptimizerMaterializationTests(unittest.TestCase):
         self.assertTrue(all(int(actual.update_counts[name]) == 1 for name in parameters))
 
 
+    def test_private_study_rate_observation_does_not_change_ordinary_cost(self):
+        parameters = {"fixture.bank": mx.full((2, 2), .1, dtype=mx.float32)}
+        parent = AdamWStateTree(
+            parameters,
+            {"fixture.bank": mx.zeros_like(parameters["fixture.bank"])},
+            {"fixture.bank": mx.zeros_like(parameters["fixture.bank"])},
+            {"fixture.bank": mx.array(0, dtype=mx.uint64)},
+        )
+        gradients = {"fixture.bank": mx.full((2, 2), .01, dtype=mx.float32)}
+        masks = {"fixture.bank": mx.array(True)}
+        authority = {"fixture.bank": (True, ())}
+        rate = .00004
+        hp = AdamWHyperparameters(rate, (.9, .95), 1e-8, .01)
+        ordinary = {}
+        study = atlas_optimizer._StudyNumericObservation()
+        results = [_adamw_update(
+            parent, gradients, masks, hp, decay={"fixture.bank": True},
+            participation_authority=authority, learning_first=True,
+            numeric_observation=observation) for observation in (ordinary, study)]
+        self.assertNotIn("applied_learning_rate", ordinary)
+        self.assertEqual(study["applied_learning_rate"], rate)
+        self.assertTrue(mx.array_equal(results[0].parameters["fixture.bank"],
+                                       results[1].parameters["fixture.bank"]).item())
+        self.assertEqual(int(results[0].update_counts["fixture.bank"]), 1)
+        self.assertEqual(int(results[1].update_counts["fixture.bank"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

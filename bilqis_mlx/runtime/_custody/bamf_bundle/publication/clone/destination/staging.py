@@ -39,15 +39,21 @@ class StagedAdvancedClone:
     required_staging_bytes: int
 
 
-def _require_distinct_source_allocation(run_dir, source_plane, staging_parent):
-    if (type(source_plane) is not DataPlane or run_dir.resolve() != run_dir or not run_dir.is_dir()
+def _require_distinct_source_paths(run_dir, source_database, staging_parent):
+    if (run_dir.resolve() != run_dir or not run_dir.is_dir()
             or staging_parent.is_relative_to(run_dir) or run_dir.is_relative_to(staging_parent)
-            or source_plane.path.is_relative_to(staging_parent)
-            or any(staging_parent.is_relative_to(source_plane.path.with_name(source_plane.path.name + suffix))
+            or source_database.is_relative_to(staging_parent)
+            or any(staging_parent.is_relative_to(source_database.with_name(source_database.name + suffix))
                    for suffix in (".archive", ".objects"))
             or run_dir.stat().st_dev == staging_parent.stat().st_dev
-            or source_plane.path.stat().st_dev == staging_parent.stat().st_dev):
+            or source_database.stat().st_dev == staging_parent.stat().st_dev):
         invalid("BAMF_CLONE_BOUNDED_DESTINATION_REQUIRED")
+
+
+def _require_distinct_source_allocation(run_dir, source_plane, staging_parent):
+    if type(source_plane) is not DataPlane:
+        invalid("BAMF_CLONE_BOUNDED_DESTINATION_REQUIRED")
+    _require_distinct_source_paths(run_dir, source_plane.path, staging_parent)
 
 
 def _copy_node(source, destination, dependency, nodes):

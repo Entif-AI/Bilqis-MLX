@@ -84,6 +84,24 @@ class QuiescentReaderTests(unittest.TestCase):
                     reader.get_object(digest)
             self.assertEqual(_fingerprint(root), before)
 
+    def test_archive_hardlink_is_not_a_quiescent_owned_file(self):
+        import os
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve(strict=True)
+            path = root / 'plane.sqlite3'
+            plane = DataPlane(path)
+            raw = b'fixture object'
+            digest = sha256(raw).hexdigest()
+            plane.put_object(digest, raw)
+            plane.close()
+            pack = next((root / 'plane.sqlite3.archive' / 'objects').glob('*.pack'))
+            os.link(pack, root / 'foreign-pack')
+            before = _fingerprint(root)
+            with open_quiescent_data_plane(path) as reader:
+                with self.assertRaisesRegex(ValueError, 'UNSAFE_FILE'):
+                    reader.get_object(digest)
+            self.assertEqual(_fingerprint(root), before)
+
     def test_bounded_metadata_decoder_rejects_excess_or_trailing_output(self):
         import zlib
         from bilqis_mlx._data_plane.archive import _bounded_decompress

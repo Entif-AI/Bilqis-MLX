@@ -19,17 +19,18 @@ COMMITMENT_DIR = "bamf-feature-commitments"
 ARTIFACT_DIR = "bamf-feature-artifacts"
 
 
-def _commitment_path(run_dir: Path, manifest_sha256: str) -> Path:
+def _commitment_path(run_dir: Path, manifest_sha256: str, *, create=False) -> Path:
     root = Path(run_dir) / COMMITMENT_DIR
     if root.is_symlink() or (root.exists() and not root.is_dir()):
         invalid("BAMF_FEATURE_CHECKPOINT_COMMITMENT_INVALID")
-    root.mkdir(parents=True, exist_ok=True)
+    if create:
+        root.mkdir(parents=True, exist_ok=True)
     return root / f"{manifest_sha256}.json"
 
 
 def _write_commitment(run_dir: Path, manifest_sha256: str,
                       commitment: AcceptedFeatureArtifactCommitment) -> None:
-    path = _commitment_path(run_dir, manifest_sha256)
+    path = _commitment_path(run_dir, manifest_sha256, create=True)
     raw = canonical(commitment.to_record())
     if path.is_symlink():
         invalid("BAMF_FEATURE_CHECKPOINT_COMMITMENT_INVALID")
