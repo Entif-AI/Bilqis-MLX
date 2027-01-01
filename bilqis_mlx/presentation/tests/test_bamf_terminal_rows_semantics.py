@@ -66,9 +66,10 @@ def test_running_visit_marks_unmeasured_and_pending_fields_explicitly():
     teacher = teacher_row(visit)
 
     assert candidate["score_line"] == "PEND"
-    assert candidate["warnings"] == "N/M"
+    assert candidate["warnings"] == "UNKNOWN"
     assert retention["target"] == "PEND"
     assert retention["target_delta"] == "PEND"
     assert retention["worst"] == "N/M"
     assert teacher["p_ret"] == "PEND"
     assert teacher["health"] == "PEND"
+    assert teacher["regime_outcomes"] == "N/M"

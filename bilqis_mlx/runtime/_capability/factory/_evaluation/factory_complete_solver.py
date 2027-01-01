@@ -240,7 +240,7 @@ def factory_evaluation_instruments(
     return instruments
 
 
-def factory_complete_solver(
+def _factory_complete_solver_with_observer(
     source_context: SourceExecutionContext,
     candidate: BamfBundleCandidate,
     artifact_path: str,
@@ -250,6 +250,7 @@ def factory_complete_solver(
     execution_cache=None,
     authenticated=None,
     execution_binding=None,
+    observe_route_output=None,
 ) -> tuple[CompleteSolver, str]:
     """Bind cases to one semantic candidate and one explicit read-only weight view.
 
@@ -261,6 +262,10 @@ def factory_complete_solver(
     if (not instruments or any(type(item) is not FactoryEvaluationInstrument
                                for item in instruments)):
         _invalid("BAMF_C05_FACTORY_INSTRUMENTS_REQUIRED")
+    if observe_route_output is not None:
+        from bilqis_mlx.runtime import learning_diagnostics
+        if learning_diagnostics.active():
+            _invalid("BAMF_STUDY_ORDINARY_DIAGNOSTICS_ACTIVE")
     authenticate_context = authenticate_bamf_execution_feature_context
     if execution_cache is not None:
         accepted_context = _accepted_solver_feature_context(source_context, candidate)
@@ -279,6 +284,12 @@ def factory_complete_solver(
             return require_execution_generation_binding(
                 execution_binding, values,
                 spec=owned.topology, extents=owned.extents)
+    def readout(goal, request, output):
+        proposal = proposal_from_task_goal_output(goal, request, output)
+        if observe_route_output is not None:
+            observe_route_output(goal, request, output)
+        return proposal
+
     return build_factory_complete_solver(
         source_context, candidate, artifact_path, instruments,
         execution_binding=bind_execution,
@@ -286,9 +297,26 @@ def factory_complete_solver(
         bind_case=bind_factory_evaluation_case,
         route_plan=task_goal_route_plan,
         scalar_proposer=b11_task_goal_proposer,
-        proposal_from_output=proposal_from_task_goal_output,
+        proposal_from_output=(proposal_from_task_goal_output if observe_route_output is None else readout),
         batched_outputs=batched_factory_outputs, parameters=parameters,
         invalid=_invalid)
+
+
+def factory_complete_solver(
+    source_context: SourceExecutionContext,
+    candidate: BamfBundleCandidate,
+    artifact_path: str,
+    instruments: tuple[FactoryEvaluationInstrument, ...],
+    *,
+    parameters=None,
+    execution_cache=None,
+    authenticated=None,
+    execution_binding=None,
+) -> tuple[CompleteSolver, str]:
+    """Bind one exact read-only numerical view using the native C04 readout."""
+    return _factory_complete_solver_with_observer(
+        source_context, candidate, artifact_path, instruments, parameters=parameters,
+        execution_cache=execution_cache, authenticated=authenticated, execution_binding=execution_binding)
 
 
 __all__ = (

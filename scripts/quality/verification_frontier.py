@@ -11,7 +11,8 @@ import sys
 
 from .verification_ledger import fingerprint
 from .verification_environment import installed_identity
-from .verification_projection import validate_projection
+from .verification_projection import READINESS_PROFILE, validate_projection
+from .native_verification.owner_scopes import OWNER_PROFILES
 
 
 def _git(root: Path, *args: str) -> bytes:
@@ -34,21 +35,28 @@ def trusted_producer() -> bool:
             and os.environ.get("GITHUB_EVENT_NAME") in ("push", "schedule"))
 
 
-def clean_tracked_tree(root: Path, *, command: list[str]) -> bool:
+def clean_tracked_tree(root: Path, *, command: list[str], on_refusal=None) -> bool:
+    def refuse(reason):
+        if on_refusal is not None:
+            on_refusal(reason)
+        return False
+
     if subprocess.run(["git", "--no-replace-objects", "diff", "--quiet", "HEAD", "--"],
                       cwd=root).returncode:
-        return False
+        return refuse("tracked-source-changed")
     # A sparse or assume-unchanged index is not a clean source checkout.
     index = _git(root, "ls-files", "-v", "-z")
     if any(not entry.startswith(b"H ") for entry in index.split(b"\0") if entry):
-        return False
+        return refuse("noncanonical-source-index")
     untracked = _git(root, "ls-files", "--others", "--exclude-standard", "--directory", "-z")
     if any(not os.fsdecode(path).startswith("bilqis_mlx_private.egg-info/")
            for path in untracked.split(b"\0") if path):
-        return False
+        return refuse("untracked-source")
     ignored = _git(root, "ls-files", "--others", "--ignored", "--exclude-standard",
                    "--directory", "-z")
-    return not any(path for path in ignored.split(b"\0"))
+    if any(path for path in ignored.split(b"\0")):
+        return refuse("ignored-source")
+    return True
 
 
 def _configuration() -> dict[str, str]:
@@ -82,34 +90,61 @@ def _editable_metadata(root: Path) -> tuple[tuple[str, str], ...]:
     )
 
 
+def report_identity_unavailable(check: str, reason: str) -> None:
+    # Fixed reason codes only; do not disclose environment or credential values.
+    print(f"VERIFICATION_IDENTITY_UNAVAILABLE check={check} reason={reason}", flush=True)
+
+
 def execution_identity(root: Path, check: str, command: list[str], *,
-                       execution_root: Path | None = None, projected_digest: str | None = None
+                       execution_root: Path | None = None, projected_digest: str | None = None,
+                       components=None, source_profile=READINESS_PROFILE
                        ) -> tuple[str, str] | None:
     source = execution_root or root
     frontier = frontier_digest(root, check) if source == root else (
-        projected_digest or validate_projection(root, source))
+        projected_digest or validate_projection(root, source, profile=source_profile))
     if frontier is None:
-        return None
+        return report_identity_unavailable(check, "source-frontier-unavailable")
     if not hosted_runner() or not os.environ.get("ImageVersion") or not os.environ.get("ImageOS"):
-        return None
-    if not clean_tracked_tree(root, command=command):
+        return report_identity_unavailable(check, "hosted-image-unavailable")
+    if not clean_tracked_tree(
+            root, command=command,
+            on_refusal=lambda reason: report_identity_unavailable(check, reason)):
         return None
     if command[0] == "npm" or os.environ.get("PYTHONPATH") or os.environ.get("PYTHONHOME"):
-        return None
+        return report_identity_unavailable(check, "unsupported-import-configuration")
     executable = shutil.which(command[0])
     git = shutil.which("git")
     if executable is None or git is None:
-        return None
-    packages = installed_identity((Path(executable), Path(sys.executable), Path(git)))
+        return report_identity_unavailable(check, "tool-unavailable")
+    installed_components = {}
+    tools = (Path(executable), Path(sys.executable), Path(git))
+    if source_profile in OWNER_PROFILES:
+        ps = shutil.which("ps")
+        if ps != "/bin/ps" or not Path("/usr/bin/hdiutil").is_file():
+            return report_identity_unavailable(check, "owner-resource-tool-unavailable")
+        tools = (*tools, Path(ps), Path("/usr/bin/hdiutil"))
+    packages = installed_identity(
+        tools,
+        on_refusal=lambda reason: report_identity_unavailable(check, reason),
+        components=installed_components)
     if packages is None:
-        return None
+        return report_identity_unavailable(check, "installed-environment-unavailable")
     head = _git(root, "rev-parse", "HEAD").decode().strip()
     if os.environ.get("GITHUB_SHA") != head:
-        return None
-    environment = fingerprint(
+        return report_identity_unavailable(check, "head-mismatch")
+    platform_values = (
         sys.implementation.name, sys.version, platform.platform(), platform.machine(),
         os.environ["ImageOS"], os.environ["ImageVersion"],
         os.environ.get("RUNNER_OS"), os.environ.get("RUNNER_ARCH"),
-        packages, _configuration(), _editable_metadata(source),
     )
+    editable = _editable_metadata(source)
+    environment = fingerprint(*platform_values, packages, _configuration(), editable)
+    if components is not None and installed_components:
+        components.update(source_mode="full" if source == root else source_profile,
+                          source=frontier, command=fingerprint(command),
+                          platform_image=fingerprint(*platform_values),
+                          editable_metadata=fingerprint(editable), environment=environment,
+                          **installed_components)
+    print(f"VERIFICATION_IDENTITY check={check} source={frontier} "
+          f"environment={environment}", flush=True)
     return head, fingerprint("ci-command/v2", check, command, frontier, environment)

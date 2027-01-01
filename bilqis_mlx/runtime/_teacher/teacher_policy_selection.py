@@ -17,6 +17,7 @@ def _policy_evidence_before(teacher, scope, policy):
     record = {
         "schema": "bilqis.bamf.teacher-policy-evidence/v1",
         "evidence_level": "EXACT_CONTEXT",
+        "readout_scope": "UNQUALIFIED_HISTORICAL",
         "effective_policy_key": effective_key,
         "trials": trials,
         "retained": retained,

@@ -29,6 +29,14 @@ from ..factory_candidate_components import _invalid
 
 def _learning_first_admit(parent, cache, candidate, gradient, teacher_hparams,
                           max_norm, prepared, numeric_observation=None):
+    from bilqis_mlx.runtime.atlas_study_provenance import BamfStudyStepProvenance
+    if (any(type(getattr(getattr(row, "provenance", None), "visit", None))
+            is BamfStudyStepProvenance for row in prepared.training_batch.rows)
+            or any(getattr(compiled, "study_provenance", None) is not None
+                   for compiled in getattr(prepared, "compiled_rows", ()))
+            or any(getattr(compiled, "study_provenance", None) is not None
+                   for compiled in (getattr(prepared, "gradient_rows", None) or ()))):
+        _invalid("FACTORY_ORDINARY_TRAINER_STUDY_PROVENANCE_FORBIDDEN")
     from bilqis_mlx.learning._atlas_candidate.step import (
         learning_first_candidate_step,
     )

@@ -202,6 +202,45 @@ class DataPlaneStoreMixin:
                     "VALUES(?,?,?,?,?,?,?)",
                     (digest, pack_id, offset, len(raw), len(payload), generation, parent_sha256))
 
+    def require_node_lineage(self, digest: str, generation: int,
+                             parent_sha256: str | None) -> None:
+        """Verify every existing node index against authenticated node lineage."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT generation,parent_sha256 FROM archived_nodes WHERE sha256=? UNION ALL "
+                "SELECT generation,parent_sha256 FROM nodes WHERE sha256=?", (digest, digest)
+            ).fetchall()
+        if not rows:
+            raise ValueError(_error(DataPlaneError.NODE_MISSING, digest))
+        if any(row != (generation, parent_sha256) for row in rows):
+            raise ValueError(_error(DataPlaneError.NODE_CORRUPTED, digest))
+
+    def _numerical_study_payload_matches(self, *, manifest, objects) -> bool:
+        """A fresh numerical study plane has only canonical selected B12 packs."""
+        with self._lock:
+            node_rows = self._db.execute(
+                "SELECT sha256,pack_id,pack_offset,raw_bytes,compressed_bytes FROM archived_nodes LIMIT 2").fetchall()
+            object_rows = self._db.execute(
+                "SELECT sha256,pack_id,pack_offset,raw_bytes,compressed_bytes FROM archived_objects LIMIT ?",
+                (len(objects) + 1,)).fetchall()
+            extra_authority = self._db.execute(
+                "SELECT EXISTS(SELECT 1 FROM nodes),EXISTS(SELECT 1 FROM objects),"
+                "EXISTS(SELECT 1 FROM meta WHERE key LIKE 'object_reference_v1:%'),"
+                "EXISTS(SELECT 1 FROM retention_pins),"
+                "EXISTS(SELECT 1 FROM event_ledgers),"
+                "EXISTS(SELECT 1 FROM event_index),"
+                "EXISTS(SELECT 1 FROM event_stream),"
+                "EXISTS(SELECT 1 FROM event_projections),"
+                "EXISTS(SELECT 1 FROM event_projection_receipts),"
+                "EXISTS(SELECT 1 FROM bamf_c05_fixed_school_trust),"
+                "EXISTS(SELECT 1 FROM bamf_planner_frontier_trust)").fetchone()
+            pack_ids = self._db.execute(
+                "SELECT key,value FROM meta WHERE key LIKE 'archive_pack_v1:%'").fetchall()
+            return (not any(extra_authority) and self._accepted_authority_empty()
+                    and sorted(pack_ids) == [("archive_pack_v1:nodes", "0"), ("archive_pack_v1:objects", "0")]
+                    and self._numerical_study_pack_matches("nodes", node_rows, manifest)
+                    and self._numerical_study_pack_matches("objects", object_rows, objects))
+
     def get_node(self, digest: str) -> bytes:
         with self._lock:
             archived = self._db.execute(

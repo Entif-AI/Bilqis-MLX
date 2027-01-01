@@ -3,6 +3,7 @@ from dataclasses import asdict, replace
 import json
 import weakref
 
+from bilqis_mlx.learning.readout_regime import current_readout_regime
 from bilqis_mlx.learning.teacher_lineage import restore_teacher_lineage
 from bilqis_mlx.learning.teacher_lineage_records import SHA256_HEX_LENGTH, valid_hex
 from bilqis_mlx.learning.teacher_realized_action import describe
@@ -191,6 +192,9 @@ def build_outcome(
         'decision': decision.to_record(), 'scores': [list(row) for row in scores],
         'protected_capabilities': list(protected),
     })
+    regime = current_readout_regime()
+    if regime is not None:
+        observation['readout_regime'] = regime
     panel = getattr(evaluation.decision, 'target_panel', None)
     if panel is not None:
         observation['target_panel'] = panel

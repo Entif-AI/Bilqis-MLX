@@ -150,14 +150,13 @@ jobs:
     needs: core
     if: needs.core.result == 'success' && needs.core.outputs.expensive_tests == 'true'
     runs-on: macos-15
-    # The readiness body normally finishes in about a minute once a runner is
-    # assigned, but GitHub's macOS queue can consume the job timeout before any
-    # step starts. Forty-five minutes has now proven insufficient under runner
-    # scarcity, so keep a two-hour acquisition/runtime budget rather than turn
-    # a never-executed gate into an "abandoned" portable-verification failure.
+    # Keep the existing two-hour acquisition/runtime budget: GitHub macOS
+    # queue scarcity can consume it before any step starts. The independent
+    # study subset now runs in its own required job; no timeout is relaxed.
     timeout-minutes: 120
     env:
       BILQIS_VERIFICATION_FULL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - name: Checkout private source without persisted credentials
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -190,21 +189,81 @@ jobs:
           --output "$RUNNER_TEMP/bilqis-readiness-source"
       - name: Install BAMF readiness dependencies
         run: >-
-          python3 -m pip install -e "$BILQIS_READINESS_SOURCE"
+          python3 -m pip install --no-compile -e "$BILQIS_READINESS_SOURCE"
           -r "$BILQIS_READINESS_SOURCE/lib/ithkuil/requirements-semantic.txt"
           mlx==0.31.1 numpy==2.4.4 pytest==9.0.3
       - name: Enforce deterministic trainer complexity contracts
         run: bash scripts/quality/ci_checks.sh trainer-complexity
       - name: Verify canonical native instrumentation imports
-        run: bash scripts/quality/ci_checks.sh native-witness
+        run: bash scripts/quality/ci_checks.sh native-witness-without-study
       - name: Verify launch-critical BAMF journey with no skipped tests
         run: bash scripts/quality/ci_checks.sh readiness
+      - name: Verify native learning safety
+        run: bash scripts/quality/ci_checks.sh native-safety
       - name: Publish passing main verification receipts
         if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verification-ledger-readiness-${{ github.run_attempt }}
+          path: ${{ steps.ledger-path.outputs.path }}
+          if-no-files-found: ignore
+          retention-days: 30
+
+  native-study:
+    name: native-study
+    needs: core
+    if: needs.core.result == 'success' && needs.core.outputs.expensive_tests == 'true'
+    runs-on: macos-15
+    # Independent study uses the same runner acquisition budget. It replaces
+    # the study subset of native-witness; no test is duplicated.
+    timeout-minutes: 120
+    env:
+      BILQIS_VERIFICATION_FULL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Checkout private source without persisted credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Resolve verification ledger location
+        id: ledger-path
+        shell: bash
+        run: |
+          directory=$(mktemp -d "$RUNNER_TEMP/bilqis-verification-study-XXXXXX")
+          echo "BILQIS_VERIFICATION_LEDGER=$directory/ledger.sqlite3" >> "$GITHUB_ENV"
+          echo "BILQIS_VERIFICATION_TRUSTED_DESTINATION=$directory/trusted/ledger.sqlite3" >> "$GITHUB_ENV"
+          echo "path=$directory/ledger.sqlite3" >> "$GITHUB_OUTPUT"
+      - name: Restore trusted main verification receipts
+        id: restore-verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 -B -m scripts.quality.restore_verification_ledger
+          --scope study --destination "$BILQIS_VERIFICATION_TRUSTED_DESTINATION"
+          --output "$BILQIS_VERIFICATION_LEDGER"
+      - name: Set up isolated Python for MLX readiness
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Prepare isolated Python readiness source
+        run: >-
+          python3 -B -m scripts.quality.verification_projection
+          --output "$RUNNER_TEMP/bilqis-readiness-source"
+      - name: Install BAMF readiness dependencies
+        run: >-
+          python3 -m pip install --no-compile -e "$BILQIS_READINESS_SOURCE"
+          -r "$BILQIS_READINESS_SOURCE/lib/ithkuil/requirements-semantic.txt"
+          mlx==0.31.1 numpy==2.4.4 pytest==9.0.3
+      - name: Verify independent native candidate study
+        run: bash scripts/quality/ci_checks.sh native-study
+      - name: Publish passing main verification receipts
+        if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: verification-ledger-study-${{ github.run_attempt }}
           path: ${{ steps.ledger-path.outputs.path }}
           if-no-files-found: ignore
           retention-days: 30
@@ -258,7 +317,7 @@ jobs:
         run: SKOS_SHARD_INDEX=${{ matrix.shard }} bash scripts/quality/ci_checks.sh semantic-shard
   portable:
     name: portable
-    needs: [core, bamf-readiness, semantic-diff, semantic-full]
+    needs: [core, bamf-readiness, native-study, semantic-diff, semantic-full]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -270,6 +329,7 @@ jobs:
           DIFF_RESULT: ${{ needs.semantic-diff.result }}
           FULL_RESULT: ${{ needs.semantic-full.result }}
           BAMF_READINESS_RESULT: ${{ needs.bamf-readiness.result }}
+          NATIVE_STUDY_RESULT: ${{ needs.native-study.result }}
         run: |
           set -eu
           if [ "$CORE_RESULT" != "success" ]; then
@@ -278,8 +338,10 @@ jobs:
           fi
           if [ "${{ needs.core.outputs.expensive_tests }}" = "true" ]; then
             test "$BAMF_READINESS_RESULT" = "success"
+            test "$NATIVE_STUDY_RESULT" = "success"
           else
             test "$BAMF_READINESS_RESULT" = "skipped"
+            test "$NATIVE_STUDY_RESULT" = "skipped"
           fi
           case "$SKOS_ACTION" in
             "")

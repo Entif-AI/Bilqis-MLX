@@ -18,8 +18,13 @@ def _read_pointer(path: Path) -> dict | None:
         return None
     if path.is_symlink() or not path.is_file():
         invalid(DataPlaneError.BUNDLE_ENTRY_UNSAFE)
+    return _parse_pointer(path.read_bytes())
+
+
+def _parse_pointer(raw: bytes) -> dict:
+    """Validate native pointer wire data without opening a filesystem path."""
     try:
-        pointer = json.loads(path.read_bytes())
+        pointer = json.loads(raw)
     except (UnicodeDecodeError, json.JSONDecodeError):
         invalid()
     bundle_value = pointer.get("bundle") if isinstance(pointer, dict) else None

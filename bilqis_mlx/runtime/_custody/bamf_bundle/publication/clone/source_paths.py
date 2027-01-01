@@ -34,8 +34,8 @@ def require_source_file(path: Path, root: Path):
     return detail
 
 
-def preflight_current_bundle_source(run_dir: Path, checkpoint, source_plane):
-    """Constrain the exact manifest, sidecars and tensor before native inspection."""
+def preflight_bundle_metadata_source(run_dir: Path, checkpoint):
+    """Constrain one exact manifest and sidecar paths without reading old tensors."""
     bundle = run_dir / "bamf-bundles" / checkpoint.manifest_sha256
     manifest_path = bundle / "manifest.json"
     detail = require_source_file(manifest_path, run_dir)
@@ -52,13 +52,23 @@ def preflight_current_bundle_source(run_dir: Path, checkpoint, source_plane):
         manifest = json.loads(raw)
         filenames = tuple(binding["filename"] for binding in manifest["sidecars"].values())
         tensor = manifest["tensors"]
-        tensor_filename = tensor["filename"]
+        if not isinstance(tensor, dict) or "filename" not in tensor:
+            invalid("BAMF_CLONE_PAYLOAD_PATH_INVALID")
     except (TypeError, KeyError, ValueError, AttributeError):
         invalid("BAMF_CLONE_PAYLOAD_PATH_INVALID")
     for filename in filenames:
         if not isinstance(filename, str) or Path(filename).name != filename:
             invalid("BAMF_CLONE_PAYLOAD_PATH_INVALID")
         require_source_file(bundle / filename, run_dir)
+    return manifest
+
+
+def preflight_current_bundle_source(run_dir: Path, checkpoint, source_plane):
+    """Constrain exact current metadata and detached tensor before native inspection."""
+    manifest = preflight_bundle_metadata_source(run_dir, checkpoint)
+    bundle = run_dir / "bamf-bundles" / checkpoint.manifest_sha256
+    tensor = manifest["tensors"]
+    tensor_filename = tensor["filename"]
     if "object_sha256" in tensor:
         digest = tensor["object_sha256"]
         path = source_plane.file_object_destination(digest)

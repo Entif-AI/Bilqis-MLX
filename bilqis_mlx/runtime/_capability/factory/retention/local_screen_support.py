@@ -172,12 +172,10 @@ def local_coverage(target_coverage, target_plan, plan_sha256):
         }))
 
 
-def _local_retention_seed(cache, release, capability_id: str, *, state=None) -> int:
-    if state is None:
-        state = getattr(cache, "_instruction_panel", {})
+def _local_retention_seed_for_scope(run_id, release, capability_id: str, *, state) -> int:
     record = {
         "schema": "bilqis.mlx.c05-local-retention-seed/v1",
-        "run_id": cache.run_id,
+        "run_id": run_id,
         "factory_release_sha256": release.release_sha256,
         "semantic_catalog_sha256": release.semantic_catalog_sha256,
         "capability_id": capability_id,
@@ -186,6 +184,12 @@ def _local_retention_seed(cache, release, capability_id: str, *, state=None) -> 
         record["promotion"] = state["promotion"]
     digest = contract_digest(record)
     return int(digest[:16], 16)
+
+
+def _local_retention_seed(cache, release, capability_id: str, *, state=None) -> int:
+    if state is None:
+        state = getattr(cache, "_instruction_panel", {})
+    return _local_retention_seed_for_scope(cache.run_id, release, capability_id, state=state)
 
 
 def promotion_scores(run_dir, parent, cache, frontier):

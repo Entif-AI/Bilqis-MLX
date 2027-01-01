@@ -95,24 +95,39 @@ class HistoricalBamfBundle:
         return self.manifest["tensors"]["sha256"]
 
 
-def load_historical_bamf_bundle(
-        root: Path, *, expected_manifest_sha256: str) -> HistoricalBamfBundle:
-    """Authenticate historical manifest/sidecars/tensor identity without tensor bytes."""
-    root = Path(root)
+def _read_historical_manifest(root, expected_manifest_sha256, reader, read_local):
     manifest_path = root / "manifest.json"
     if (root.is_symlink() or not root.is_dir()
             or manifest_path.is_symlink() or not manifest_path.is_file()):
         invalid(DataPlaneError.BUNDLE_ROOT_UNSAFE)
-    raw = manifest_path.read_bytes()
+    if reader is not None or read_local is not None:
+        from bilqis_mlx._data_plane.inspection.quiescent import QuiescentDataPlaneReader
+        if type(reader) is not QuiescentDataPlaneReader or read_local is None:
+            invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
+    raw = manifest_path.read_bytes() if read_local is None else read_local(manifest_path)
     digest = sha(raw)
     if digest != expected_manifest_sha256:
         invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
     try:
-        if data_plane().get_node(digest) != raw:
+        if (data_plane() if reader is None else reader).get_node(digest) != raw:
             invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
         manifest = BamfGenerationManifest.from_record(json.loads(raw)).to_record()
-    except (ValueError, json.JSONDecodeError, KeyError, TypeError):
+    except (ValueError, json.JSONDecodeError, KeyError, TypeError) as error:
+        if reader is not None:
+            from bilqis_mlx._data_plane.inspection.quiescent import QuiescentDataPlaneReadError
+            if isinstance(error, QuiescentDataPlaneReadError):
+                raise
         invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
+
+    return manifest
+
+
+def load_historical_bamf_bundle(
+        root: Path, *, expected_manifest_sha256: str, reader=None,
+        read_local=None) -> HistoricalBamfBundle:
+    """Authenticate historical manifest/sidecars/tensor identity without tensor bytes."""
+    root = Path(root)
+    manifest = _read_historical_manifest(root, expected_manifest_sha256, reader, read_local)
 
     recorded = set(manifest.get("sidecars", {}))
     optional = {
@@ -132,7 +147,7 @@ def load_historical_bamf_bundle(
             or optimizer.get("step") != manifest.get("tensors", {}).get("optimizer_step")):
         invalid()
 
-    records = {name: _read_sidecar(root, manifest["sidecars"][name])
+    records = {name: _read_sidecar(root, manifest["sidecars"][name], reader=reader, read_local=read_local)
                for name in recorded}
     records.setdefault(
         "step_proofs",

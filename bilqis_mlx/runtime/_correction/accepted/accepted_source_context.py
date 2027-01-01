@@ -58,6 +58,25 @@ def _retain(key, context):
     return _CACHE.retain(key, context)
 
 
+def _require_recorded_factory_graph(compiler, release):
+    """Verify the native checkpoint-bound graph without creating accepted authority."""
+    from .atlas_revalidation_common import _invalid
+    recorded = compiler.get("factory_semantic_catalog")
+    graph_sha256 = compiler.get("factory_semantic_graph_sha256")
+    catalog_sha256 = compiler.get("factory_semantic_catalog_sha256")
+    if not isinstance(recorded, dict) or catalog_sha256 != release.semantic_catalog_sha256:
+        _invalid("BAMF_ACCEPTED_SEMANTIC_CATALOG_REQUIRED")
+    from bilqis_mlx.runtime.state import _fingerprint
+    graph = deepcopy(recorded)
+    if _fingerprint(graph) != graph_sha256:
+        _invalid("BAMF_ACCEPTED_SEMANTIC_CATALOG_DRIFT")
+    try:
+        release.verify_semantic_catalog(graph)
+    except (TypeError, ValueError):
+        _invalid("BAMF_ACCEPTED_SEMANTIC_CATALOG_DRIFT")
+    return graph
+
+
 def accepted_source_context(host, student, *, graph=None, source_root=None):
     from bilqis_mlx.factory.live_answers import live_answer_registry
     from bilqis_mlx.runtime import admission as factory_admission
@@ -83,22 +102,7 @@ def accepted_source_context(host, student, *, graph=None, source_root=None):
             "factory_release_file": f"factory-releases/{release_sha256}.json",
         })
     if graph is None:
-        recorded = student.compiler_features.get("factory_semantic_catalog")
-        graph_sha256 = student.compiler_features.get("factory_semantic_graph_sha256")
-        catalog_sha256 = student.compiler_features.get("factory_semantic_catalog_sha256")
-        if not isinstance(recorded, dict) or catalog_sha256 != release.semantic_catalog_sha256:
-            from .atlas_revalidation_common import _invalid
-            _invalid("BAMF_ACCEPTED_SEMANTIC_CATALOG_REQUIRED")
-        from bilqis_mlx.runtime.state import _fingerprint
-        graph = deepcopy(recorded)
-        if _fingerprint(graph) != graph_sha256:
-            from .atlas_revalidation_common import _invalid
-            _invalid("BAMF_ACCEPTED_SEMANTIC_CATALOG_DRIFT")
-        try:
-            release.verify_semantic_catalog(graph)
-        except (TypeError, ValueError):
-            from .atlas_revalidation_common import _invalid
-            _invalid("BAMF_ACCEPTED_SEMANTIC_CATALOG_DRIFT")
+        graph = _require_recorded_factory_graph(student.compiler_features, release)
     context = SourceExecutionContext.from_admitted_release(
         host.run_dir, {
             "factory_release_sha256": release_sha256,

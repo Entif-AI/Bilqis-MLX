@@ -22,7 +22,7 @@ from bilqis_mlx.runtime._factory_retention_support import (
     _owner_seed,
 )
 from bilqis_mlx.runtime.baseline.currentness import baseline_coverage
-from bilqis_mlx.runtime.baseline.lifecycle import BaselineLedger
+from bilqis_mlx.runtime.baseline.accepted_snapshot import current_baseline_evidence
 from bilqis_mlx.runtime.capability_retention import (
     AssessmentPair,
     EvidenceKind,
@@ -137,7 +137,7 @@ def target_stage(
         reference_rows, authenticated)
     epoch = comparison_epoch(
         release, plan, target_plan, reference_cases, parent, cache)
-    ledger = BaselineLedger.from_optional_record(parent.baseline_evidence)
+    ledger, _ = current_baseline_evidence(cache, parent)
     target_group = ((target, target_plan.target_grade_id),)
     target_coverage = baseline_coverage(ledger, epoch, target_group)
     from .local_screen_support import promoted_coverage

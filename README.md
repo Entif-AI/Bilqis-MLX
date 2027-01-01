@@ -173,7 +173,7 @@ support `--help`. Use `npm run train -- --help` for the direct parser.
 | `--reserve-gib N` | 100 | 100 | Free disk reserve in GiB. |
 | `--memory-ceiling-gib N` | 12 | 12 | Memory governor ceiling in GiB, maximum 16. |
 | `--retention-mastery-debt-min-utility X` | 0 | 0.05 | A regression-bearing trade must exceed this normalized utility. Zero still requires positive utility. |
-| `--profile-sampling` | on | off | Enable diagnostic probes and sample stacks every 50 ms for up to 120 seconds. Use `--no-profile-sampling` on the short launcher or omit the flag on the direct CLI. Memory protection stays active. |
+| `--profile-sampling` | on | off | Enable diagnostic probes and sample stacks every 50 ms for up to 120 seconds, including [sample-weighted route geometry](docs/architecture/ROUTE_GEOMETRY_SAMPLING.md). Use `--no-profile-sampling` on the short launcher or omit the flag on the direct CLI. Memory protection stays active. |
 | `--strict-mode` | off | off | Enable additional custody, provenance and currentness checks. Held-out generalization remains measurement only. |
 
 ### Direct CLI and advanced settings
@@ -238,7 +238,10 @@ search](docs/specifications/structural_weakness_source_search.md) automatically;
 no new launch flags or checkpoint migration are required. For an explicitly
 attached macOS bounded disk image, see the
 [bounded run-volume disk budget](docs/specifications/bounded_run_disk_budget.md)
-for isolated launch settings and the independently protected host reserve.
+for isolated launch settings, the independently protected host reserve, and
+the explicitly isolated native owner-live C05 fixture invocation.
+
+Stable MLX route compilation retains at most eight compiled routes and 128 recent admission keys. A forgotten key follows the ordinary uncompiled path until repeated. The existing `BILQIS_MLX_COMPILE_STABLE_KERNEL=0` override remains available; no new flags are needed. See [stable route admission](docs/architecture/STABLE_ROUTE_ADMISSION.md).
 
 Native causal route preparation indexes each plan's decision identities once and resolves only declared predecessors; the existing dense numerical feedback, training and launch settings remain unchanged. See [route dependency indexing](docs/architecture/ROUTE_DEPENDENCY_INDEX.md) for the bounded work and parity contract.
 
@@ -320,9 +323,15 @@ npm run status -- --run-dir "$RUN_DIR"
 npm run dashboard -- --run-dir "$RUN_DIR" --once --atlas-details
 ~~~
 
-Do not hand-edit checkpoint state to bypass a failed preflight. The accepted generation, model, AdamW state, source identities, and receipts are one custody chain. The internal [run-scoped checkpoint clone contract](docs/specifications/bamf_run_scoped_checkpoint_clone.md) qualifies the B13 source-authority census and the private generation-zero staging primitive with independent native cold-hydration fixtures. No external learner clone/import or experiment launch command is provided.
+Do not hand-edit checkpoint state to bypass a failed preflight. The accepted generation, model, AdamW state, source identities, and receipts are one custody chain. The internal [run-scoped checkpoint clone contract](docs/specifications/bamf_run_scoped_checkpoint_clone.md) qualifies the B13 source-authority census, tensor-thin accepted-history and signed-correction/rejection journal source profiles (including authenticated exact-miss availability), and independently bounded private native staging and cold-hydration fixtures for qualified source profiles. No external learner clone/import or experiment launch command is provided. The [nonpublishing candidate-study contract](docs/specifications/nonpublishing_candidate_study.md) provides internal, source-bound fixed-row learning-rate and C05 would-pass evidence without ordinary learner continuation or accepted publication. External study execution requires separate exact source and bounded guard admission; no new trainer launch switch is added.
+
+The clone journal's post-genesis normal-stop receipts are historical observations bound to the accepted checkpoint and exact line occurrence; they do not grant resume or reuse an old disk witness. See the linked clone specification.
+
+Its separate perfect-target-skip source witness requires original native C05/C03 objects in an existing closed data plane; it does not repair source custody or admit cadence, destination publication, or resume.
 
 Event-ledger indexing persists exact distinct event cardinality with its durable byte frontier; ordinary unchanged and append refreshes do not recount prior event rows. Existing data-plane databases upgrade automatically at open, with one-time count hydration per legacy frontier. No launch flags or learner checkpoint changes are required. See [event ledger index cardinality](docs/architecture/EVENT_LEDGER_CARDINALITY.md).
+
+The native terminal's `H(RET)` and `HIST` teacher health fields describe unqualified historical policy evidence. `REGIME G/R` shows positive measured target gains relative to measured pairs and actual retentions relative to terminal visits within the same recorded readout/source/policy context. Unknown older readout provenance is `N/M`. See [readout-regime teacher evidence](docs/architecture/READOUT_REGIME_TEACHER_EVIDENCE.md); no new launch option or model update is required by this reporting change.
 
 ## Launch Bilqis Model Forensics (BAMF)
 
@@ -354,13 +363,19 @@ Owner Launch, Stop, checkpoint verification, logs, and recovery.
 
 **Champion and soup teaching scope:** Each active capability role that has crossed the strict >90% championship threshold contributes one direct source-gold-gated advisory vote in its permitted teaching geography; a shared checkpoint may be inferred once but still contributes one vote per qualifying role. Subthreshold measurements contribute no role vote and no soup ingredient. Frozen grade soups are a separate aggregate adviser built only from threshold-qualified active roles, using full base votes in their own grade and the existing diluted foreign-grade voice. All such authority is valid only inside one unchanged holistic school identity. A change to the admitted course/question inventory, semantic graph, model parameter-shape geometry or executable factory release archives and clears **all** active champions and soups before further advice or title defense; the causal student+own AdamW and immutable historical receipts remain intact.
 
-**BAMF foundation retention correction (ADR-142):** Admission is curriculum authority, not proof of an earned retention baseline. A capability first becomes protected after retained learning targeting that capability; its first retained measurement establishes the baseline. A brand-new admitted capability therefore has no pre-earned veto over the first learning update. Foundation tradeoffs use one-vote-per-capability normalized quadratic mastery debt, `(1-a)^2`, rather than a fixed raw-answer loss allowance: raw losses may trade only when the affected measured scope has positive mastery-debt utility. This is distinct from championship authority and from full-grade graduation.
+**BAMF foundation retention correction (ADR-142):** Admission is curriculum authority, not proof of an earned retention baseline. A capability first becomes protected after retained learning targeting that capability; its first retained measurement establishes the baseline. A brand-new admitted capability therefore has no pre-earned veto over the first learning update. Foundation tradeoffs use one-vote-per-capability normalized quadratic mastery debt, `(1-a)^2`, rather than a fixed raw-answer loss allowance: raw losses may trade only when the affected measured scope has positive mastery-debt utility. This is distinct from championship authority and from full-grade graduation. Exact [comparable-baseline coverage](docs/specifications/comparable_baseline_coverage.md) indexes the validated ledger once per multi-capability coverage calculation; no launch flag, additional persisted state, or change to retention criteria.
+
+**Accepted-generation baseline evidence:** The ordinary C05 protection and local target paths reuse the exact B13-owned validated baseline ledger when the live raw record still matches the original immutable snapshot. See [accepted-generation baseline evidence](docs/specifications/accepted_baseline_snapshot.md); no new trainer flag or checkpoint migration.
 
 When a comparable full-school examination includes B.OR and B.XOR, candidate screening also replays their 24 source-oracled, truth-balanced fixed-cohort questions. Any newly wrong answer on these already-correct compositions rejects the trial, without evaluating all school capabilities. Teacher feedback still records the rejection. The dashboard's **LESSON%** column measures fresh instructional examples; cumulative qualification is reported separately under **GRADES & MASTERY**.
 
 The [detached C05 source-draw diagnostics](docs/specifications/c05_source_draw_diagnostic_fixture.md) verify source-family/episode isolation against the canonical fresh-draw owner; they issue no retention authority.
 
+The [detached C05 baseline successor handoff](docs/specifications/c05_detached_baseline_fixture_handoff.md) verifies the ordinary owner-issued ledger through the native accepted publication boundary in a disposable fixture.
+
 ## Human training boundary
+
+The [detached native C05 acquisition witness](docs/specifications/c05_acquisition_witness_fixture.md) pins an initially wrong source-owned fixture row before its single teacher-selected candidate step; this is a disposable structural verification, not an ordinary trainer option.
 
 For an already accepted BAMF lineage, a conservative first owner session is:
 
@@ -432,6 +447,10 @@ Repository structure rules remain binding even though this README is no longer t
 
 ## Development
 
+The [cold semantic-profile partition contract](docs/evidence/development/SEMANTIC_PROFILE_SHARDS.md)
+preserves exhaustive Ithkuil/SKOS test discovery while distributing the slow
+determinism cases across independent workers.
+
 Common neural-inert checks:
 
 ~~~bash
@@ -442,6 +461,20 @@ npm run release:check
 ~~~
 
 Full native MLX verification requires Apple Silicon. See [CONTRIBUTING.md](CONTRIBUTING.md) before changing runtime or training behavior.
+
+Hosted native readiness and the mounted microbatch witness use exact,
+trusted-main [incremental verification receipts](docs/evidence/development/INCREMENTAL_CI_VERIFICATION.md);
+local pre-push runs the canonical checks fresh. No tracked hash ledger is required.
+Native source-draw, contract, clone, study, sampling, pytest, microbatch,
+learning-safety and readiness results have separate exact receipts and
+timings; missing, changed or unqualified evidence runs fresh. A qualified
+production-only safety view retains all production/data inputs and excludes
+repository test Python only within that one confined command. The mounted
+microbatch and pre-neural journey additionally qualify exact private-owner
+source isolation; the 35-case native study suite has its own required hosted
+job, while local pre-push still executes the complete native witness. The
+portable aggregate requires both native jobs whenever the existing expensive
+verification policy applies.
 
 The real mounted Atlas Factory microbatch checks use the packaged A01
 fixture and a disposable native accepted training parent. See the

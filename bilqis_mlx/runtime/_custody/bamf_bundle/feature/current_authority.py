@@ -8,7 +8,7 @@ from bilqis_mlx.semantics.atlas.feature_io_storage import (
     load_checkpoint_feature_manifest,
 )
 from bilqis_mlx.semantics.atlas.snapshot import (
-    AtlasArtifactSelection, load_pinned_atlas_snapshot,
+    AtlasArtifactSelection, load_pinned_atlas_snapshot, load_fresh_pinned_atlas_snapshot,
     resolve_atlas_artifact_selection,
 )
 from bilqis_mlx.semantics.atlas_features import FeatureSchema
@@ -79,30 +79,31 @@ def _issue_checkpoint_feature_context(
     return context
 
 
-def authenticate_checkpointed_bamf_generation_feature_context(
-        student: CompleteStudent, artifact_path: str | None,
-        feature_artifact_path: str | Path,
-        commitment: AcceptedFeatureArtifactCommitment,
-) -> AuthenticatedCheckpointFeatureContext:
-    """Authenticate current immutable feature bytes from accepted checkpoint state."""
-    if (type(student) is not CompleteStudent
-            or type(commitment) is not AcceptedFeatureArtifactCommitment
+def _materialize_checkpoint_feature_components(
+        *, run_id, generation, parent_manifest_sha256, provenance, extents,
+        compiler, implementation_sha256, artifact_path, feature_artifact_path,
+        commitment: AcceptedFeatureArtifactCommitment, fresh_atlas=False):
+    """Validate immutable checkpoint feature materialization without issuing authority.
+
+    Callers must independently establish their lifecycle/source custody. This
+    shared owner operation returns only materialized A01/A06 components; the
+    lifecycle owner validates the materialized context before its use.
+    """
+    if (type(commitment) is not AcceptedFeatureArtifactCommitment
             or not isinstance(feature_artifact_path, (str, Path))):
         invalid("BAMF_CHECKPOINT_FEATURE_AUTHORITY_REQUIRED")
     receipt = commitment.receipt
-    compiler = student.compiler_features
     source = feature_source(compiler)
-    if (receipt.run_id != student.run_id
-            or receipt.generation != student.generation
-            or receipt.parent_generation_manifest_sha256
-            != student.parent_manifest_sha256
-            or receipt.semantic_release != student.provenance.release_digest
+    if (receipt.run_id != run_id
+            or receipt.generation != generation
+            or receipt.parent_generation_manifest_sha256 != parent_manifest_sha256
+            or receipt.semantic_release != provenance.release_digest
             or receipt.source_release_sha256 != receipt.semantic_release
-            or receipt.active_set_sha256 != student.extents.active_semantic_digest
-            or receipt.feature_sha256 != student.extents.factor_map_digest
+            or receipt.active_set_sha256 != extents.active_semantic_digest
+            or receipt.feature_sha256 != extents.factor_map_digest
             or compiler.get("factor_map_sha256") != receipt.feature_sha256
             or receipt.compiler_sha256 != compiler.get("compiler_sha256")
-            or receipt.implementation_sha256 != student.implementation_sha256
+            or receipt.implementation_sha256 != implementation_sha256
             or receipt.source_atlas_bundle_id != source["atlas_bundle_id"]
             or receipt.source_release_sha256 != source["release_sha256"]
             or receipt.source_source_bundle_id != source["source_bundle_id"]):
@@ -114,7 +115,8 @@ def authenticate_checkpointed_bamf_generation_feature_context(
                  if artifact_path is None else AtlasArtifactSelection(
                      str(artifact_path), identity.bundle_id,
                      identity.release_sha256, identity.source_bundle_id))
-    snapshot = load_pinned_atlas_snapshot(selection)
+    snapshot = (load_fresh_pinned_atlas_snapshot(selection) if fresh_atlas
+                else load_pinned_atlas_snapshot(selection))
     if snapshot.active_set_sha256 != receipt.active_set_sha256:
         invalid("BAMF_CHECKPOINT_FEATURE_ACTIVE_SET_DRIFT")
     features = load_checkpoint_feature_manifest(
@@ -126,6 +128,23 @@ def authenticate_checkpointed_bamf_generation_feature_context(
         expected_atlas_bundle_id=receipt.source_atlas_bundle_id,
         expected_predecessor_digest=commitment.artifact_predecessor_digest,
     )
+    return selection, snapshot, schema, features
+
+
+def authenticate_checkpointed_bamf_generation_feature_context(
+        student: CompleteStudent, artifact_path: str | None,
+        feature_artifact_path: str | Path,
+        commitment: AcceptedFeatureArtifactCommitment,
+) -> AuthenticatedCheckpointFeatureContext:
+    """Authenticate current immutable feature bytes from accepted checkpoint state."""
+    if type(student) is not CompleteStudent:
+        invalid("BAMF_CHECKPOINT_FEATURE_AUTHORITY_REQUIRED")
+    components = _materialize_checkpoint_feature_components(
+        run_id=student.run_id, generation=student.generation,
+        parent_manifest_sha256=student.parent_manifest_sha256,
+        provenance=student.provenance, extents=student.extents,
+        compiler=student.compiler_features, implementation_sha256=student.implementation_sha256,
+        artifact_path=artifact_path, feature_artifact_path=feature_artifact_path,
+        commitment=commitment)
     return _issue_checkpoint_feature_context(
-        selection, snapshot, schema, features, commitment,
-        str(feature_artifact_path))
+        *components, commitment, str(feature_artifact_path))

@@ -8,6 +8,7 @@ import threading
 
 from .curriculum_history import CurriculumHistory
 from .live_observation import logical_visit_identity, merge_live_observation
+from .teacher_outcomes import terminal_teacher_fields
 
 
 MAX_HISTORY_VISITS = 64
@@ -66,8 +67,6 @@ def _durable_visit(event: dict, run_id: str):
     context = how.get("context")
     context = context if isinstance(context, dict) else {}
     resource = _event_resource(event, envelope, accepted)
-    selected_policy = how.get("selected_policy")
-    realized_action = how.get("realized_action")
     protected_capabilities = how.get("protected_capabilities")
     protected_capabilities = (
         list(protected_capabilities)
@@ -114,13 +113,7 @@ def _durable_visit(event: dict, run_id: str):
         "retention_phase": context.get("phase"),
         "retention_decision": decision.get("decision"),
         **{key: resource.get(key) for key in ("loss_total", "gradient_norm", "reward", "credit")},
-        "selected_policy": selected_policy if isinstance(selected_policy, dict) else None,
-        "realized_action": realized_action if isinstance(realized_action, dict) else None,
-        "teacher_selection_reason": envelope.get("teacher_selection_reason"),
-        "teacher_selection_policy": envelope.get("teacher_selection_policy"),
-        "teacher_policy_evidence_before": envelope.get("teacher_policy_evidence_before"),
-        "vnext_canary": envelope.get("vnext_canary"),
-        "actual_authority_changed": envelope.get("actual_authority_changed"),
+        **terminal_teacher_fields(envelope, how, capability, target),
         "protected_capabilities": protected_capabilities,
         "target_panel": how.get("target_panel"),
         "paired_scores": how.get("scores"),

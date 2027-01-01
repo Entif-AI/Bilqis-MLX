@@ -37,6 +37,10 @@ AdamWStateTree.__module__ = __name__
 OPTIMIZER_MATERIALIZATION_BATCH_BYTES = 256 * 1024 ** 2
 
 
+class _StudyNumericObservation(dict):
+    """Private study telemetry; ordinary training cost observations stay unchanged."""
+
+
 def _validated_max_norm(max_norm):
     if max_norm is not None and (not _finite_number(max_norm) or max_norm <= 0):
         _invalid()
@@ -186,7 +190,10 @@ def _adamw_update(parent: AdamWStateTree, gradients: Mapping[str, mx.array],
         parent, gradients, participation, hyperparameters, decay,
         participation_authority)
     if learning_first:
-        return _issue_learning_first_state(parameters, first, second, counts)
+        state = _issue_learning_first_state(parameters, first, second, counts)
+        if type(numeric_observation) is _StudyNumericObservation:
+            numeric_observation["applied_learning_rate"] = float(hyperparameters.learning_rate)
+        return state
     return AdamWStateTree(parameters, first, second, counts)
 
 

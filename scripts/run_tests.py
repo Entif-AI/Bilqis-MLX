@@ -6,6 +6,7 @@ import ast
 import hashlib
 import importlib
 import importlib.util
+import json
 import os
 from pathlib import Path
 import sys
@@ -147,7 +148,37 @@ def _local_test_suite(suite: unittest.TestSuite, module_name: str) -> unittest.T
     return local
 
 
-def load_test_files(paths: tuple[Path, ...], root: Path) -> unittest.TestSuite:
+def _native_cases(suite: unittest.TestSuite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from _native_cases(item)
+        else:
+            yield item
+
+
+def _select_file_cases(suite: unittest.TestSuite, module: str, selection: dict):
+    """Filter original local TestCase instances only after exact discovery equality."""
+    if not isinstance(selection, dict) or set(selection) != {"expected", "selected"}:
+        raise ValueError("invalid file case selection")
+    expected, selected = selection["expected"], selection["selected"]
+    for names in (expected, selected):
+        if (not isinstance(names, list) or not names
+                or not all(isinstance(name, str) and name for name in names)
+                or len(set(names)) != len(names)):
+            raise ValueError("invalid or duplicate declared file case")
+    cases = tuple(_native_cases(suite))
+    prefix = module + "."
+    names = tuple(case.id().removeprefix(prefix) for case in cases)
+    if (not all(case.id().startswith(prefix) for case in cases)
+            or len(names) != len(set(names)) or set(names) != set(expected)
+            or not set(selected).issubset(names)):
+        raise ValueError("file case selection does not match native discovery")
+    wanted = set(selected)
+    return unittest.TestSuite(case for name, case in zip(names, cases) if name in wanted)
+
+
+def load_test_files(paths: tuple[Path, ...], root: Path, *,
+                    case_selections: dict | None = None) -> unittest.TestSuite:
     """Load files under unique names so duplicate test basenames remain distinct."""
     suite = unittest.TestSuite()
     root_string = str(root)
@@ -173,15 +204,19 @@ def load_test_files(paths: tuple[Path, ...], root: Path) -> unittest.TestSuite:
                     else:
                         sys.modules[name] = existing
                 raise
+            local = _local_test_suite(
+                unittest.defaultTestLoader.loadTestsFromModule(module), name)
+            if case_selections is not None and path in case_selections:
+                local = _select_file_cases(local, name, case_selections[path])
         except Exception as error:
             suite.addTest(_LoadFailure(path, error, error.__traceback__))
             continue
-        suite.addTests(_local_test_suite(
-            unittest.defaultTestLoader.loadTestsFromModule(module), name))
+        suite.addTests(local)
     return suite
 
 
-def _load_targets(targets: tuple[str, ...], root: Path) -> unittest.TestSuite:
+def _load_targets(targets: tuple[str, ...], root: Path, *,
+                  case_selections: dict | None = None) -> unittest.TestSuite:
     root = root.resolve()
     paths = []
     names = []
@@ -199,7 +234,17 @@ def _load_targets(targets: tuple[str, ...], root: Path) -> unittest.TestSuite:
         else:
             names.append(target)
     paths = tuple(sorted(set(paths)))
-    suite = load_test_files(paths, root)
+    normalized = None
+    if case_selections is not None:
+        if not isinstance(case_selections, dict) or not case_selections or names:
+            raise ValueError("file case selections require explicit file paths")
+        normalized = {}
+        for path, selection in case_selections.items():
+            resolved = (root / path).resolve()
+            if resolved in normalized or resolved not in paths:
+                raise ValueError("duplicate or unselected file case selection")
+            normalized[resolved] = selection
+    suite = load_test_files(paths, root, case_selections=normalized)
     for target in names:
         suite.addTests(unittest.defaultTestLoader.loadTestsFromName(target))
     return suite
@@ -220,12 +265,22 @@ def _print_totals(result: unittest.TestResult, stream) -> None:
 def main(argv: list[str] | None = None, *, root: Path | None = None, stream=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("targets", nargs="*", help="test file paths or dotted unittest names")
+    parser.add_argument("--file-cases-json", help="exact expected and selected native cases by test file")
     arguments = parser.parse_args(argv)
     root = root or Path(__file__).resolve().parents[1]
     stream = stream or sys.stdout
     shimmed = _install_source_only_legacy_geometry_shim()
     try:
-        if arguments.targets:
+        if arguments.file_cases_json is not None:
+            try:
+                selections = json.loads(arguments.file_cases_json)
+                if selections is None:
+                    raise ValueError("missing file case selections")
+                suite = _load_targets(tuple(arguments.targets), root, case_selections=selections)
+            except (TypeError, ValueError) as error:
+                print(f"TEST_FILE_SELECTION_INVALID {error}", file=stream)
+                return 2
+        elif arguments.targets:
             suite = _load_targets(tuple(arguments.targets), root)
         else:
             paths = discover_test_files(root)

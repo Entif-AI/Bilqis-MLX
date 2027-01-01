@@ -8,7 +8,7 @@ from bilqis_mlx.data_plane import DataPlaneError, data_plane
 from ..records import invalid, sha
 
 
-def _read_sidecar(root: Path, binding: dict, *, reader=None, max_bytes=None):
+def _read_sidecar(root: Path, binding: dict, *, reader=None, max_bytes=None, read_local=None):
     if (not isinstance(binding, dict)
             or set(binding) != {"filename", "sha256", "object_sha256"}
             or not isinstance(binding.get("filename"), str)
@@ -17,7 +17,12 @@ def _read_sidecar(root: Path, binding: dict, *, reader=None, max_bytes=None):
     path = root / binding["filename"]
     if path.is_symlink() or not path.is_file():
         invalid(DataPlaneError.BUNDLE_ENTRY_UNSAFE)
-    if max_bytes is None:
+    if read_local is not None:
+        from bilqis_mlx._data_plane.inspection.quiescent import QuiescentDataPlaneReader
+        if type(reader) is not QuiescentDataPlaneReader:
+            invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
+        raw = read_local(path)
+    elif max_bytes is None:
         raw = path.read_bytes()
     else:
         with path.open("rb") as stream:
@@ -29,6 +34,10 @@ def _read_sidecar(root: Path, binding: dict, *, reader=None, max_bytes=None):
     try:
         if (data_plane() if reader is None else reader).get_object(binding["object_sha256"]) != raw:
             invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
-    except ValueError:
+    except ValueError as error:
+        if reader is not None:
+            from bilqis_mlx._data_plane.inspection.quiescent import QuiescentDataPlaneReadError
+            if isinstance(error, QuiescentDataPlaneReadError):
+                raise
         invalid(DataPlaneError.BUNDLE_PAYLOAD_DRIFT)
     return json.loads(raw)

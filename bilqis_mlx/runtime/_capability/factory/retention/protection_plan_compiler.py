@@ -1,8 +1,11 @@
 """Compile and bind generation-local C05 retention protection indexes."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from bilqis_mlx.semantics.domains import contract_digest
 
+from ..baseline.accepted_snapshot import current_baseline_evidence
 from ..baseline.lifecycle import BaselineLedger
 from ..capability_evaluation import _invalid
 from .protection_plan import (
@@ -187,6 +190,61 @@ def _compile_plan(
         tuple(sorted(established)), tuple(targets))
 
 
+@dataclass(frozen=True)
+class _RetainedPlanEvidence:
+    ledger: BaselineLedger
+    policy_sha256: str
+    rubric_sha256: str
+    source_authority_registry_sha256: str | None
+    correction_sha256: str
+    evaluation_sha256: str
+    retained_evidence_sha256: str
+
+
+
+def _assemble_retained_plan_evidence(release, parent, source_authority_registry_sha256,
+                                     evidence_stage, ledger, ledger_sha256):
+    """Pure C05 law from the caller's owner-verified ledger and exact digest."""
+    policy_sha256 = policy_epoch_sha256(evidence_stage)
+    rubric_sha256 = _rubric_sha256(release)
+    correction_sha256 = contract_digest(parent.correction_frontier)
+    evaluation_sha256 = contract_digest(parent.evaluation_contract)
+    retained_evidence_sha256 = contract_digest({
+        "schema": "bilqis.mlx.c05-retained-evidence-generation/v1",
+        "baseline_ledger_sha256": ledger_sha256,
+        "correction_frontier_sha256": correction_sha256,
+        "evaluation_contract_sha256": evaluation_sha256,
+        "source_authority_registry_sha256": source_authority_registry_sha256,
+    })
+    return _RetainedPlanEvidence(
+        ledger, policy_sha256, rubric_sha256, source_authority_registry_sha256,
+        correction_sha256, evaluation_sha256, retained_evidence_sha256)
+
+
+def _retained_plan_evidence(release, parent, source_authority_registry_sha256, evidence_stage):
+    """Cold private source evidence; no fabricated accepted-cache snapshot."""
+    ledger = BaselineLedger.from_optional_record(parent.baseline_evidence)
+    return _assemble_retained_plan_evidence(
+        release, parent, source_authority_registry_sha256, evidence_stage,
+        ledger, ledger.digest)
+
+
+def _compile_retained_plan(release, evidence, *, generation, manifest_sha256, evidence_stage):
+    """Compile exact C05 criteria from verified owner-supplied retained evidence."""
+    established = _current_established_capabilities(
+        evidence.ledger, release, policy_sha256=evidence.policy_sha256,
+        rubric_sha256=evidence.rubric_sha256,
+        source_authority_registry_sha256=evidence.source_authority_registry_sha256,
+        correction_frontier_sha256=evidence.correction_sha256,
+        evaluation_contract_sha256=evidence.evaluation_sha256,
+        evidence_stage=evidence_stage)
+    return _compile_plan(
+        release, established_capability_ids=established,
+        retained_evidence_sha256=evidence.retained_evidence_sha256,
+        policy_sha256=evidence.policy_sha256, accepted_generation=generation,
+        accepted_manifest_sha256=manifest_sha256, evidence_stage=evidence_stage)
+
+
 def bind_retention_protection_plan(cache, release, parent, evidence_stage):
     """Compile once per accepted generation, then serve direct target lookups."""
     from bilqis_mlx.runtime.bamf_bundle.execution_cache import (
@@ -194,42 +252,23 @@ def bind_retention_protection_plan(cache, release, parent, evidence_stage):
     )
 
     cache = require_accepted_execution_cache(cache)
-    ledger = BaselineLedger.from_optional_record(parent.baseline_evidence)
-    policy_sha256 = policy_epoch_sha256(evidence_stage)
-    rubric_sha256 = _rubric_sha256(release)
-    correction_sha256 = contract_digest(parent.correction_frontier)
-    evaluation_sha256 = contract_digest(parent.evaluation_contract)
-    retained_evidence_sha256 = contract_digest({
-        "schema": "bilqis.mlx.c05-retained-evidence-generation/v1",
-        "baseline_ledger_sha256": ledger.digest,
-        "correction_frontier_sha256": correction_sha256,
-        "evaluation_contract_sha256": evaluation_sha256,
-        "source_authority_registry_sha256":
-            cache.source_authority_registry_sha256,
-    })
+    ledger, ledger_sha256 = current_baseline_evidence(cache, parent, include_digest=True)
+    evidence = _assemble_retained_plan_evidence(
+        release, parent, cache.source_authority_registry_sha256, evidence_stage,
+        ledger, ledger_sha256)
     current = getattr(cache, "_retention_protection_plan", None)
     if current is not None:
         if (type(current) is not RetentionProtectionPlan
                 or current.factory_release_sha256 != release.release_sha256
-                or current.retained_evidence_sha256 != retained_evidence_sha256
+                or current.retained_evidence_sha256 != evidence.retained_evidence_sha256
                 or current.accepted_generation != cache.generation
                 or current.accepted_manifest_sha256
                 != cache.accepted_manifest_sha256):
             _invalid("BAMF_C05_RETENTION_PROTECTION_PLAN_DRIFT")
         return current
-    established = _current_established_capabilities(
-        ledger, release,
-        policy_sha256=policy_sha256, rubric_sha256=rubric_sha256,
-        source_authority_registry_sha256=cache.source_authority_registry_sha256,
-        correction_frontier_sha256=correction_sha256,
-        evaluation_contract_sha256=evaluation_sha256,
-        evidence_stage=evidence_stage)
-    result = _compile_plan(
-        release, established_capability_ids=established,
-        retained_evidence_sha256=retained_evidence_sha256,
-        policy_sha256=policy_sha256, accepted_generation=cache.generation,
-        accepted_manifest_sha256=cache.accepted_manifest_sha256,
-        evidence_stage=evidence_stage)
+    result = _compile_retained_plan(
+        release, evidence, generation=cache.generation,
+        manifest_sha256=cache.accepted_manifest_sha256, evidence_stage=evidence_stage)
     object.__setattr__(cache, "_retention_protection_plan", result)
     return result
 

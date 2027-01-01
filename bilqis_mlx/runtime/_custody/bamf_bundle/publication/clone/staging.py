@@ -169,6 +169,7 @@ class _StageConstruction:
     identity: tuple[int, int]
     destination: DataPlane | None = None
     custody: _PrivateStageCustody | None = None
+    private_prefix: str = ".bamf-clone-private-"
 
     def close(self):
         if self.custody is not None:
@@ -183,7 +184,8 @@ class _StageConstruction:
         finally:
             detail = self.root.lstat()
             if (self.root.parent != parent or self.root.resolve() != self.root or self.root.is_symlink()
-                    or not self.root.name.startswith(".bamf-clone-private-")
+                    or self.private_prefix not in {".bamf-clone-private-", ".bamf-study-private-"}
+                    or not self.root.name.startswith(self.private_prefix)
                     or (detail.st_dev, detail.st_ino) != self.identity or self.root.is_mount()):
                 invalid("BAMF_CLONE_GENESIS_DESTINATION_CUSTODY_REQUIRED")
             _allocated_stage_bytes(self.root)  # refuse nested mount or escaped tree before cleanup

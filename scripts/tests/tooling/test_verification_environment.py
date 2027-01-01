@@ -20,12 +20,24 @@ class VerificationEnvironmentTests(unittest.TestCase):
             file.write_bytes(b"first")
             dist = SimpleNamespace(metadata={"Name": "fixture"}, version="1.0",
                                    files=[Path("module.py")], locate_file=lambda p: root / p)
-            first = installed_identity((tool,), distributions=[dist], byte_limit=32)
+            components = {}
+            first = installed_identity((tool,), distributions=[dist], byte_limit=32,
+                                       components=components)
+            self.assertEqual(set(components), {"installed_tools", "installed_distributions"})
+            self.assertTrue(all(len(digest)==64 for digest in components.values()))
             self.assertIsNotNone(first)
             self.assertEqual(first, installed_identity((tool,), distributions=[dist], byte_limit=32))
             file.write_bytes(b"other")
             self.assertNotEqual(first, installed_identity((tool,), distributions=[dist], byte_limit=32))
-            self.assertIsNone(installed_identity((tool,), distributions=[dist], byte_limit=4))
+            refusals = []
+            self.assertIsNone(installed_identity((tool,), distributions=[dist], byte_limit=4,
+                                                 on_refusal=refusals.append))
+            self.assertEqual(refusals, ["installed-byte-budget-exceeded"])
+            dist.files = None
+            refusals.clear()
+            self.assertIsNone(installed_identity((tool,), distributions=[dist],
+                                                 on_refusal=refusals.append))
+            self.assertEqual(refusals, ["installed-distribution-metadata-unavailable"])
 
     def test_retry_requires_fresh_evidence(self):
         with patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "GITHUB_RUN_ATTEMPT": "2",

@@ -28,13 +28,15 @@ BAMF_READINESS_TARGETS = (
     'bilqis_mlx/runtime/tests/operator/session/admission/test_certified_successor_lease_stop.py',
     'bilqis_mlx/runtime/tests/model/training_objective/test_contract.py',
     'bilqis_mlx/runtime/tests/model/training_objective/test_identity_bindings.py',
+    'bilqis_mlx/runtime/tests/teacher/outcomes/test_rejection_custody.py',
 )
 
 
-def main(argv=None, *, root: Path | None = None, stream=None) -> int:
+def main(argv=None, *, root: Path | None = None, stream=None, exact_pass=False) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("targets", nargs="*", help="required test paths or dotted names")
     parser.add_argument("--bamf-readiness", action="store_true", help="run the canonical launch-critical suite")
+    parser.add_argument("--exact-pass", action="store_true", help="refuse every incomplete or expected-failure result")
     arguments = parser.parse_args(argv)
     if arguments.bamf_readiness == bool(arguments.targets):
         parser.error("choose explicit targets or --bamf-readiness")
@@ -47,7 +49,9 @@ def main(argv=None, *, root: Path | None = None, stream=None) -> int:
         if suite.countTestCases() == 0:
             print("REQUIRED_TESTS_EMPTY", file=stream)
             return 2
-        result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
+        expected = suite.countTestCases()
+        timing = {"durations": 0} if sys.version_info >= (3, 12) else {}
+        result = unittest.TextTestRunner(stream=stream, verbosity=2, **timing).run(suite)
         run_tests._print_totals(result, stream)
         if result.skipped:
             print(
@@ -55,6 +59,10 @@ def main(argv=None, *, root: Path | None = None, stream=None) -> int:
                 + ",".join(test.id() for test, _reason in result.skipped),
                 file=stream,
             )
+            return 1
+        if (exact_pass or arguments.exact_pass) and (result.testsRun != expected or result.expectedFailures
+                           or result.unexpectedSuccesses):
+            print("REQUIRED_TEST_EXACT_PASS_MISSING", file=stream)
             return 1
         return 0 if result.wasSuccessful() else 1
     finally:
