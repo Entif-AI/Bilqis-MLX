@@ -130,12 +130,27 @@ identity, native rejection receipt, native per-generation journal and attempt
 ordering, and an ordinary HOW fold (when present) under strict replay. Portable
 signed rejections use their inline authority and exact receipt identity; legacy
 requires all three original CAS authority, rejection and visit objects. The
-source performs no event-index/projection rebuild. Bootstrap C03 visits,
-candidate horizon/strict evidence, exact-miss and exact-replay dependencies,
-perfect skips, resource rejections and other unsupported event families are
-refused. Every historical embedded registry must match the independently
-trusted exact B13 root. Non-null separately committed teacher/cadence authority
-references remain unsupported until their own owner closure.
+source performs no event-index/projection rebuild. The native inline
+gold-blind C05 exact-miss recipe and replay attempt/delivery digests are also
+selected through the authenticated rejection row. The exact authority binds
+the C05 decision evidence and assessment-generation digest, separately from
+the C03 accepted parent candidate identity. Every record is pinned to its
+accepted run, generation, manifest, selected capability and sealed Factory
+release; capability membership, canonical SHA identities and native
+attempt/delivery identities are validated, including target-local digest ownership
+across rejection rows and the native one-specimen replay horizon. A native
+preflight attempt need not have an earlier journal row. Portable receipts need no additional
+CAS, while the strict legacy profile still requires the original authority,
+rejection and visit objects. A private native projection folds attempted and
+available misses once per generation, without a source event-index write; the
+census records their generation/capability, count and canonical digest. No
+specimen is materialized and no future teaching/replay eligibility is claimed.
+
+Bootstrap C03 visits, candidate horizon/strict evidence, perfect skips,
+resource rejections and other unsupported event families are refused. Every
+historical embedded registry must match the independently trusted exact B13
+root. Non-null separately committed teacher/cadence authority references
+remain unsupported until their own owner closure.
 
 The optional cadence source witness observes exact canonical current pointer
 and existing state ancestry for the initial native MAIN phase, explaining each
@@ -155,7 +170,7 @@ a destination stage or launches a learner.
 
 Synthetic proof uses a real native accepted genesis, native signed correction,
 native accepted successor, exact C03-issued native portable and legacy rejection
-with a strict ordinary HOW fold, and initial MAIN cadence structural evidence; old fixture tensor omission, source index drift,
+with a strict ordinary HOW fold, native gold-blind exact-miss authority and attempted/delivered replay, and initial MAIN cadence structural evidence; old fixture tensor omission, source index drift,
 missing existing lock, prepared correction transaction, foreign/duplicate/
 uncommitted or unsigned records, unsafe historical acceptance and malformed
 journal chronology are refused. The source journal is unchanged by a successful
@@ -200,7 +215,9 @@ independent process bound to the exact stage database and stable run path. It
 reconstructs the selected native source-profile digest, ordinary cold loads the
 exact B13 student/optimizer and independently rebuilds only destination-derived
 cadence/event projections with strict replay. It checks the exact ordinary
-current C03 HOW fold when present and rechecks the private profile. A cold
+current C03 HOW fold when present and independently compares current-generation
+exact-miss availability with the native strict priority rejection replay on
+the private destination, then rechecks the private source profile. A cold
 witness is not a published external clone, experiment approval or trainer
 launch permit.
 

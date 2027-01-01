@@ -26,6 +26,7 @@ from bilqis_mlx.runtime.tests.custody.bamf_bundle.helpers import genesis_prepara
 from bilqis_mlx.runtime.tests.teacher.priority import test_active_grade_cadence as cadence_fixture
 
 from .native_rejection_fixture import NativeRejectionFixture
+from .exact_miss_fixture import CAPABILITY, publish_exact_miss
 
 
 _COLD_SCRIPT = """
@@ -176,6 +177,28 @@ class AdvancedStageTests(NativeRejectionFixture, TestCase):
         self.assertEqual((self.run / "events.jsonl").read_bytes(), source_events)
         self.assertEqual(read_protected_accepted_authority_tip("rejection-donor"), self.tip)
         self.assertEqual(read_protected_accepted_authority_tip("unrelated"), self.other_tip)
+
+    def test_native_exact_miss_private_cold_replay_matches_source(self):
+        _, records = publish_exact_miss(self)
+        source = self._capture()
+        original = (self.run / "events.jsonl").read_bytes()
+        root = self.root / "exact-miss-arm"
+        root.mkdir()
+        with bamf_operator_lock(self.run) as owner, self._allocation(root) as capability:
+            stage = self._stage(root, capability, owner)
+        old = json.loads(self.plane.get_node(self.genesis["manifest_sha256"]))["tensors"]["object_sha256"]
+        result = self._cold(stage, old)
+        from dataclasses import asdict
+        expected = source.rejections.exact_miss_folds
+        self.assertEqual(len(records), 1)
+        self.assertEqual(expected[0].capability_id, CAPABILITY)
+        self.assertEqual(expected[0].available_count, 1)
+        self.assertEqual(result["witness"]["current_exact_miss_folds"], [asdict(fold) for fold in expected])
+        self.assertEqual(result["witness"]["checkpoint_sha256"], self.tip.digest)
+        self.assertEqual(result["retained_digest"], retained_digest(self.parent.retained_state))
+        self.assertEqual((stage.run_dir / "events.jsonl").read_bytes(), original)
+        self.assertEqual((self.run / "events.jsonl").read_bytes(), original)
+        self.assertNotEqual(stage.data_plane_path.stat().st_ino, self.plane.path.stat().st_ino)
 
     def test_allocation_absent_small_reused_and_actual_copy_failure_close(self):
         self._reject(how=True)

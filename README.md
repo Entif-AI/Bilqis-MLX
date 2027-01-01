@@ -321,7 +321,7 @@ npm run status -- --run-dir "$RUN_DIR"
 npm run dashboard -- --run-dir "$RUN_DIR" --once --atlas-details
 ~~~
 
-Do not hand-edit checkpoint state to bypass a failed preflight. The accepted generation, model, AdamW state, source identities, and receipts are one custody chain. The internal [run-scoped checkpoint clone contract](docs/specifications/bamf_run_scoped_checkpoint_clone.md) qualifies the B13 source-authority census, tensor-thin accepted-history and signed-correction journal source profiles, and independently bounded private native staging and cold-hydration fixtures for qualified source profiles. No external learner clone/import or experiment launch command is provided.
+Do not hand-edit checkpoint state to bypass a failed preflight. The accepted generation, model, AdamW state, source identities, and receipts are one custody chain. The internal [run-scoped checkpoint clone contract](docs/specifications/bamf_run_scoped_checkpoint_clone.md) qualifies the B13 source-authority census, tensor-thin accepted-history and signed-correction/rejection journal source profiles (including authenticated exact-miss availability), and independently bounded private native staging and cold-hydration fixtures for qualified source profiles. No external learner clone/import or experiment launch command is provided.
 
 Event-ledger indexing persists exact distinct event cardinality with its durable byte frontier; ordinary unchanged and append refreshes do not recount prior event rows. Existing data-plane databases upgrade automatically at open, with one-time count hydration per legacy frontier. No launch flags or learner checkpoint changes are required. See [event ledger index cardinality](docs/architecture/EVENT_LEDGER_CARDINALITY.md).
 

@@ -69,16 +69,16 @@ class NativeRejectionFixture:
         self.tip = read_protected_accepted_authority_tip("rejection-donor")
         self.plane = data_plane()
 
-    def _visit(self, parent, cap, *, bootstrap=False):
+    def _visit(self, parent, cap, *, bootstrap=False, grade="A"):
         school = SimpleNamespace(stage="RECOVERY_1", current_student=SimpleNamespace(
             sha256=candidate_identity_digest(parent.retained_state)))
         args = {"legacy_receipt": {"teacher": selection_teacher()}, "adaptation": adaptation(),
                 "prior_region": "legacy-region"} if bootstrap else {}
         return select_accepted_teacher_visit(self.run, historical_teacher_policy, school, random.Random(17), Settings(),
-            "factory/7", {}, "A", capability_id=cap, total_capabilities=20, **args)
+            "factory/7", {}, grade, capability_id=cap, total_capabilities=20, **args)
 
-    def _evidence(self, *, how=False):
-        visit, policy, _metadata = self._visit(self.parent, "A.REJECT")
+    def _evidence(self, *, how=False, capability="A.REJECT", grade="A"):
+        visit, policy, _metadata = self._visit(self.parent, capability, grade=grade)
         identity = visit.identity
         evidence = {"schema": "bilqis.bamf.c16.3-rejection/v2", "visit_id": identity.visit_id,
                     "teacher_visit": identity.to_record(), "capability": identity.capability_id,
@@ -117,6 +117,9 @@ class NativeRejectionFixture:
 
     def _reject(self, *, portable=True, how=False, **extra):
         evidence = self._evidence(how=how) | extra
+        return self._publish_rejection(evidence, portable=portable)
+
+    def _publish_rejection(self, evidence, *, portable=True):
         target = ("bilqis_mlx.runtime.bamf_bundle._darwin_salience_signer.read_host_system_source_authority_signer"
                   if portable else "bilqis_mlx.runtime.bamf_bundle.publication.events.try_issue_portable_rejection_authority")
         with patch(target, return_value=self.signer if portable else None):
