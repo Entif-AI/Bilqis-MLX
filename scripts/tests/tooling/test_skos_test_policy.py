@@ -191,5 +191,72 @@ class SkosTestPolicyTests(unittest.TestCase):
             self.assertTrue(all(shard for shard in first))
 
 
+    def test_expensive_determinism_file_is_partitioned_without_omissions(self):
+        from scripts.skos_policy.shard_targets import (DETERMINISM_TEST, resolve_targets)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = self._root(temporary)
+            (root / DETERMINISM_TEST).write_text("import unittest\n")
+            first = skos_test_policy.full_test_shards(root, 8)
+            self.assertEqual(first, skos_test_policy.full_test_shards(root, 8))
+            all_targets = tuple(target for shard in first for target in shard)
+            self.assertEqual(len(all_targets), len(set(all_targets)))
+            occurrences = []
+            ordinary = []
+            selected = []
+            expected = None
+            for shard in first:
+                paths, selections = resolve_targets(shard)
+                self.assertEqual(len(paths), len(set(paths)))
+                ordinary.extend(path for path in paths if path != DETERMINISM_TEST)
+                if DETERMINISM_TEST in selections:
+                    occurrences.append(shard)
+                    selection = selections[DETERMINISM_TEST]
+                    selected.extend(selection["selected"])
+                    if expected is not None:
+                        self.assertEqual(expected, selection["expected"])
+                    expected = selection["expected"]
+            self.assertEqual(len(occurrences), 2)
+            self.assertEqual(sorted(ordinary), sorted(
+                path for path in skos_test_policy.semantic_test_files(root)
+                if path != DETERMINISM_TEST))
+            self.assertEqual(sorted(selected), sorted(expected))
+            self.assertEqual(len(selected), 7)
+            self.assertEqual(len(selected), len(set(selected)))
+            one = skos_test_policy.full_test_shards(root, 1)[0]
+            paths, selections = resolve_targets(one)
+            self.assertEqual(paths.count(DETERMINISM_TEST), 1)
+            self.assertEqual(selections[DETERMINISM_TEST]["selected"], expected)
+
+    def test_split_and_whole_file_cannot_overlap(self):
+        from scripts.skos_policy.shard_targets import (DETERMINISM_TEST, resolve_targets)
+        with self.assertRaises(ValueError):
+            resolve_targets((DETERMINISM_TEST, DETERMINISM_TEST + "::repeat"))
+        with self.assertRaises(ValueError):
+            resolve_targets((DETERMINISM_TEST + "::unknown",))
+        with self.assertRaises(ValueError):
+            resolve_targets((DETERMINISM_TEST + "::repeat",) * 2)
+
+
+    def test_invalid_group_declaration_refuses_before_scheduling_or_resolution(self):
+        from unittest.mock import patch
+        from scripts.skos_policy import shard_targets
+
+        groups = shard_targets._DETERMINISM_GROUPS
+        invalid = (
+            (groups[0], groups[0]),
+            (groups[0], ("other", 1, groups[0][2])),
+            (("other", 0, groups[0][2]),),
+            (("other", 1, ()),),
+        )
+        for candidate in invalid:
+            with self.subTest(candidate=candidate), patch.object(
+                    shard_targets, "_DETERMINISM_GROUPS", candidate):
+                with self.assertRaises(ValueError):
+                    shard_targets.weighted_targets(Path("."), (shard_targets.DETERMINISM_TEST,))
+                with self.assertRaises(ValueError):
+                    shard_targets.resolve_targets((shard_targets.DETERMINISM_TEST + "::repeat",))
+
+
 if __name__ == "__main__":
     unittest.main()

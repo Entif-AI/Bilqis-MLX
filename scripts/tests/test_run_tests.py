@@ -1,5 +1,6 @@
 import importlib.util
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -248,6 +249,85 @@ class RunTestsTests(unittest.TestCase):
         self.assertEqual(result.testsRun, 3)
         self.assertFalse(result.errors)
         self.assertFalse(result.failures)
+
+
+    def test_exact_path_case_selection_preserves_native_identity_and_setup(self):
+        runner = _runner_module()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            path = root / "test_selection_probe.py"
+            self.addCleanup(sys.modules.pop, runner._module_name(path, root), None)
+            log = root / "calls.txt"
+            path.write_text(
+                "import unittest\nfrom pathlib import Path\n"
+                f"log = Path({str(log)!r})\n"
+                "def record(s):\n    with log.open('a') as f: f.write(s + '\\n')\n"
+                "class Probe(unittest.TestCase):\n"
+                "    @classmethod\n    def setUpClass(cls): record('setup')\n"
+                "    def test_a(self): record(self.id())\n"
+                "    def test_b(self): record(self.id())\n")
+            expected = ["Probe.test_a", "Probe.test_b"]
+            for selected in (["Probe.test_a"], ["Probe.test_b"], expected):
+                with self.subTest(selected=selected):
+                    log.unlink(missing_ok=True)
+                    output = io.StringIO()
+                    result_code = runner.main(
+                        [str(path), "--file-cases-json", json.dumps({
+                            str(path): {"expected": expected, "selected": selected}})],
+                        root=root, stream=output)
+                    self.assertEqual(result_code, 0, output.getvalue())
+                    self.assertEqual(log.read_text().splitlines(), ["setup", *(
+                        runner._module_name(path, root) + "." + case for case in selected)])
+
+    def test_selection_refuses_stale_duplicate_unknown_or_empty_discovery(self):
+        runner = _runner_module()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            path = root / "test_stale_selection_probe.py"
+            self.addCleanup(sys.modules.pop, runner._module_name(path, root), None)
+            path.write_text("import unittest\nclass Probe(unittest.TestCase):\n"
+                            "    def test_a(self): pass\n"
+                            "    def test_b(self): pass\n")
+            cases = [
+                (["Probe.test_a"], ["Probe.test_a"]),
+                (["Probe.test_a", "Probe.test_b", "Probe.test_c"], ["Probe.test_a"]),
+                (["Probe.test_a", "Probe.test_b", "Probe.test_a"], ["Probe.test_a"]),
+                (["Probe.test_a", "Probe.test_b"], ["Probe.test_c"]),
+                (["Probe.test_a", "Probe.test_b"], ["Probe.test_a", "Probe.test_a"]),
+                (["Probe.test_a", "Probe.test_b"], []),
+            ]
+            for expected, selected in cases:
+                with self.subTest(expected=expected, selected=selected):
+                    result = runner.main([str(path), "--file-cases-json", json.dumps({
+                        str(path): {"expected": expected, "selected": selected}})],
+                        root=root, stream=io.StringIO())
+                    self.assertNotEqual(result, 0)
+            output = io.StringIO()
+            result = runner.main([str(path), "--file-cases-json", json.dumps({
+                str(root/"test_other.py"): {"expected": ["Probe.test_a"], "selected": ["Probe.test_a"]}})],
+                root=root, stream=output)
+            self.assertNotEqual(result, 0)
+
+
+    def test_exact_selection_refuses_duplicate_native_cases_and_import_failure(self):
+        runner = _runner_module()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            for basename, source in (
+                ("test_duplicate_native.py",
+                 "import unittest\nclass Probe(unittest.TestCase):\n"
+                 "    def test_a(self): pass\n"
+                 "def load_tests(loader, tests, pattern):\n"
+                 "    return unittest.TestSuite([Probe('test_a'), Probe('test_a')])\n"),
+                ("test_import_failure.py", "raise RuntimeError('import failed')\n"),
+            ):
+                path = root / basename
+                self.addCleanup(sys.modules.pop, runner._module_name(path, root), None)
+                path.write_text(source)
+                result = runner.main([str(path), "--file-cases-json", json.dumps({
+                    str(path): {"expected": ["Probe.test_a"], "selected": ["Probe.test_a"]}})],
+                    root=root, stream=io.StringIO())
+                self.assertNotEqual(result, 0)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 try:
+    from .skos_policy.shard_targets import resolve_targets
     from .skos_policy import (
         BUNDLE_PATHS,
         CANARY_TESTS,
@@ -33,6 +34,7 @@ try:
         write_receipt,
     )
 except ImportError:  # direct script execution
+    from skos_policy.shard_targets import resolve_targets
     from skos_policy import (
         BUNDLE_PATHS,
         CANARY_TESTS,
@@ -81,8 +83,10 @@ def _emit(plan_value: TestPlan, *, github_output: Path | None = None) -> None:
 def _run_tests(root: Path, tests: tuple[str, ...]) -> int:
     if not tests:
         return 0
+    files, selections = resolve_targets(tests)
+    selection_args = ["--file-cases-json", json.dumps(selections)] if selections else []
     return subprocess.run(
-        [sys.executable, "-B", "scripts/run_tests.py", *tests],
+        [sys.executable, "-B", "scripts/run_tests.py", *selection_args, *files],
         cwd=root,
         check=False,
     ).returncode
