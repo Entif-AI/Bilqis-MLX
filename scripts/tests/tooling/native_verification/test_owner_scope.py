@@ -78,6 +78,27 @@ class OwnerScopeSourceTests(unittest.TestCase):
             self.assertTrue(projection.prepare(root, next_group, profile=C08))
             self.assertNotEqual(projection.validate_projection(root, next_group, profile=C08), old)
 
+    def test_existing_dangling_link_is_not_an_omitted_owner_alias(self):
+        with TemporaryDirectory() as directory:
+            base = Path(directory).resolve()
+            root = base / "checkout"
+            root.mkdir()
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "historic-link").symlink_to("missing.py")
+            target = root / CLONE / "perfect_skip_source.py"
+            target.parent.mkdir(parents=True)
+            target.write_text("private")
+            def commit():
+                subprocess.run(["git", "add", "."], cwd=root, check=True)
+                subprocess.run(["git", "-c", "user.name=Fixture", "-c",
+                                "user.email=fixture@example.invalid", "commit", "-qm", "fixture"],
+                               cwd=root, check=True)
+            commit()
+            self.assertTrue(projection.prepare(root, base / "scope", profile=C08))
+            (root / "hidden-alias").symlink_to(target.relative_to(root))
+            commit()
+            self.assertFalse(projection.prepare(root, base / "alias", profile=C08))
+
     def test_journey_omits_unrelated_owners_but_retains_shared_production(self):
         from scripts.quality.native_verification.owner_scopes import JOURNEY_PROFILE
         self.assertTrue(projection._excluded(f"{TESTS}/study/test_study_learning_step.py",
