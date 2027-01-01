@@ -138,12 +138,14 @@ def execution_identity(root: Path, check: str, command: list[str], *,
         os.environ.get("RUNNER_OS"), os.environ.get("RUNNER_ARCH"),
     )
     editable = _editable_metadata(source)
-    environment = fingerprint(*platform_values, packages, _configuration(), editable)
+    configuration = _configuration()
+    environment = fingerprint(*platform_values, packages, configuration, editable)
     if components is not None and installed_components:
         components.update(source_mode="full" if source == root else source_profile,
                           source=frontier, command=fingerprint(command),
                           platform_image=fingerprint(*platform_values),
                           editable_metadata=fingerprint(editable), environment=environment,
+                          included_configuration=fingerprint(configuration),
                           **installed_components)
     print(f"VERIFICATION_IDENTITY check={check} source={frontier} "
           f"environment={environment}", flush=True)

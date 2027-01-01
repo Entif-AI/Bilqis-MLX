@@ -28,6 +28,7 @@ class OwnerScopeSourceTests(unittest.TestCase):
             "lib/ithkuil/tests/test_semantic.py",
             "docs/specifications/bamf_run_scoped_checkpoint_clone.md",
             "scripts/quality/ci_checks.sh",
+            "bilqis_mlx/runtime/tests/operator/pre_neural/test_pre_neural_journey.py",
         )
         retained = (
             f"{CLONE}/__init__.py", f"{CLONE}/payload.py",
@@ -110,6 +111,9 @@ class OwnerScopeSourceTests(unittest.TestCase):
         self.assertFalse(projection._excluded(
             "bilqis_mlx/runtime/tests/operator/pre_neural/test_pre_neural_journey.py",
             JOURNEY_PROFILE))
+        self.assertTrue(projection._excluded(
+            "bilqis_mlx/runtime/tests/batch/factory/training/test_factory_training_microbatch.py",
+            JOURNEY_PROFILE))
 
 
 class OwnerOrchestrationTests(unittest.TestCase):
@@ -164,6 +168,41 @@ class OwnerOrchestrationTests(unittest.TestCase):
         guard.refuse.reset_mock()
         guard._owner_child("/usr/bin/python3", ("/usr/bin/python3", "-c", "pass"), None)
         guard.refuse.assert_called_once_with("unqualified-owner-child")
+
+    def test_journey_builder_only_allows_exact_guarded_child(self):
+        import sys
+        from unittest.mock import Mock
+        from scripts.quality.native_verification.owner_scopes import JOURNEY_PROFILE
+        from scripts.quality.native_verification.safety_guard import _SourceGuard
+        guard = _SourceGuard.__new__(_SourceGuard)
+        guard.profile = JOURNEY_PROFILE
+        guard.group = Path.cwd()
+        guard.refuse = Mock()
+        guard._builder_environment_current = Mock(return_value=True)
+        guard._owner_child(sys.executable, guard._guarded_builder_argv(), None)
+        guard.refuse.assert_not_called()
+        guard._owner_child(sys.executable, (sys.executable, "-c", "pass"), None)
+        guard.refuse.assert_called_once_with("unqualified-owner-child")
+        guard.refuse.reset_mock()
+        guard._builder_environment_current.return_value = False
+        guard._owner_child(sys.executable, guard._guarded_builder_argv(), None)
+        guard.refuse.assert_called_once_with("unqualified-owner-child")
+
+    def test_named_configuration_diagnostics_remain_aggregate_and_backward_compatible(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from scripts.quality import run_verified as verified
+        old = {"schema": 1, "source_mode": "full"} | {
+            name: "a" * 64 for name in verified._COMPONENT_DIGESTS}
+        current = old | {"schema": 2, "included_configuration": "b" * 64}
+        self.assertTrue(verified._valid_components(old))
+        self.assertTrue(verified._valid_components(current))
+        self.assertFalse(verified._valid_components(current | {"SECRET": "value"}))
+        output = StringIO()
+        with redirect_stdout(output):
+            verified._report_current_components("native-study", current)
+        self.assertIn("included_configuration=" + "b" * 64, output.getvalue())
+        self.assertNotIn("SECRET", output.getvalue())
 
     def test_scope_entrypoint_does_not_accept_wrong_contract(self):
         import os

@@ -288,8 +288,11 @@ class PreNeuralJourneySupport(MixedWitnessSupport):
                     self.run)))
         return stack
 
+    def historical_release_for_case(self):
+        return historical_school_release()
+
     def exercise_journey(self):
-        self.current, self.parent_graph = historical_school_release()
+        self.current, self.parent_graph = self.historical_release_for_case()
         snapshot = portable_atlas_snapshot()
         schema, features, atlas_selection = journey_source(snapshot)
         with wide_shape_patch(len(snapshot.abi_entries)):

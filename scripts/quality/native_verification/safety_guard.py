@@ -8,11 +8,14 @@ import os
 from pathlib import Path
 import stat
 import shutil
+import subprocess
 import sys
+import tempfile
 from functools import wraps
 
 from ..verification_projection import SAFETY_PROFILE, _excluded
-from .owner_scopes import OWNER_PROFILES, marker_name
+from .owner_scopes import (OWNER_PROFILES, JOURNEY_PROFILE, JOURNEY_BUILDER, BUILDER_PATH,
+                           OWNER_ENTRYPOINT, marker_name)
 
 
 _PROFILE = SAFETY_PROFILE
@@ -177,12 +180,39 @@ class _SourceGuard:
         if path.is_relative_to(self.group):
             self._check_relative(path, directory)
 
-    def _owner_child(self, executable, argv, environment):
+    def _builder_environment_current(self, env):
+        if env is None:
+            env = os.environ
+        keys = ("BILQIS_READINESS_SOURCE", "BILQIS_NATIVE_SAFETY_PROFILE",
+                "BILQIS_NATIVE_SAFETY_ORIGINAL_SOURCE", "BILQIS_NATIVE_SAFETY_VIOLATION",
+                "BILQIS_NATIVE_SAFETY_BLOCKED_DIRECTORIES", "GITHUB_WORKSPACE",
+                "GIT_DIR", "GIT_WORK_TREE")
+        if any(env.get(key) != os.environ.get(key) for key in keys):
+            return False
+        if any(env.get(key) for key in ("PYTHONPATH", "PYTHONHOME", "PYTHONOPTIMIZE")):
+            return False
+        output = env.get("BILQIS_CURRICULUM_FRONTIER_OUT")
+        if not output or not Path(output).is_absolute():
+            return False
+        target = Path(output).resolve()
+        return (target.is_relative_to(Path(tempfile.gettempdir()).resolve())
+                and not any(target.is_relative_to(path) for path in (*self.forbidden, self.group)))
+
+    def _guarded_builder_argv(self):
+        return (sys.executable, "-B", "-m", OWNER_ENTRYPOINT, JOURNEY_BUILDER)
+
+    def _owner_child(self, executable, argv, environment, cwd=None):
         # New owner scopes do not allow arbitrary uninstrumented interpreters
-        # to observe absent source. The only admitted child reads are native
-        # OS resource facts, not repository contents.
+        # to observe absent source. The only admitted external child reads are
+        # native OS resource facts; the journey's exact source builder is
+        # explicitly re-entered with this guard active.
         command = tuple(os.fsdecode(item) for item in argv) if isinstance(argv, (list, tuple)) else ()
         name = os.fsdecode(executable) if isinstance(executable, (str, bytes, os.PathLike)) else ""
+        if (self.profile == JOURNEY_PROFILE and name == sys.executable
+                and command == self._guarded_builder_argv()
+                and (cwd is None or Path(cwd).resolve() == self.group)
+                and self._builder_environment_current(environment)):
+            return
         path = (environment or os.environ).get("PATH")
         if ((name == "/usr/bin/hdiutil" and command == (name, "info", "-plist"))
                 or (name in ("ps", "/bin/ps") and command == (name, "-axo", "pid=,ppid=")
@@ -190,10 +220,28 @@ class _SourceGuard:
             return
         self.refuse("unqualified-owner-child")
 
+    def _wrap_owner_builder(self):
+        original = subprocess.Popen.__init__
+
+        @wraps(original)
+        def guarded(process, args, *positional, **kwargs):
+            original_argv = (sys.executable, str(self.group / BUILDER_PATH))
+            if isinstance(args, (list, tuple)) and tuple(args) == original_argv:
+                # Preserve the actual production caller and all process
+                # arguments, substituting only the guarded interpreter entry.
+                if (positional or kwargs.get("shell") or kwargs.get("executable")
+                        or (kwargs.get("cwd") is not None
+                            and Path(kwargs["cwd"]).resolve() != self.group)
+                        or not self._builder_environment_current(kwargs.get("env"))):
+                    self.refuse("unqualified-owner-builder")
+                args = list(self._guarded_builder_argv())
+            return original(process, args, *positional, **kwargs)
+        subprocess.Popen.__init__ = guarded
+
     def audit(self, event, args):
         if self.profile in OWNER_PROFILES:
             if event == "subprocess.Popen":
-                self._owner_child(args[0], args[1], args[3])
+                self._owner_child(args[0], args[1], args[3], args[2])
             elif event == "os.posix_spawn":
                 self._owner_child(args[0], args[1], args[2])
             elif event in ("os.exec", "os.fork", "os.forkpty", "os.system"):
@@ -218,6 +266,8 @@ class _SourceGuard:
         for name in ("stat", "lstat", "access", "readlink", "open"):
             setattr(os, name, self.wrap(getattr(os, name)))
         sys.addaudithook(self.audit)
+        if self.profile == JOURNEY_PROFILE:
+            self._wrap_owner_builder()
 
 
 def enforce_if_scoped() -> None:

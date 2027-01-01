@@ -14,7 +14,12 @@ native_original() {
   local check="$1"
   shift
   if [[ "${BILQIS_LOCAL_CI:-0}" == 1 ]]; then
-    test_python "$@"
+    if [[ "${1:-}" == -m && "${2:-}" == unittest ]] && \
+       python3 -B -c 'import sys; raise SystemExit(sys.version_info < (3, 12))'; then
+      test_python -m unittest --durations 0 "${@:3}"
+    else
+      test_python "$@"
+    fi
   else
     python3 -B -m scripts.quality.run_verified --check "$check" --full-source -- python3 -B -m scripts.quality.native_verification.result "$@"
   fi

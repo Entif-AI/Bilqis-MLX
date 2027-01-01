@@ -9,6 +9,9 @@ from types import MappingProxyType
 
 MICROBATCH_PROFILE = "native-microbatch-clone-isolated/v1"
 JOURNEY_PROFILE = "bamf-readiness-journey-isolated/v1"
+JOURNEY_BUILDER = "journey-frontier-builder"
+BUILDER_PATH = "lib/ithkuil/src/build_curriculum_frontier.py"
+OWNER_ENTRYPOINT = "scripts.quality.native_verification.owner_entrypoint"
 
 _CLONE = "bilqis_mlx/runtime/_custody/bamf_bundle/publication/clone"
 _STUDY = "bilqis_mlx/runtime/_custody/bamf_bundle/publication/study"
@@ -63,6 +66,9 @@ def omitted_owner_path(path: str, profile: str) -> bool:
     if path in (*PRIVATE_TEST_FILES, *PRIVATE_HISTORY_FILES, *PRIVATE_STUDY_FILES,
                 *NONEXECUTED_OWNER_DOCS):
         return True
+    other_owner = ("bilqis_mlx/runtime/tests/operator/pre_neural"
+                   if profile == MICROBATCH_PROFILE else
+                   "bilqis_mlx/runtime/tests/batch/factory")
     return path.endswith(".py") and any(
         path.startswith(directory + "/") for directory in (
-            *PRIVATE_TEST_DIRS, *PRIVATE_STUDY_DIRS, *UNRELATED_TEST_DIRS))
+            *PRIVATE_TEST_DIRS, *PRIVATE_STUDY_DIRS, *UNRELATED_TEST_DIRS, other_owner))

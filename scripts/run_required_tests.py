@@ -50,7 +50,8 @@ def main(argv=None, *, root: Path | None = None, stream=None, exact_pass=False) 
             print("REQUIRED_TESTS_EMPTY", file=stream)
             return 2
         expected = suite.countTestCases()
-        result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
+        timing = {"durations": 0} if sys.version_info >= (3, 12) else {}
+        result = unittest.TextTestRunner(stream=stream, verbosity=2, **timing).run(suite)
         run_tests._print_totals(result, stream)
         if result.skipped:
             print(

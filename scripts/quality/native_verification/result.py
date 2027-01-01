@@ -24,7 +24,8 @@ def _write_witness(tests: int) -> None:
 
 def _unittest(arguments) -> int:
     # Same default loader/runner and exit semantics as python -m unittest.
-    result = unittest.main(module=None, argv=["unittest", *arguments], exit=False).result
+    timing = ["--durations", "0"] if sys.version_info >= (3, 12) else []
+    result = unittest.main(module=None, argv=["unittest", *timing, *arguments], exit=False).result
     if (result.wasSuccessful() and result.testsRun > 0 and not result.skipped
             and not result.expectedFailures and not result.unexpectedSuccesses):
         _write_witness(result.testsRun)
