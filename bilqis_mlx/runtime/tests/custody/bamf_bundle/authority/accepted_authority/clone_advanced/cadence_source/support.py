@@ -24,7 +24,10 @@ from bilqis_mlx.runtime.tests.custody.data_plane.inspection.test_quiescent_reade
 
 def assert_initial_cadence_source(case, active, release, numerical_identity):
     """Proof on one real synthetic B13/BOOTSTRAP/initial cadence source."""
-    run = case.run
+    # macOS hosted TMPDIR can reach the owned fixture through /var → /private/var.
+    root = case.root.resolve(strict=True)
+    run = case.run.resolve(strict=True)
+    case.assertEqual(run.parent, root)
     tip = read_protected_accepted_authority_tip(active.run_id)
     cadence = read_current_cadence(run)
     case.assertEqual(cadence.revision, 0)
@@ -46,11 +49,11 @@ def assert_initial_cadence_source(case, active, release, numerical_identity):
         if isinstance(path, (str, Path)) and Path(path).suffix == ".safetensors":
             case.fail("initial cadence source inspection opened tensor content")
         return original_os_open(path, *args, **kwargs)
-    def inspect(**overrides):
+    def inspect(*, source_run=run, **overrides):
         with (case.host_registry(),
               patch.object(DataPlane, "require_file_object", side_effect=AssertionError("tensor hydrate")),
               patch.object(Path, "open", forbid_tensor), patch.object(os, "open", forbid_os_tensor)):
-            return inspect_quiescent_initial_cadence_source(run, case.root / "plane.sqlite3", **(params | overrides))
+            return inspect_quiescent_initial_cadence_source(source_run, root / "plane.sqlite3", **(params | overrides))
     witness = inspect()
     case.assertEqual((witness.genesis_manifest_sha256, witness.genesis_checkpoint_sha256),
                      (tip.manifest_sha256, tip.digest))
@@ -76,6 +79,15 @@ def assert_initial_cadence_source(case, active, release, numerical_identity):
         inspect(max_cadence_states=0)
     with case.assertRaisesRegex(QuiescentDataPlaneReadError, "METADATA_OUT_OF_BOUNDS"):
         inspect(max_metadata_bytes=16)
+    alias = root / "aliased-run"
+    alias.symlink_to(run, target_is_directory=True)
+    try:
+        with case.assertRaises(BilqisError) as refused:
+            inspect(source_run=alias)
+        case.assertEqual(refused.exception.context["reason"],
+                         "BAMF_OPERATOR_EXISTING_READ_LOCK_REQUIRED")
+    finally:
+        alias.unlink()
     case.assertEqual(_fingerprint(case.root), before)
     _original_negative_controls(case, inspect, active, cadence, tip, release, witness)
     # The deliberate synthetic corruptions changed selected file timestamps;
