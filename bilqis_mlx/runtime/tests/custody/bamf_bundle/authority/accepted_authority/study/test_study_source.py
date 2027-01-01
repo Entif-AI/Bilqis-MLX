@@ -130,14 +130,15 @@ class NumericalStudySourceTests(CloneFixture, TestCase):
                 self.tip = read_protected_accepted_authority_tip("donor")
             with bamf_operator_lock(self.run) as owner, patch.object(
                     study, "accepted_generation", wraps=study.accepted_generation) as hydrate, patch.object(
-                    study, "optimizer_snapshot_digest", wraps=study.optimizer_snapshot_digest) as raw:
+                    study, "_candidate_and_optimizer_snapshot_digests",
+                    wraps=study._candidate_and_optimizer_snapshot_digests) as numerical_proof:
                 for expected_calls in (1, 2):
                     with self._qualify(owner) as (witness, token):
                         self.assertEqual(witness.generation, generation)
                         self.assertEqual(study.require_current_study_source(token), witness)
                         self.assertEqual(study.require_current_study_source(token), witness)
                     self.assertEqual(hydrate.call_count, expected_calls)
-                    self.assertEqual(raw.call_count, expected_calls)
+                    self.assertEqual(numerical_proof.call_count, expected_calls)
 
     @contextmanager
     def _refuse_live_drift(self):

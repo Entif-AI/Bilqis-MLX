@@ -15,7 +15,8 @@ from bilqis_mlx.learning.atlas_engram_transaction import MotifAllocationSnapshot
 from bilqis_mlx.learning.atlas_plasticity import IdentityRowAge, PlasticityPolicy
 from bilqis_mlx.runtime.atlas_optimizer import AdamWStateTree
 from bilqis_mlx.runtime.model_topology_v2 import GenerationExtents, ModelTopologySpecV2
-from bilqis_mlx.learning._atlas_candidate.identity import candidate_identity_digest
+from bilqis_mlx.learning._atlas_candidate.identity import candidate_identity_digest, optimizer_snapshot_digest, LEGACY_IDENTITY_SCHEME
+from bilqis_mlx.learning._atlas_candidate import identity_binding as pairing
 from bilqis_mlx.learning._atlas_candidate.identity_binding import (
     _reset_candidate_identity_metrics_for_tests,
     bind_candidate_identity, bind_candidate_identity_or_fallback,
@@ -53,6 +54,36 @@ def _state():
 class CandidateIdentityBindingTests(TestCase):
     def setUp(self):
         _reset_candidate_identity_metrics_for_tests()
+
+    def test_native_bound_raw_dual_proof_keeps_guard_and_fresh_stream(self):
+        value, topology, extents = _state()
+        binding = bind_candidate_identity(value, topology, extents)
+        with patch.object(pairing, "candidate_identity_digest", wraps=candidate_identity_digest) as canonical, patch.object(
+                pairing, "optimizer_snapshot_digest", wraps=optimizer_snapshot_digest) as raw:
+            actual = pairing._candidate_and_optimizer_snapshot_digests(value)
+        self.assertEqual(actual, (binding.digest, binding.digest))
+        canonical.assert_not_called()
+        raw.assert_called_once_with(value.optimizer, value.optimizer_step)
+        with patch.object(pairing, "optimizer_snapshot_digest", return_value="0"*64), self.assertRaises(BilqisError):
+            pairing._candidate_and_optimizer_snapshot_digests(value)
+
+    def test_native_bound_legacy_dual_proof_preserves_distinct_raw(self):
+        value, topology, extents = _state()
+        object.__setattr__(value, "identity_scheme", LEGACY_IDENTITY_SCHEME)
+        binding = bind_candidate_identity(value, topology, extents)
+        expected_raw = optimizer_snapshot_digest(value.optimizer, value.optimizer_step)
+        with patch.object(pairing, "optimizer_snapshot_digest", wraps=optimizer_snapshot_digest) as raw:
+            self.assertEqual(pairing._candidate_and_optimizer_snapshot_digests(value), (binding.digest, expected_raw))
+        self.assertNotEqual(binding.digest, expected_raw)
+        raw.assert_called_once_with(value.optimizer, value.optimizer_step)
+
+    def test_native_bound_dual_proof_refuses_guard_drift_before_stream(self):
+        value, topology, extents = _state()
+        bind_candidate_identity(value, topology, extents)
+        object.__setattr__(value, "optimizer_step", value.optimizer_step + 1)
+        with patch.object(pairing, "optimizer_snapshot_digest") as raw, self.assertRaises(BilqisError):
+            pairing._candidate_and_optimizer_snapshot_digests(value)
+        raw.assert_not_called()
 
     def test_first_bind_hashes_once_and_require_reuses_without_hashing(self):
         state, topology, extents = _state()

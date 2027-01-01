@@ -7,8 +7,7 @@ import shutil
 import stat
 
 from bilqis_mlx.data_plane import SHA256_HEX_LENGTH, data_plane, default_path
-from bilqis_mlx.learning._atlas_candidate.identity import optimizer_snapshot_digest
-from bilqis_mlx.learning.atlas_acceptance import candidate_identity_digest
+from bilqis_mlx.learning._atlas_candidate.identity_binding import _candidate_and_optimizer_snapshot_digests
 from bilqis_mlx.runtime.disk import assert_headroom
 from bilqis_mlx.runtime.disk_budget import bounded_disk_location
 
@@ -107,8 +106,7 @@ def _require_private_seed_layout(stage, witness, *, opened=False, panel_stage=No
 
 def _require_exact_numeric_state(student, witness):
     state = student.retained_state
-    numerical_digest = candidate_identity_digest(state)
-    optimizer_digest = optimizer_snapshot_digest(state.optimizer, state.optimizer_step)
+    numerical_digest, optimizer_digest = _candidate_and_optimizer_snapshot_digests(state)
     if (student.run_id != witness.run_id or student.generation != witness.generation
             or student.parent_manifest_sha256 != witness.parent_manifest_sha256
             or student.run_identity is None or student.run_identity.digest != witness.run_identity_sha256

@@ -16,8 +16,7 @@ import threading
 from weakref import WeakKeyDictionary
 
 from bilqis_mlx.data_plane import DataPlane, bind_existing_source_data_plane
-from bilqis_mlx.learning._atlas_candidate.identity import optimizer_snapshot_digest
-from bilqis_mlx.learning.atlas_acceptance import candidate_identity_digest
+from bilqis_mlx.learning._atlas_candidate.identity_binding import _candidate_and_optimizer_snapshot_digests
 from bilqis_mlx.runtime.bamf_operator.locking import bamf_operator_lock_covers
 
 from ...feature.acceptance import accepted_binding_for_manifest, accepted_generation, parent_acceptance_anchor_from_manifest
@@ -117,8 +116,7 @@ def _numerical_witness(run_dir, checkpoint, source_plane, selected):
     if binding.candidate_identity_sha256 != checkpoint.candidate_identity_sha256:
         invalid("BAMF_STUDY_SOURCE_NUMERICAL_IDENTITY_DRIFT")
     state = student.retained_state
-    numerical = candidate_identity_digest(state)
-    raw_optimizer = optimizer_snapshot_digest(state.optimizer, state.optimizer_step)
+    numerical, raw_optimizer = _candidate_and_optimizer_snapshot_digests(state)
     if _source_registry_digest(run_dir, student.correction_frontier) != checkpoint.source_authority_registry_sha256:
         invalid("BAMF_STUDY_SOURCE_NUMERICAL_IDENTITY_DRIFT")
     tensors = tuple(item for item in selected if item.role == "data-file-object")

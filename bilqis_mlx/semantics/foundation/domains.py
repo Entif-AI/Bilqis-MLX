@@ -18,15 +18,28 @@ from .laws import SourceLocator
 
 
 def contract_digest(value) -> str:
+    def canonical_mapping(item):
+        if any(type(key) is not str for key in item):
+            raise TypedError("DOMAIN_CONTRACT_MAPPING_KEY_NOT_TEXT")
+        return {key: canonical(item[key]) for key in item}
+
     def canonical(item):
+        # Exact built-ins cannot be Enum/dataclass subclasses. Avoid repeated
+        # generic metadata dispatch on the ordinary source-contract wire.
+        kind = type(item)
+        if ((kind is str or kind is bool or kind is int or item is None)
+                and not isinstance(item, Mapping)):
+            return item
+        if ((kind is tuple or kind is list) and not isinstance(item, Mapping)):
+            return [canonical(child) for child in item]
+        if kind is dict:
+            return canonical_mapping(item)
         if isinstance(item, Enum):
             return canonical(item.value)
         if is_dataclass(item) and not isinstance(item, type):
             return {field.name: canonical(getattr(item, field.name)) for field in fields(item)}
         if isinstance(item, Mapping):
-            if any(type(key) is not str for key in item):
-                raise TypedError("DOMAIN_CONTRACT_MAPPING_KEY_NOT_TEXT")
-            return {key: canonical(item[key]) for key in item}
+            return canonical_mapping(item)
         if isinstance(item, (tuple, list)):
             return [canonical(child) for child in item]
         if item is None or type(item) in (str, bool, int):

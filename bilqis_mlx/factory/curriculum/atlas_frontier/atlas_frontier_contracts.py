@@ -25,19 +25,27 @@ def _fail(reason: str) -> None:
 
 
 def _canonical(value: object) -> object:
-    if type(value) in (str, int, bool) or value is None:
+    kind = type(value)
+    if kind in (str, int, bool) or value is None:
         return value
-    if isinstance(value, Enum):
-        return _canonical(value.value)
-    if type(value) is tuple:
+    if kind is tuple:
         return [_canonical(item) for item in value]
-    if type(value) is dict:
+    if kind is dict:
         if any(type(key) is not str for key in value):
             _fail("BAMF_PLANNER_SNAPSHOT_NONCANONICAL")
         return {key: _canonical(item) for key, item in value.items()}
+    if isinstance(value, Enum):
+        return _canonical(value.value)
     if is_dataclass(value) and not isinstance(value, type):
-        return {field.name: _canonical(getattr(value, field.name))
-                for field in fields(value)}
+        # Dense coverage records are usually scalars. Still inspect the live
+        # field layout of every record and recurse for any nonprimitive value.
+        result = {}
+        for field in fields(value):
+            item = getattr(value, field.name)
+            item_kind = type(item)
+            result[field.name] = (item if item_kind is str or item_kind is int
+                                  or item_kind is bool or item is None else _canonical(item))
+        return result
     _fail("BAMF_PLANNER_SNAPSHOT_NONCANONICAL")
 
 

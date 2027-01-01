@@ -1,5 +1,7 @@
 """A09.1a snapshot state, evidence, and identity invariants."""
-from dataclasses import replace
+from dataclasses import asdict, replace
+import hashlib
+import json
 import unittest
 
 from bilqis_mlx.errors import BilqisError
@@ -11,6 +13,33 @@ from bilqis_mlx.factory.tests.curriculum.frontier.test_atlas_frontier import (
 
 
 class AtlasFrontierSnapshotStateTests(unittest.TestCase):
+    def test_snapshot_wire_and_row_mutation_remain_independent(self):
+        candidate = _candidate()
+        frontier, policy = _rights()
+        snapshot = _build_snapshot(candidate, frontier, policy, budget=PlannerBudget(10, 100, 1000))
+        # Independent dataclass-to-JSON oracle for these exact source rows.
+        expected = asdict(snapshot)
+        def wire(value):
+            return (json.dumps(value, sort_keys=True, separators=(",", ":"),
+                               ensure_ascii=False, allow_nan=False) + "\n").encode()
+        self.assertEqual(snapshot.canonical_bytes(), wire(expected))
+        expected.pop("snapshot_sha256")
+        self.assertEqual(snapshot.snapshot_sha256, hashlib.sha256(wire(expected)).hexdigest())
+        for row, field in ((snapshot.source_held_rows[0], "reason_code"),
+                           (snapshot.coverage_rows[0], "reason")):
+            prior = getattr(row, field)
+            try:
+                object.__setattr__(row, field, "changed-source-evidence")
+                with self.assertRaises(BilqisError):
+                    snapshot.verify()
+                object.__setattr__(row, field, 1.25)
+                with self.assertRaises(BilqisError) as refused:
+                    snapshot.canonical_bytes()
+                self.assertEqual(refused.exception.context["reason"], "BAMF_PLANNER_SNAPSHOT_NONCANONICAL")
+            finally:
+                object.__setattr__(row, field, prior)
+            snapshot.verify()
+
     def test_held_and_unimplemented_are_distinct_and_grade_neutral(self):
         candidate = _candidate()
         frontier, policy = _rights()

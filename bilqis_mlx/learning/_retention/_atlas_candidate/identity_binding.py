@@ -9,7 +9,9 @@ from bilqis_mlx.profiling import diagnostic_clock as perf_counter
 import weakref
 
 from .common import invalid
-from .identity import candidate_identity_digest
+from .identity import (
+    RAW_IDENTITY_SCHEME, candidate_identity_digest, optimizer_snapshot_digest, require_identity_scheme,
+)
 from .identity_guard import (
     binding_supported as candidate_identity_binding_supported,
     current_capability, guard_intact, numerical_witnesses, protect_state_storage,
@@ -282,6 +284,36 @@ def candidate_identity_for_canonical_consumer(state) -> str:
         return require_candidate_identity_binding(
             state, binding.topology_digest, binding.extents_digest, binding).digest
     return candidate_identity_digest(state)
+
+
+def _candidate_and_optimizer_snapshot_digests(state) -> tuple[str, str]:
+    """Fresh dual numerical proof at one owner boundary, never a cache.
+
+    A raw-v2 candidate identity is the raw optimizer byte stream. An existing
+    live binding still requires independent guard validation and a fresh raw
+    comparison. Historical hex-json identity remains a separate stream.
+    """
+    optimizer, step, scheme = state.optimizer, state.optimizer_step, state.identity_scheme
+    if type(step) is not int or type(scheme) is not str:
+        invalid()
+    require_identity_scheme(scheme)
+    binding = candidate_identity_binding_for_state(state)
+
+    def require_current_state():
+        if (state.optimizer is not optimizer or type(state.optimizer_step) is not int
+                or state.optimizer_step != step or type(state.identity_scheme) is not str
+                or state.identity_scheme != scheme):
+            invalid()
+
+    numerical = binding.digest if binding is not None else candidate_identity_digest(state)
+    require_current_state()
+    raw = (numerical if binding is None and scheme == RAW_IDENTITY_SCHEME
+           else optimizer_snapshot_digest(optimizer, step))
+    require_current_state()
+    if (candidate_identity_binding_for_state(state) is not binding
+            or (scheme == RAW_IDENTITY_SCHEME and numerical != raw)):
+        invalid()
+    return numerical, raw
 
 
 def candidate_identity_metrics_snapshot() -> dict:

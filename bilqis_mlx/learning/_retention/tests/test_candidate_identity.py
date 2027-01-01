@@ -12,7 +12,9 @@ from unittest.mock import patch
 
 import numpy as np
 
+from bilqis_mlx.errors import BilqisError
 from bilqis_mlx.learning.atlas_acceptance import candidate_identity_digest
+from bilqis_mlx.learning._atlas_candidate import identity as identity_owner, identity_binding as pairing
 
 RAW = 'bilqis.mlx.candidate-identity/raw-v2'
 LEGACY = 'bilqis.mlx.candidate-identity/hex-json-v1'
@@ -56,6 +58,55 @@ def raw_oracle(value):
 
 
 class CandidateIdentityTests(unittest.TestCase):
+    def test_unbound_raw_dual_identity_streams_once_against_independent_oracle(self):
+        value = state()
+        before = pairing.candidate_identity_metrics_snapshot()
+        with patch.object(identity_owner, "optimizer_snapshot_digest",
+                          wraps=identity_owner.optimizer_snapshot_digest) as raw:
+            actual = pairing._candidate_and_optimizer_snapshot_digests(value)
+        expected = raw_oracle(value)
+        self.assertEqual(actual, (expected, expected))
+        raw.assert_called_once_with(value.optimizer, value.optimizer_step)
+        self.assertEqual(pairing.candidate_identity_metrics_delta(before)[
+            "candidate_identity_full_computations"], 1)
+
+    def test_unbound_legacy_dual_identity_still_streams_both_schemes(self):
+        value = state(scheme=LEGACY)
+        with patch.object(identity_owner, "_legacy_digest", wraps=identity_owner._legacy_digest) as legacy, patch.object(
+                pairing, "optimizer_snapshot_digest", wraps=identity_owner.optimizer_snapshot_digest) as raw:
+            actual = pairing._candidate_and_optimizer_snapshot_digests(value)
+        self.assertEqual(actual, (legacy_oracle(value), raw_oracle(value)))
+        self.assertNotEqual(*actual)
+        legacy.assert_called_once_with(value)
+        raw.assert_called_once_with(value.optimizer, value.optimizer_step)
+
+    def test_dual_identity_never_reuses_previous_state_bytes(self):
+        for group in GROUPS:
+            value = state()
+            before = pairing._candidate_and_optimizer_snapshot_digests(value)
+            getattr(value.optimizer, group)["w"].view(np.uint8).flat[0] ^= 1
+            with self.subTest(group=group):
+                expected = raw_oracle(value)
+                self.assertEqual(pairing._candidate_and_optimizer_snapshot_digests(value),
+                                 (expected, expected))
+                self.assertNotEqual(before, (expected, expected))
+
+    def test_dual_identity_refuses_descriptor_drift_and_unknown_scheme(self):
+        original = identity_owner.candidate_identity_digest
+        for field, replacement in (
+                ("optimizer", state().optimizer), ("optimizer_step", 8), ("identity_scheme", LEGACY)):
+            value = state()
+            def changed(actual):
+                digest = original(actual)
+                setattr(actual, field, replacement)
+                return digest
+            with self.subTest(field=field), patch.object(
+                    pairing, "candidate_identity_digest", side_effect=changed), self.assertRaises(BilqisError):
+                pairing._candidate_and_optimizer_snapshot_digests(value)
+        with patch.object(identity_owner, "optimizer_snapshot_digest") as raw, self.assertRaises(BilqisError):
+            pairing._candidate_and_optimizer_snapshot_digests(state(scheme="unknown"))
+        raw.assert_not_called()
+
     def test_documented_raw_framing_matches_independent_oracle(self):
         value = state(name='é"\\\n')
         self.assertEqual(candidate_identity_digest(value), raw_oracle(value))

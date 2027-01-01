@@ -55,6 +55,16 @@ class GradeRevisionTests(unittest.TestCase):
 
     def test_replacement_winnows_existing_b_without_touching_student_or_a(self):
         full = build_identification(self.new, SOURCE)
+        # Retain the complete source-oracled staged course previously built
+        # but discarded during each native Factory study setup.
+        grade_b = replace(full.grades[-1], teaching_stages=(
+            tuple(cap.id for cap in full.grades[-1].capabilities[:6]),
+            ("B.COMPOSITE",), ("B.IDBOOLOPS",),
+        ))
+        staged = replace(full, grades=(full.grades[0], grade_b))
+        self.assertTrue(staged.executable)
+        self.assertEqual(tuple(c.id for c in grade_b.capabilities),
+                         tuple(c for stage in grade_b.teaching_stages for c in stage))
         minimal = minimal_boolean_successor(self.a, SOURCE)
         base = start_new(full, self.student)
         a_caps = tuple(cap.id for cap in full.grades[0].capabilities)
