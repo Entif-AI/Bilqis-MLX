@@ -47,6 +47,10 @@ class _PytestWitness:
         if report.when == "call" and report.passed:
             self.passed_calls += 1
 
+    def pytest_deselected(self, items):
+        if items:
+            self.ineligible = True
+
     def pytest_sessionfinish(self, session, exitstatus):
         self.selected = session.testscollected
 

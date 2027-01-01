@@ -181,3 +181,31 @@ class NativeReceiptFixtureTests(TestCase):
         with self.restored():
             with VerificationLedger(self.database) as ledger:
                 self.assertIsNone(ledger.trusted_diagnostic_candidate("native-contracts",validate=valid_pass))
+
+    def test_raw_root_refuses_invalid_external_editable_and_post_drift(self):
+        from scripts.quality.verification_projection import prepare
+
+        self.commit("subject.py","value = 1\n")
+        projection=self.base/"readiness-source"
+        self.assertTrue(prepare(self.root,projection))
+        os.environ["GITHUB_SHA"]=self.git("rev-parse","HEAD")
+        (projection/"subject.py").write_text("stale\n")
+        with patch.dict(os.environ,{"BILQIS_READINESS_SOURCE":str(projection)}):
+            code,log=self.check("tests.test_gate.Case.test_pass")
+            self.assertEqual(code,0)
+            self.assertIn("raw-editable-projection-rejected",log)
+            self.assertFalse(self.database.exists())
+
+        self.commit("tests/test_drift.py",
+                    "import os,unittest\nfrom pathlib import Path\nclass Drift(unittest.TestCase):\n"
+                    "    def test_drift(self):\n"
+                    "        (Path(os.environ['BILQIS_READINESS_SOURCE'])/'subject.py').write_text('drift')\n")
+        shutil.rmtree(projection)
+        self.assertTrue(prepare(self.root,projection))
+        os.environ["GITHUB_SHA"]=self.git("rev-parse","HEAD")
+        with patch.dict(os.environ,{"BILQIS_READINESS_SOURCE":str(projection)}):
+            code,log=self.check("tests.test_drift.Drift.test_drift")
+            self.assertEqual(code,0)
+            self.assertIn("post-check-identity-changed",log)
+            with sqlite3.connect(self.database) as ledger:
+                self.assertEqual(ledger.execute("SELECT count(*) FROM receipt_v1").fetchone()[0],0)

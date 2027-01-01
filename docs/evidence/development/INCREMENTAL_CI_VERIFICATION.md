@@ -208,7 +208,12 @@ an OS-level source boundary probe denies raw and child access to the original
 checkout and broader projection, allows the exact production view, and denies
 writes to it. The group verifies its actual installed project origin; the
 production-module and file-observation guard refuses excluded dependencies in
-the parent and its governed native children. The sandbox executable, command,
+the parent and its governed native children, including Python existence queries
+and general directory discovery where the selected view differs. Omitted
+directory topology is derived from the committed tree and bound separately;
+standard project import resolution stays confined to the selected source.
+This is a canonical production-only predicate, not a claim that arbitrary
+unobserved host inputs or unrelated production modules are independent. The sandbox executable, command,
 source/profile and actual environment remain part of the exact receipt identity.
 On unavailable scope, source/installation ambiguity, violation, execution
 failure or post-check drift, reset the original editable installation when

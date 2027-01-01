@@ -1,10 +1,13 @@
 """Process-local fail-closed observation of excluded repository test imports/reads."""
 from __future__ import annotations
 
+import fcntl
 import importlib.machinery
+import json
 import os
 from pathlib import Path
 import sys
+from functools import wraps
 
 from ..verification_projection import SAFETY_PROFILE, _excluded
 
@@ -39,25 +42,43 @@ class _ProductionModules:
         return spec
 
 
-def enforce_if_scoped() -> None:
-    global _ACTIVE
-    if _ACTIVE or os.environ.get("BILQIS_NATIVE_SAFETY_PROFILE") != _PROFILE:
-        return
-    group = Path(os.environ["BILQIS_READINESS_SOURCE"]).resolve()
-    original = Path(os.path.abspath(os.environ["BILQIS_NATIVE_SAFETY_ORIGINAL_SOURCE"]))
-    checkout = Path(os.path.abspath(os.environ["GITHUB_WORKSPACE"]))
-    marker = Path(os.environ["BILQIS_NATIVE_SAFETY_VIOLATION"])
+def _import_resolution():
+    # Standard import resolution enumerates search directories, not arbitrary
+    # recursive discovery. The project finder verifies the resolved origin.
+    frame = sys._getframe(1)
+    for _ in range(12):
+        if frame is None:
+            break
+        if (frame.f_globals.get("__name__") in (
+                "_frozen_importlib_external", "importlib._bootstrap_external")
+                and frame.f_code.co_name == "_fill_cache"):
+            return True
+        frame = frame.f_back
+    return False
 
-    if (marker.parent != group.parent or marker.name != "bilqis-learning-safety-violation"
-            or marker.is_symlink()):
-        os._exit(94)
 
-    def refuse():
-        # A child can fail separately from the parent. Preserve a bounded marker
-        # outside the executable projection even if a caller ignores its status.
+class _SourceGuard:
+    def __init__(self):
+        self.group = Path(os.environ["BILQIS_READINESS_SOURCE"]).resolve()
+        original = Path(os.path.abspath(os.environ["BILQIS_NATIVE_SAFETY_ORIGINAL_SOURCE"]))
+        checkout = Path(os.path.abspath(os.environ["GITHUB_WORKSPACE"]))
+        self.marker = Path(os.environ["BILQIS_NATIVE_SAFETY_VIOLATION"])
+        self.forbidden = (original, checkout)
+        self.original_lstat = os.lstat
+        self.original_open = os.open
+        if (self.marker.parent != self.group.parent
+                or self.marker.name != "bilqis-learning-safety-violation"
+                or self.marker.is_symlink()):
+            os._exit(94)
+        if Path.cwd().resolve() != self.group:
+            self.refuse()
+        self.blocked = self._blocked_directories()
+
+    def refuse(self):
+        # Child failures remain visible even if a caller ignores their exit.
         try:
-            descriptor = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL
-                                 | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            descriptor = self.original_open(self.marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                                            | getattr(os, "O_NOFOLLOW", 0), 0o600)
             try:
                 os.write(descriptor, b"NATIVE_SAFETY_SCOPE_VIOLATION\n")
             finally:
@@ -65,32 +86,84 @@ def enforce_if_scoped() -> None:
         finally:
             os._exit(94)
 
-    if Path.cwd().resolve() != group or marker.parent != group.parent:
-        refuse()
-    forbidden = (original, checkout)
-    for name, module in tuple(sys.modules.items()):
-        if _project_module(name):
-            if "tests" in name.split("."):
-                refuse()
-            origin = getattr(module, "__file__", None)
-            if origin and not Path(origin).resolve().is_relative_to(group):
-                refuse()
-    sys.meta_path.insert(0, _ProductionModules(group, refuse))
+    def _blocked_directories(self):
+        try:
+            blocked = frozenset(json.loads(os.environ["BILQIS_NATIVE_SAFETY_BLOCKED_DIRECTORIES"]))
+            if "." not in blocked or any(Path(name).is_absolute() or ".." in Path(name).parts
+                                         for name in blocked):
+                self.refuse()
+            return blocked
+        except (ValueError, TypeError, KeyError):
+            self.refuse()
 
-    def audit(event, args):
-        if event not in ("open", "os.listdir", "os.scandir", "glob.glob", "glob.glob/2") or not args:
-            return
-        raw = args[0]
+    def _loaded_project_modules(self):
+        for name, module in tuple(sys.modules.items()):
+            if _project_module(name):
+                if "tests" in name.split("."):
+                    self.refuse()
+                origin = getattr(module, "__file__", None)
+                if origin and not Path(origin).resolve().is_relative_to(self.group):
+                    self.refuse()
+
+    def _absolute_path(self, raw, dir_fd):
         if not isinstance(raw, (str, bytes, os.PathLike)):
-            return
-        path = Path(os.path.abspath(os.fsdecode(raw)))
-        if any(path.is_relative_to(item) for item in forbidden):
-            refuse()
-        if path.is_relative_to(group):
-            relative = path.relative_to(group)
-            if (_excluded(relative.as_posix(), SAFETY_PROFILE)
-                    or ("tests" in relative.parts and event != "open")):
-                refuse()
+            return None
+        name = os.fsdecode(raw)
+        if dir_fd is not None and not os.path.isabs(name):
+            # Unknown relative descriptor paths cannot qualify source reads.
+            try:
+                descriptor_path = fcntl.fcntl(dir_fd, fcntl.F_GETPATH, b"\0" * 1024)
+                name = os.path.join(os.fsdecode(descriptor_path.split(b"\0", 1)[0]), name)
+            except (AttributeError, OSError, TypeError):
+                self.refuse()
+        return Path(os.path.abspath(name))
 
-    sys.addaudithook(audit)
+    def _check_relative(self, path, directory):
+        relative = path.relative_to(self.group)
+        if relative.as_posix() in self.blocked:
+            if directory and not _import_resolution():
+                self.refuse()
+            if not directory:
+                try:
+                    self.original_lstat(path)
+                except OSError:
+                    self.refuse()
+        if (_excluded(relative.as_posix(), SAFETY_PROFILE)
+                or ("tests" in relative.parts and (directory or not path.suffix))):
+            self.refuse()
+
+    def check_path(self, raw, *, directory=False, dir_fd=None):
+        path = self._absolute_path(raw, dir_fd)
+        if path is None:
+            return
+        if any(path.is_relative_to(item) for item in self.forbidden):
+            self.refuse()
+        if path.is_relative_to(self.group):
+            self._check_relative(path, directory)
+
+    def audit(self, event, args):
+        if event in ("open", "os.listdir", "os.scandir", "glob.glob", "glob.glob/2") and args:
+            self.check_path(args[0], directory=event != "open")
+
+    def wrap(self, operation):
+        @wraps(operation)
+        def checked(path, *args, **kwargs):
+            self.check_path(path, dir_fd=kwargs.get("dir_fd"))
+            return operation(path, *args, **kwargs)
+        return checked
+
+    def install(self):
+        self._loaded_project_modules()
+        sys.meta_path.insert(0, _ProductionModules(self.group, self.refuse))
+        # Existence checks can observe omitted inputs without audit events.
+        for name in ("stat", "lstat", "access", "readlink", "open"):
+            setattr(os, name, self.wrap(getattr(os, name)))
+        sys.addaudithook(self.audit)
+
+
+def enforce_if_scoped() -> None:
+    global _ACTIVE
+    if _ACTIVE or os.environ.get("BILQIS_NATIVE_SAFETY_PROFILE") != _PROFILE:
+        return
+    _SourceGuard().install()
     _ACTIVE = True

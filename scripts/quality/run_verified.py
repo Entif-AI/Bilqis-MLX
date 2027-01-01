@@ -73,6 +73,7 @@ class _Execution:
     source: Path
     projected: str | None
     rejected: bool
+    editable_source: Path | None
     source_profile: str
     command_env: dict[str, str]
 
@@ -99,9 +100,9 @@ class _Execution:
 
 def _resolve_execution(root, check, command, full, full_source, source_profile):
     source, projected, rejected = root, None, False
+    name = os.environ.get("BILQIS_READINESS_SOURCE")
+    candidate = Path(name).resolve() if name else root
     if not (full_source or check in RAW_NATIVE_CHECKS):
-        name = os.environ.get("BILQIS_READINESS_SOURCE")
-        candidate = Path(name).resolve() if name else root
         if candidate != root:
             if not (full or full_requested()):
                 projected = validate_projection(root, candidate, profile=source_profile)
@@ -111,7 +112,8 @@ def _resolve_execution(root, check, command, full, full_source, source_profile):
                 # An editable installation may point into this invalid view.
                 # Never attest a whole-tree identity for it.
                 rejected = True
-    return _Execution(root, check, command, source, projected, rejected, source_profile,
+    return _Execution(root, check, command, source, projected, rejected,
+                      candidate if candidate != root else None, source_profile,
                       dict(os.environ, GIT_NO_REPLACE_OBJECTS="1"))
 
 
@@ -119,6 +121,10 @@ def _capture_identity(execution, *, post=False):
     components = {}
     if execution.rejected:
         report_identity_unavailable(execution.check, "projection-rejected")
+        return None, components
+    if (execution.source == execution.root and execution.editable_source is not None
+            and validate_projection(execution.root, execution.editable_source) is None):
+        report_identity_unavailable(execution.check, "raw-editable-projection-rejected")
         return None, components
     try:
         identity = execution_identity(
@@ -162,7 +168,10 @@ def _fresh_verified(execution, ledger, identity, components, started):
     if execution.scoped and (result or not execution.scope_current()):
         return 2
     if result == 0 and qualified and (execution.scoped or trusted_producer()):
+        post_started = time.perf_counter()
         current, post_components = _capture_identity(execution, post=True)
+        print(f"VERIFICATION_POST_IDENTITY_DURATION check={check} "
+              f"seconds={time.perf_counter()-post_started:.3f}", flush=True)
         if current != identity:
             if execution.scoped:
                 return 2
@@ -194,6 +203,8 @@ def execute(root: Path, check: str, command: list[str], *, full: bool = False,
     if execution.scoped and (full or full_requested() or not execution.scope_current()):
         return 2
     identity, components = _capture_identity(execution)
+    print(f"VERIFICATION_IDENTITY_DURATION check={check} seconds={time.perf_counter()-started:.3f}",
+          flush=True)
     if identity is None:
         return _fresh_unavailable(execution)
     with VerificationLedger(ledger_path(root), full=full or full_requested()) as ledger:

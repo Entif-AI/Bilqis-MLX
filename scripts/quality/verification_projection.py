@@ -48,6 +48,16 @@ def _entries(root: Path, profile=READINESS_PROFILE) -> dict[str, tuple[str, str]
     return entries
 
 
+def safety_excluded_ancestors(root: Path) -> tuple[str, ...]:
+    # File contents in omitted test code cannot affect the production command.
+    # Their directory topology can affect recursive discovery, so bind and
+    # prohibit enumeration where the narrower view may differ.
+    omitted = set(_entries(root, READINESS_PROFILE)) - set(_entries(root, SAFETY_PROFILE))
+    directories = {str(parent) for name in omitted for parent in Path(name).parents}
+    directories.update(str(parent) for name in EXCLUDED for parent in Path(name).parents)
+    return tuple(sorted(directories))
+
+
 def _object_id(path: Path, mode: str, algorithm: str) -> str | None:
     if mode == "120000":
         if not path.is_symlink():
@@ -100,7 +110,7 @@ def validate_projection(root: Path, source: Path, *, profile=READINESS_PROFILE) 
             if _object_id(path, mode, algorithm) != oid:
                 return None
         if profile == SAFETY_PROFILE:
-            return fingerprint(SAFETY_PROFILE, EXCLUDED, expected)
+            return fingerprint(SAFETY_PROFILE, EXCLUDED, expected, safety_excluded_ancestors(root))
         return fingerprint("readiness-projection/v1", EXCLUDED, expected)
     except (OSError, ValueError, subprocess.SubprocessError):
         return None

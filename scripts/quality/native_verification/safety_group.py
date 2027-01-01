@@ -6,17 +6,19 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 
 from ..verification_frontier import clean_tracked_tree, hosted_runner
 from ..verification_ledger import full_requested
-from ..verification_projection import SAFETY_PROFILE, prepare, validate_projection
+from ..verification_projection import SAFETY_PROFILE, prepare, safety_excluded_ancestors, validate_projection
 
 ROOT = Path(__file__).resolve().parents[3]
 SANDBOX = "/usr/bin/sandbox-exec"
 SAFETY_MODULE = "scripts.quality.learning.safety"
 VIOLATION_ENV = "BILQIS_NATIVE_SAFETY_VIOLATION"
 PROFILE_ENV = "BILQIS_NATIVE_SAFETY_PROFILE"
+DIRECTORIES_ENV = "BILQIS_NATIVE_SAFETY_BLOCKED_DIRECTORIES"
 ORIGINAL_SOURCE_ENV = "BILQIS_NATIVE_SAFETY_ORIGINAL_SOURCE"
 
 # The OS policy denies the original checkout and broader executable projection,
@@ -48,7 +50,9 @@ def scope_launch_valid(root: Path, group: Path, command: list[str]) -> bool:
                 and original != root and group != original
                 and original.parent == group.parent and original.name == "bilqis-readiness-source"
                 and validate_projection(root, original) is not None
-                and Path(SANDBOX).is_file()
+                and os.environ.get(DIRECTORIES_ENV) == json.dumps(safety_excluded_ancestors(root))
+                and Path(SANDBOX).is_file() and not sys.flags.optimize
+                and not os.environ.get("PYTHONOPTIMIZE")
                 and not group.is_relative_to(root) and not group.is_relative_to(original)
                 and marker == group.parent / "bilqis-learning-safety-violation"
                 and not marker.exists() and not marker.is_symlink()
@@ -61,20 +65,22 @@ _ESCAPE_PROBE = r"""
 import errno,os,subprocess,sys
 from pathlib import Path
 group,*original=sys.argv[1:]
-assert Path(group).read_bytes()
+def require(condition):
+    if not condition: raise RuntimeError('native safety source probe failed')
+require(not sys.flags.optimize and bool(Path(group).read_bytes()))
 def denied(call):
     try:
         call()
     except OSError as error:
-        assert error.errno in (errno.EACCES,errno.EPERM)
+        require(error.errno in (errno.EACCES,errno.EPERM))
     else:
-        raise AssertionError('scope escaped')
+        raise RuntimeError('scope escaped')
 for path in original:
     denied(lambda:os.open(path,os.O_RDONLY))
     child=subprocess.run([sys.executable,'-B','-c',
-        'import errno,os,sys\ntry: os.open(sys.argv[1],os.O_RDONLY)\nexcept OSError as error: assert error.errno in (errno.EACCES,errno.EPERM)\nelse: raise AssertionError("scope escaped")',
-        path],capture_output=True)
-    assert child.returncode==0
+        'import errno,os,sys\ntry: os.open(sys.argv[1],os.O_RDONLY)\nexcept OSError as error: sys.exit(0 if error.errno in (errno.EACCES,errno.EPERM) else 1)\nelse: sys.exit(1)',
+        path],capture_output=True,close_fds=True)
+    require(child.returncode==0)
 denied(lambda:os.open(group,os.O_WRONLY))
 """
 
@@ -82,42 +88,56 @@ _INSTALL_PROBE = r"""
 import importlib.metadata as metadata,importlib.util,json,sys
 from pathlib import Path
 from urllib.parse import unquote,urlparse
+def require(condition):
+    if not condition: raise RuntimeError('native safety editable probe failed')
+require(not sys.flags.optimize)
 group=Path(sys.argv[1]).resolve()
 forbidden=tuple(Path(p).absolute() for p in sys.argv[2:])
 matches=[d for d in metadata.distributions()
          if d.metadata['Name'].lower().replace('_','-')=='bilqis-mlx-private']
-assert len(matches)==1
-receipt=json.loads(matches[0].read_text('direct_url.json'))
-assert receipt['dir_info']['editable'] is True
-assert Path(unquote(urlparse(receipt['url']).path)).resolve()==group
+editable=[d for d in matches if d.read_text('direct_url.json')]
+require(len(editable)==1)
+receipt=json.loads(editable[0].read_text('direct_url.json'))
+require(receipt['dir_info']['editable'] is True)
+require(Path(unquote(urlparse(receipt['url']).path)).resolve()==group)
+for dist in matches:
+    if dist is not editable[0]:
+        require(Path(dist.locate_file('')).resolve().is_relative_to(group))
 for entry in sys.path:
-    path=Path(entry or '.').absolute()
-    assert not any(path==p or path.is_relative_to(p) for p in forbidden)
+    path=Path(entry or '.').resolve()
+    require(not any(path==p or path.is_relative_to(p) for p in forbidden))
 for name in ('bilqis_mlx','scripts.quality.learning.safety'):
     spec=importlib.util.find_spec(name)
-    assert spec and spec.origin and Path(spec.origin).resolve().is_relative_to(group)
+    require(spec is not None and spec.origin and Path(spec.origin).resolve().is_relative_to(group))
 """
 
 
-def _run_probe(root, original, group, *, installed=False) -> bool:
-    command = scoped_command(root, original, group)[:3]
-    if installed:
-        arguments = [str(group), str(root), str(original)]
-        probe = _INSTALL_PROBE
-    else:
-        paths = tuple(dict.fromkeys((root, original)))
-        if not all((path / "pyproject.toml").is_file() for path in (*paths, group)):
-            return False
-        arguments = [str(group / "pyproject.toml"),
-                     *(str(path / "pyproject.toml") for path in paths)]
-        probe = _ESCAPE_PROBE
+def _invoke_probe(command, group, probe, arguments):
     try:
         return subprocess.run(
             [*command, sys.executable, "-B", "-c", probe, *arguments],
-            cwd=group, capture_output=True, timeout=15,
+            cwd=group, capture_output=True, timeout=15, close_fds=True,
         ).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
+
+
+def _run_probe(root, original, group, *, installed=False) -> bool:
+    if sys.flags.optimize or os.environ.get("PYTHONOPTIMIZE"):
+        return False
+    command = scoped_command(root, original, group)[:3]
+    if installed:
+        return _invoke_probe(command, group, _INSTALL_PROBE, [str(group), str(root), str(original)])
+    paths = tuple(dict.fromkeys((root, original)))
+    if not all((path / "pyproject.toml").is_file() for path in (*paths, group)):
+        return False
+    with tempfile.TemporaryDirectory(prefix="bilqis-safety-probe-", dir=group.parent) as temp:
+        aliases = tuple(Path(temp) / f"source-{index}" for index in range(len(paths)))
+        for alias, path in zip(aliases, paths, strict=True):
+            alias.symlink_to(path, target_is_directory=True)
+        arguments = [str(group / "pyproject.toml"),
+                     *(str(path / "pyproject.toml") for path in (*paths, *aliases))]
+        return _invoke_probe(command, group, _ESCAPE_PROBE, arguments)
 
 
 def _install(path: Path) -> bool:
@@ -148,6 +168,7 @@ def _fresh_original(root, *, restore=None) -> int:
 
 
 def main() -> int:
+    started = time.perf_counter()
     # A scheduled/manual/retry run preserves an independent full cold command.
     if not hosted_runner():
         return _fresh_original(ROOT)
@@ -175,9 +196,11 @@ def main() -> int:
         return _fresh_original(ROOT)
     if not _install(group) or not _run_probe(ROOT, original, group, installed=True):
         return _fresh_original(ROOT, restore=original)
+    print(f"VERIFICATION_SCOPE_SETUP check=native-learning-safety seconds={time.perf_counter()-started:.3f}", flush=True)
     env = dict(os.environ, BILQIS_READINESS_SOURCE=str(group))
     env[ORIGINAL_SOURCE_ENV] = str(original)
     env[PROFILE_ENV] = SAFETY_PROFILE
+    env[DIRECTORIES_ENV] = json.dumps(safety_excluded_ancestors(ROOT))
     env[VIOLATION_ENV] = str(marker)
     try:
         result = subprocess.run(
