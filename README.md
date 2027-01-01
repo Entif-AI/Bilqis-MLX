@@ -475,5 +475,5 @@ portable aggregate requires both native jobs whenever the existing expensive
 verification policy applies.
 
 The real mounted Atlas Factory microbatch checks use the packaged A01
-fixture and a disposable native accepted training parent. See the
+fixture and a disposable native accepted training parent, without constructing unused detached model fixtures. See the
 [mounted fixture verification and command](docs/specifications/mounted_atlas_factory_microbatch_fixture.md).

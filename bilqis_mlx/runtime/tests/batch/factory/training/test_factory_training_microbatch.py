@@ -152,6 +152,9 @@ class FactoryTrainingMicrobatchTests(FactoryTrainingBridgeFixture):
             places=4)
 
     def test_b_and_exact_row_owner_executes_as_one_vectorized_microbatch(self):
+        self.assertFalse(hasattr(self, "source"))
+        self.assertFalse(hasattr(self, "parameters"))
+        self.assertEqual(self.foundation_selection, self.feature_context.selection)
         rows, prepared = self.prepare("B.AND", 37129, 4)
         resource_plan, _ = _resource_plan(prepared, self.candidate, None)
 

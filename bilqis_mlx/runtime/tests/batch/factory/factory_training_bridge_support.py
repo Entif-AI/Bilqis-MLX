@@ -45,6 +45,7 @@ from bilqis_mlx.runtime.tests.custody.bamf_bundle.publication.publication_helper
 )
 from bilqis_mlx.runtime.tests.test_atlas_revalidation import AUTHORITY
 from bilqis_mlx.semantics.atlas.feature_io import persist_feature_manifest
+from bilqis_mlx.source_adapters.tests.atoms.helpers import pinned_source_atlas_selection
 
 
 class FactoryTrainingBridgeFixture(SourceBackboneTestBase):
@@ -64,7 +65,13 @@ class FactoryTrainingBridgeFixture(SourceBackboneTestBase):
             {"BILQIS_DATA_PLANE": str(Path(self.data_plane_root.name) / "plane.sqlite3")},
         ))
         self.addCleanup(close_data_planes)
-        super().setUp()
+        if self.requires_accepted_training_parent:
+            # Native accepted B13 constructs its own feature/optimizer state;
+            # the detached copular source/backbone fixture is not an input.
+            self.foundation_selection = pinned_source_atlas_selection(str(self.artifact))
+        else:
+            super().setUp()
+            self.foundation_selection = self.source.selection
         self.enterContext(host_source_authority_patch(AUTHORITY))
         self.root = Path.cwd()
         self.context, _ = live_factory_context(
@@ -126,7 +133,7 @@ class FactoryTrainingBridgeFixture(SourceBackboneTestBase):
         factory = issue_factory_authority(
             self.context.release, self.context.graph, origin)
         features = issue_initial_foundation_feature_authority(
-            self.source.selection)
+            self.foundation_selection)
         semantic, compiler, *_ = initial_foundation_sidecars(
             self.context.release, factory.admission, self.context.graph,
             run_seed=run_seed, feature_authority=features)

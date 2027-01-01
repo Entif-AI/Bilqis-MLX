@@ -19,13 +19,18 @@ REAL_BUNDLE = os.environ.get("BILQIS_A01_ATLAS_BUNDLE", "")
 RELEASE = "58e0c281b5da18b9b7e6c803709b29eeeb0a88f16b06f48de692808e2fb88306"
 
 
+def pinned_source_atlas_selection(artifact_path=REAL_BUNDLE):
+    """The same pinned A01 selection for detached or accepted-owner fixtures."""
+    return AtlasArtifactSelection(
+        artifact_path, "5f8fba20ecc0adebf39c3b663fdffa4f766e780915197f09d116713042a479e7",
+        RELEASE, "f1c89c1d1bcd72695c81f8e777d0fbbdf446e92cb27132bebf1cd6873ec689ec")
+
+
 def source_case(*, visible_end=None):
     graph = expanded_graph(registry_graph())
     source_row = live_source_registry().require(GENERATOR, ORACLE).draw(
         source_root=ROOT, graph=graph, course=None, capability=CAPABILITY, seed=17, each=1)[0]
-    selection = AtlasArtifactSelection(
-        REAL_BUNDLE, "5f8fba20ecc0adebf39c3b663fdffa4f766e780915197f09d116713042a479e7",
-        RELEASE, "f1c89c1d1bcd72695c81f8e777d0fbbdf446e92cb27132bebf1cd6873ec689ec")
+    selection = pinned_source_atlas_selection()
     end = len(source_row["tokens"]) if visible_end is None else visible_end
     task = TaskScope(
         "disposable:reviewer", "disposable:tenant", "TRAINING", RELEASE,
