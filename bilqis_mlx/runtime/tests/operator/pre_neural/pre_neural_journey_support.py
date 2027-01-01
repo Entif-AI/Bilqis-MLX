@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import TestCase
 from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -202,10 +203,9 @@ def wide_shape_patch(row_count: int):
 def synthetic_a01_replay(actual, expected, snapshot):
     """Keep the existing explicit synthetic A01 boundary, not A03/A06."""
     def require_current():
-        if (actual != expected
-                or (snapshot.bundle_id, snapshot.release_sha256, snapshot.source_bundle_id)
-                   != (expected.bundle_id, expected.release_sha256, expected.source_bundle_id)):
-            raise AssertionError("synthetic A01 selection drift")
+        TestCase().assertEqual((actual, snapshot.bundle_id, snapshot.release_sha256, snapshot.source_bundle_id),
+                               (expected, expected.bundle_id, expected.release_sha256, expected.source_bundle_id),
+                               "synthetic A01 selection drift")
     require_current()
     yield snapshot, require_current
     require_current()
