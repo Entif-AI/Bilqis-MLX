@@ -13,6 +13,7 @@ from bilqis_mlx.runtime import disk as runtime_disk
 
 RUN_STOP_SCHEMA = "bilqis.bamf.run-stop/v1"
 RUN_STOP_EVENT = "BAMF_RUN_STOPPED"
+RUN_STOP_POLICY_VERSION = "ADR-015/R01"
 RUN_STOP_RECEIPT_INVALID = "BAMF_RUN_STOP_RECEIPT_INVALID"
 
 
@@ -90,7 +91,7 @@ def record_normal_stop_receipt(
     safe_resume, disposition = _resume_state(status)
     body = {
         "schema": RUN_STOP_SCHEMA,
-        "policy_version": "ADR-015/R01",
+        "policy_version": RUN_STOP_POLICY_VERSION,
         "run_id": student.run_id,
         "accepted_manifest_sha256": manifest_sha256,
         "accepted_generation": student.generation,
@@ -134,6 +135,21 @@ def record_normal_stop_receipt(
     return digest
 
 
+def _decode_run_stop_receipt(event: dict) -> dict:
+    """Read native v1 receipt identity without granting resume authority."""
+    receipt = event.get("run_stop_receipt")
+    if not isinstance(receipt, dict) or receipt.get("schema") != RUN_STOP_SCHEMA:
+        _invalid(RUN_STOP_RECEIPT_INVALID)
+    expected = receipt.get("receipt_sha256")
+    body = {key: value for key, value in receipt.items()
+            if key != "receipt_sha256"}
+    if (not isinstance(expected, str)
+            or sha256(_canonical(body).encode()).hexdigest() != expected
+            or event.get("receipt_sha256") != expected):
+        _invalid("BAMF_RUN_STOP_RECEIPT_DRIFT")
+    return receipt
+
+
 def read_latest_run_stop_receipt(run_dir: Path) -> dict | None:
     """Return the latest valid durable normal-stop receipt for cold resume/status."""
     path = Path(run_dir) / "events.jsonl"
@@ -146,17 +162,7 @@ def read_latest_run_stop_receipt(run_dir: Path) -> dict | None:
             continue
         if event.get("event") != RUN_STOP_EVENT:
             continue
-        receipt = event.get("run_stop_receipt")
-        if not isinstance(receipt, dict) or receipt.get("schema") != RUN_STOP_SCHEMA:
-            _invalid(RUN_STOP_RECEIPT_INVALID)
-        expected = receipt.get("receipt_sha256")
-        body = {key: value for key, value in receipt.items()
-                if key != "receipt_sha256"}
-        if (not isinstance(expected, str)
-                or sha256(_canonical(body).encode()).hexdigest() != expected
-                or event.get("receipt_sha256") != expected):
-            _invalid("BAMF_RUN_STOP_RECEIPT_DRIFT")
-        return receipt
+        return _decode_run_stop_receipt(event)
     return None
 
 

@@ -116,9 +116,9 @@ def _skip_replay_fixture(monkeypatch, tmp_path):
     return issued, parent, cache, plane, journal, active_grade_cadence_replay
 
 
-def _authenticated_historical_skip(journal, event, parent, manifest):
+def _historical_skip_parent(parent):
     from bilqis_mlx.runtime.bamf_bundle.feature.historical_custody import HistoricalBamfBundle
-    historical = HistoricalBamfBundle(
+    return HistoricalBamfBundle(
         manifest={"run_id": parent.run_id, "generation": parent.generation,
                   "optimizer": {"step": parent.retained_state.optimizer_step}},
         topology=None, extents=None, provenance=None, optimizer_hyperparameters=None,
@@ -127,6 +127,10 @@ def _authenticated_historical_skip(journal, event, parent, manifest):
                  "evaluation_contract": parent.evaluation_contract,
                  "baseline_evidence": parent.baseline_evidence},
         run_identity=parent.run_identity, accepted_candidate_identity_sha256='9'*64)
+
+
+def _authenticated_historical_skip(journal, event, parent, manifest):
+    historical = _historical_skip_parent(parent)
     assert journal.authenticate_perfect_target_skip(
         event, historical, manifest)['parent_correct'] == pre.C05_PROBE_EACH
     for foreign in (None, '0'*64):

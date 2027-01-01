@@ -24,6 +24,7 @@ from bilqis_mlx.runtime.bamf_bundle.accepted_runtime import _reset_execution_cac
 from bilqis_mlx.runtime.bamf_bundle.publication.accepted_authority_checkpoint import read_protected_accepted_authority_tip
 from bilqis_mlx.runtime.bamf_bundle.publication.clone.event_lineage import capture_accepted_journal_lineage
 from bilqis_mlx.runtime.bamf_operator.locking import bamf_operator_lock
+from bilqis_mlx.runtime.bamf_operator.session_parts.stop_receipt import record_normal_stop_receipt
 from bilqis_mlx.runtime.capability_retention import DecisionStatus
 from bilqis_mlx.runtime.outcomes.issuance import build_outcome
 from bilqis_mlx.runtime.tests.capability.factory.owner.adversarial import support as factory_fixture
@@ -42,6 +43,9 @@ def synthetic_registry():
 
 
 class NativeRejectionFixture:
+    accepted_delivery_events = ({"event": "FIXTURE_C03_ACCEPTED"},)
+    record_prior_stop = False
+
     def setUp(self):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -58,27 +62,33 @@ class NativeRejectionFixture:
         self.genesis = publish_initial_generation(self.run, genesis_preparation(run_id="rejection-donor"), reserve_gib=0.)
         AcceptedRuntimeHost(self.run).record_correction(_event(DependencyRef(DependencyKind.SOURCE, "source:fixture")))
         parent = load_bamf_generation(self.run / "bamf-state.json")
-        visit, _policy, _metadata = self._visit(parent, "A.NATIVE", bootstrap=True)
+        self._advance_native_parent(parent, bootstrap=True)
+        if self.record_prior_stop:
+            self.prior_stop_receipt = self._record_native_stop()
+            self._advance_native_parent(self.parent)
+        self.plane = data_plane()
+
+    def _advance_native_parent(self, parent, *, bootstrap=False):
+        visit, _policy, _metadata = self._visit(parent, "A.NATIVE", bootstrap=bootstrap)
         retained = next_accepted_step(parent.retained_state, parent.extents)
         child = derive_c03_successor_bundle(
             self.run, retained, visit, next_seed=visit.identity.selection_seed + 1, cursor=visit.identity.visit_id,
-            delivery_events=({"event": "FIXTURE_C03_ACCEPTED"},))
+            delivery_events=self.accepted_delivery_events)
         self.pointer = publish_bamf_generation(self.run, child, acceptance=acceptance(child, parent=parent.retained_state),
                                               reserve_gib=0.)
         self.parent = load_bamf_generation(self.run / "bamf-state.json")
         self.tip = read_protected_accepted_authority_tip("rejection-donor")
-        self.plane = data_plane()
 
-    def _visit(self, parent, cap, *, bootstrap=False):
+    def _visit(self, parent, cap, *, bootstrap=False, grade="A"):
         school = SimpleNamespace(stage="RECOVERY_1", current_student=SimpleNamespace(
             sha256=candidate_identity_digest(parent.retained_state)))
         args = {"legacy_receipt": {"teacher": selection_teacher()}, "adaptation": adaptation(),
                 "prior_region": "legacy-region"} if bootstrap else {}
         return select_accepted_teacher_visit(self.run, historical_teacher_policy, school, random.Random(17), Settings(),
-            "factory/7", {}, "A", capability_id=cap, total_capabilities=20, **args)
+            "factory/7", {}, grade, capability_id=cap, total_capabilities=20, **args)
 
-    def _evidence(self, *, how=False):
-        visit, policy, _metadata = self._visit(self.parent, "A.REJECT")
+    def _evidence(self, *, how=False, capability="A.REJECT", grade="A"):
+        visit, policy, _metadata = self._visit(self.parent, capability, grade=grade)
         identity = visit.identity
         evidence = {"schema": "bilqis.bamf.c16.3-rejection/v2", "visit_id": identity.visit_id,
                     "teacher_visit": identity.to_record(), "capability": identity.capability_id,
@@ -117,6 +127,9 @@ class NativeRejectionFixture:
 
     def _reject(self, *, portable=True, how=False, **extra):
         evidence = self._evidence(how=how) | extra
+        return self._publish_rejection(evidence, portable=portable)
+
+    def _publish_rejection(self, evidence, *, portable=True):
         target = ("bilqis_mlx.runtime.bamf_bundle._darwin_salience_signer.read_host_system_source_authority_signer"
                   if portable else "bilqis_mlx.runtime.bamf_bundle.publication.events.try_issue_portable_rejection_authority")
         with patch(target, return_value=self.signer if portable else None):
@@ -129,3 +142,12 @@ class NativeRejectionFixture:
             return capture_accepted_journal_lineage(self.run, expected_manifest_sha256=self.tip.manifest_sha256,
                 expected_checkpoint_sha256=self.tip.digest, operator_custody=custody, source_plane=self.plane,
                 max_checkpoints=4, max_payload_bytes=maximum, max_ledger_bytes=2_000_000)
+
+
+    def _record_native_stop(self, *, status="TIME_LIMIT", sufficient=True):
+        return record_normal_stop_receipt(
+            self.run, self.parent, status=status, minutes=1, max_visits=1, steps_per_visit=1,
+            reserve_gib=0., source_prefetch_workers=0, visits=1, accepted=1, rejected=0,
+            elapsed_seconds=0.25, admission_status=None, admission_advances=0,
+            resource_witness={"free_bytes": 900 if sufficient else 100, "reserve_bytes": 700,
+                              "estimated_write_bytes": 0, "sufficient": sufficient})
