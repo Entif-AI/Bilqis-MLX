@@ -20,6 +20,7 @@ from ..accepted_authority_checkpoint import _load_checkpoint
 from ..clone.historical_feature_factory import _select_authenticated_historical_feature_factory
 from ..clone.payload import _Payload
 from ..factory_release import _require_initial_factory_release_identity
+from .contracts import STUDY_TARGET_CAPABILITY_ID
 from .contracts import QuiescentStudyTargetMetadata
 from .learning.study_policy_panel import fixed_policy_panel
 from .panel.fixed_panel import _cohort, _fixture_source_payload, _frozen_native_context, _vendor_import_scope
@@ -60,12 +61,12 @@ def _capture_target(capture, atlas_root, vendor_root, *, max_semantic_payload_by
     evidence = _retained_plan_evidence(release, historical, registry_digest, stage)
     plan = _compile_retained_plan(release, evidence, generation=tip.generation,
                                   manifest_sha256=tip.manifest_sha256, evidence_stage=stage)
-    target = plan.for_target("B.NOT")
+    target = plan.for_target(STUDY_TARGET_CAPABILITY_ID)
     vendor, vendor_digest = _fixture_source_payload(vendor_root)
     with _vendor_import_scope(vendor_root), evidence_mode(strict=True):
         context = _frozen_native_context(release, graph, vendor_root, target)
         if max_policy_rows is None:
-            cohort = _cohort(context, release, metadata, "B.NOT", "B.NOT")
+            cohort = _cohort(context, release, metadata, target.target_capability_id, target.target_capability_id)
             policy_panel = None
         else:
             policy_panel,_draws=fixed_policy_panel(context,release,metadata,plan,target,max_rows=max_policy_rows)

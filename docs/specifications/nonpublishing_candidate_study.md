@@ -280,6 +280,12 @@ It verifies the cold numerical, source, Atlas, Factory, graph and native
 fixed-reference target custody, and rechecks unchanged private source and
 empty protected authority even after a failed step.
 
+The study owner declares one permitted target, B.NOT, and resolves the exact
+native C05 target plan on both source and cold qualification. The private C02
+scope, row selection, delivery, margins and fixed-policy readback use that
+owner-issued target identity; they do not dispatch generic C08 training by a
+capability literal or authorize another target.
+
 A private C02 scope, bound to the actual live transaction/B11 execution
 generation, owns both deterministic step seeds and a strict native draw of
 the pinned B.NOT provider's entire 42-case balanced pool. It uses the native

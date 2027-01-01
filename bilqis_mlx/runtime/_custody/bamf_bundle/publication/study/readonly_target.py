@@ -15,6 +15,7 @@ from ...records import canonical, invalid, sha
 from ...source_authority_custody import resolve_source_authority_registry
 from ..clone.payload import _Payload, _select_bundle
 from ..clone.source_paths import require_source_file
+from .contracts import STUDY_TARGET_CAPABILITY_ID
 from .contracts import (QuiescentStudyTargetScoreWitness, StagedQuiescentTargetStudy,
                         StudySemanticSourceWitness)
 from .panel.fixed_panel import _cohort_with_rows, _fixture_source_payload, _frozen_native_context, _vendor_import_scope
@@ -88,7 +89,7 @@ def _verify_target_scope(student, qualified, stage, tip, owned, payload):
 
 def _measure_target(student, qualified, stage, release, materialized, graph, plan):
     expected = stage.target
-    target = plan.for_target("B.NOT")
+    target = plan.for_target(STUDY_TARGET_CAPABILITY_ID)
     vendor_root = ROOT.parent.parent / "vendor" / "legacy-v16"
     vendor_payload, digest = _fixture_source_payload(vendor_root)
     if digest != expected.source_tree_sha256:
@@ -96,7 +97,7 @@ def _measure_target(student, qualified, stage, release, materialized, graph, pla
     with _vendor_import_scope(vendor_root):
         with evidence_mode(strict=True):
             context = _frozen_native_context(release, graph, vendor_root, target)
-            fixed, rows = _cohort_with_rows(context, release, qualified.stage.source, "B.NOT", "B.NOT")
+            fixed, rows = _cohort_with_rows(context, release, qualified.stage.source, target.target_capability_id, target.target_capability_id)
         if fixed != expected.cohort:
             invalid("BAMF_STUDY_FIXED_PANEL_SOURCE_DRIFT")
         with evidence_mode(strict=False):

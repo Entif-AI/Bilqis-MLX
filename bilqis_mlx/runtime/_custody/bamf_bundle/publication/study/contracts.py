@@ -1,5 +1,7 @@
 """Study-only evidence and process-local authority identity."""
 
+from typing import Final
+
 from ...records import invalid
 from .typed.numerical import (
     QuiescentStudySourceMetadata,
@@ -33,6 +35,12 @@ from .typed.learning import (
     StudyFixedPolicyOutcome,
     StudyLearningArmWitness,
 )
+
+
+# Explicit owner research scope, not a generic C08 capability dispatch. The
+# source and cold-study owners bind the native plan to this single target;
+# downstream steps validate against that exact owner-issued target.
+STUDY_TARGET_CAPABILITY_ID: Final[str] = "B.NOT"
 
 
 def reject_study_publication_authority(*values) -> None:

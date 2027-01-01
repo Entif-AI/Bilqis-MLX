@@ -137,7 +137,7 @@ def measure_private_fixed_policy(runtime_token):
     """Compute native default C05 would-pass on exact fixed source-bound panels."""
     runtime=require_private_study_runtime(runtime_token)
     if (runtime.transaction.update_steps!=runtime.steps
-            or _training_capabilities(runtime.transaction)!=("B.NOT",)
+            or _training_capabilities(runtime.transaction) != (runtime.target.target_capability_id,)
             or runtime.policy_panel.cohorts!=tuple(cohort for cohort,_ in runtime.policy_draws)):
         invalid("BAMF_STUDY_FIXED_POLICY_SCOPE_REQUIRED")
     training=_training_exclusions(runtime.transaction)

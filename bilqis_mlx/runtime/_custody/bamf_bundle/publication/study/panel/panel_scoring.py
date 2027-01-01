@@ -13,6 +13,7 @@ from bilqis_mlx.semantics.domains import contract_digest
 
 from ....feature.context import _issue_candidate_feature_context
 from ....records import BamfBundleCandidate, invalid
+from ..contracts import STUDY_TARGET_CAPABILITY_ID
 from ..contracts import StudyTargetScoreObservation
 
 
@@ -63,7 +64,8 @@ def _target_observation(context, candidate, artifact, authenticated, rows,
 
 
 def _measure_private_target(student, materialized, context, rows, fixed, plan, target):
-    if context.run_dir is not None or fixed.capability_id != "B.NOT":
+    if (context.run_dir is not None or fixed.capability_id != target.target_capability_id
+            or target != plan.for_target(STUDY_TARGET_CAPABILITY_ID)):
         invalid("BAMF_STUDY_FIXED_PANEL_SOURCE_DRIFT")
     candidate, authenticated = _private_target_context(student, materialized)
     return _target_observation(context, candidate, materialized[0].path, authenticated,

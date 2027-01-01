@@ -18,7 +18,7 @@ from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidenc
 from bilqis_mlx.semantics.domains import contract_digest
 
 from ....records import invalid
-from ..contracts import PrivateStudyRuntimeCapability, StagedQuiescentTargetStudy
+from ..contracts import PrivateStudyRuntimeCapability, StagedQuiescentTargetStudy, STUDY_TARGET_CAPABILITY_ID
 from ..panel.fixed_panel import _fixture_source_payload, _frozen_native_context, _vendor_import_scope
 from ..qualification import _require_private_seed_layout
 from ..readonly_qualification import _load_private_quiescent_numerical_seed, _require_source_receipt
@@ -89,7 +89,7 @@ def _qualified_private_study_runtime(stage, *, each, steps, rate, memory_cap, ma
     owned,payload=_owned_files(stage,tip)
     qualified,student,numeric_payload=_load_private_quiescent_numerical_seed(numeric,target_stage=stage)
     release,materialized,graph,plan,atlas_payload,registry_digest=_verify_target_scope(student,qualified,stage,tip,owned,payload)
-    target=plan.for_target("B.NOT")
+    target=plan.for_target(STUDY_TARGET_CAPABILITY_ID)
     vendor_root=ROOT.parent.parent/"vendor"/"legacy-v16"
     vendor_payload,digest=_fixture_source_payload(vendor_root)
     if digest!=stage.target.source_tree_sha256:

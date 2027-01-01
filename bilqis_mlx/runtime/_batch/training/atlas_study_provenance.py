@@ -78,12 +78,12 @@ _BOOLEAN_LABEL_COUNT = len(_BOOLEAN_LABELS)
 _ACTIVE = ContextVar("bilqis_native_private_study_step", default=None)
 
 
-def _select_disjoint_study_rows(parent_rows, parent_episode_ids, fixed_rows, each):
+def _select_disjoint_study_rows(parent_rows, parent_episode_ids, fixed_rows, each, *, target_capability_id):
     parent_rows=tuple(parent_rows)
     identities={row["id"] for row in parent_rows}
     if (len(parent_rows)!=_STUDY_POOL_ROWS or len(identities)!=_STUDY_POOL_ROWS
             or len(parent_episode_ids)!=len(parent_rows)
-            or any(row.get("capability")!="B.NOT" or row.get("gold") not in _BOOLEAN_LABELS
+            or any(row.get("capability") != target_capability_id or row.get("gold") not in _BOOLEAN_LABELS
                    for row in parent_rows)
             or any(sum(row["gold"]==label for row in parent_rows)!=_STUDY_POOL_ROWS // _BOOLEAN_LABEL_COUNT for label in _BOOLEAN_LABELS)):
         _invalid("BAMF_STUDY_NATIVE_POOL_DRIFT")
@@ -111,7 +111,10 @@ def _private_study_step_scope(runtime_token, *, generation_binding, step):
     from bilqis_mlx.runtime.backbone_identity import ExecutionGenerationBinding, require_execution_generation_binding
     runtime=require_private_study_runtime(runtime_token)
     source_context=runtime.context
+    target_capability_id = runtime.target.target_capability_id
     if (strict_evidence_enabled() or _ACTIVE.get() is not None
+            or runtime.fixed.capability_id != target_capability_id
+            or runtime.target != runtime.plan.for_target(target_capability_id)
             or type(source_context) is not SourceExecutionContext or source_context.run_dir is not None
             or type(generation_binding) is not ExecutionGenerationBinding
             or type(step) is not int or step!=runtime.transaction.update_steps+1 or step>runtime.steps):
@@ -122,9 +125,9 @@ def _private_study_step_scope(runtime_token, *, generation_binding, step):
     # batch, delivery authority, or alternate seed.
     with evidence_mode(strict=True):
         parent_rows,parent_authority=source_context.draw_bound_rows(
-            seed=source_seed,capability="B.NOT",each=_STUDY_POOL_ROWS)
+            seed=source_seed,capability=target_capability_id,each=_STUDY_POOL_ROWS)
         source_context.require_bound_rows(parent_rows,parent_authority)
-    if (type(parent_authority) is not SourceBatchAuthority or parent_authority.capability_id!="B.NOT"
+    if (type(parent_authority) is not SourceBatchAuthority or parent_authority.capability_id != target_capability_id
             or parent_authority.each!=_STUDY_POOL_ROWS or parent_authority.seed!=source_seed):
         _invalid("BAMF_STUDY_STEP_SEED_DRIFT")
     binding=require_execution_generation_binding(generation_binding,runtime.transaction.optimizer.parameters,
@@ -133,7 +136,9 @@ def _private_study_step_scope(runtime_token, *, generation_binding, step):
     generation_binding=binding.generation_digest
     source_context.require_bound_rows(parent_rows,parent_authority)
     fixed=tuple(row for cohort in runtime.policy_panel.cohorts for row in cohort.ordered_rows)
-    rows=_select_disjoint_study_rows(parent_rows,parent_authority.episode_ids,fixed,runtime.each)
+    rows = _select_disjoint_study_rows(
+        parent_rows, parent_authority.episode_ids, fixed, runtime.each,
+        target_capability_id=target_capability_id)
     authority=source_context.bind_authorized_subset_rows(parent_rows,rows,parent_authority)
     source_context.require_bound_rows(rows,authority)
     coordinates=tuple((row["id"],source_content_digest((row,))) for row in rows)
@@ -142,8 +147,8 @@ def _private_study_step_scope(runtime_token, *, generation_binding, step):
     provenance=object.__new__(BamfStudyStepProvenance)
     for name,value in (
             ("study_identity",study_identity),("run_seed",run_seed),
-            ("visit_id",contract_digest(("nonpublishing-study-visit/v1",study_identity,run_seed,"B.NOT"))),
-            ("capability_id","B.NOT"),("generation_binding",generation_binding),
+            ("visit_id",contract_digest(("nonpublishing-study-visit/v1",study_identity,run_seed,target_capability_id))),
+            ("capability_id",target_capability_id),("generation_binding",generation_binding),
             ("optimizer_step_seed",optimizer_step_seed),("step",step),
             ("rows_sha256",source_content_digest(rows)),("schema","bilqis.mlx.nonpublishing-study-step/v1")):
         object.__setattr__(provenance,name,value)

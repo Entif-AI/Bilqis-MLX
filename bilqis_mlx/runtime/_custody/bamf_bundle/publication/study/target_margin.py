@@ -12,6 +12,7 @@ from bilqis_mlx.runtime.factory_complete_solver import (
 from bilqis_mlx.semantics.domains import contract_digest
 
 from ...records import invalid
+from .contracts import STUDY_TARGET_CAPABILITY_ID
 from .contracts import StudyBooleanMargin
 from .panel.panel_scoring import _private_target_context
 
@@ -87,7 +88,8 @@ class _FixedTargetMargins:
 
 
 def _measure_learning_first_target(student, materialized, context, rows, fixed, plan, target, *, parameters=None):
-    if context.run_dir is not None or fixed.capability_id != "B.NOT":
+    if (context.run_dir is not None or fixed.capability_id != target.target_capability_id
+            or target != plan.for_target(STUDY_TARGET_CAPABILITY_ID)):
         invalid("BAMF_STUDY_FIXED_PANEL_SOURCE_DRIFT")
     candidate, authenticated = _private_target_context(student, materialized)
     artifact = materialized[0].path

@@ -89,19 +89,22 @@ class StudyLearningStepWitness:
 
 
 def _prepare_step(student, source_context, materialized, rows, authority, scope, *, source_seed):
-    if source_context.run_dir is not None or authority.seed!=source_seed or authority.each!=len(rows):
+    capability_id = scope.provenance.capability_id
+    if (source_context.run_dir is not None or authority.seed != source_seed
+            or authority.each != len(rows) or authority.capability_id != capability_id):
         invalid("BAMF_STUDY_PREPARED_BATCH_REQUIRED")
     source_context.require_bound_rows(rows,authority)
     candidate,authenticated=_private_target_context(student,materialized)
-    delivery=describe_delivered_teaching(source_context.release,"B.NOT","source.direct/B.NOT",rows)
+    delivery = describe_delivered_teaching(
+        source_context.release, capability_id, f"source.direct/{capability_id}", rows)
     source_rows,model_sources,ahead_used,ahead_discarded=_learning_first_source_inputs(
         source_context,authenticated,rows,source_seed=source_seed,source_each=len(rows),learning_first_cache=None)
     if ahead_used or ahead_discarded:
         invalid("BAMF_STUDY_PREPARED_BATCH_REQUIRED")
     step=scope.provenance
     training=compile_learning_first_training_batch(
-        rows,source_context,student.topology,delivery_capability="B.NOT",
-        teacher_strategy={"study":"matched-direct-B.NOT","source":"source.direct/B.NOT"},
+        rows,source_context,student.topology,delivery_capability=capability_id,
+        teacher_strategy={"study": f"matched-direct-{capability_id}", "source": f"source.direct/{capability_id}"},
         requested_count=len(rows),optimizer_step_seed=step.optimizer_step_seed,visit_provenance=step,
         rehearsal_by_id={},fresh_support_by_id={},generation_binding=step.generation_binding,
         prepared_model_sources=model_sources,delivered_content_sha256=delivery.specimen_content_sha256)

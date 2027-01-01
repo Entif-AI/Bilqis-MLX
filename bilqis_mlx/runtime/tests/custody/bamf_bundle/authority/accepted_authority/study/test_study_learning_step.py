@@ -198,13 +198,16 @@ class PrivateStudyLearningTests(TestCase):
                    for i in range(42))
         episodes=tuple(f"episode{i}" for i in range(42))
         fixed=tuple(SimpleNamespace(row_id=f"different{i}",episode_id=episodes[i]) for i in range(6))
-        rows=_select_disjoint_study_rows(pool,episodes,fixed,32)
+        rows=_select_disjoint_study_rows(pool, episodes, fixed, 32, target_capability_id="B.NOT")
         self.assertEqual(tuple(row["id"] for row in rows),tuple(f"row{i}" for i in range(6,38)))
         self.assertEqual(sum(row["gold"]=="TRUE" for row in rows),16)
+        with self.assertRaises(BilqisError):
+            _select_disjoint_study_rows(
+                pool, episodes, fixed, 32, target_capability_id="B.OR")
         # Underfilled class must refuse, never shrink the study's logical batch.
         fixed=tuple(SimpleNamespace(row_id="other",episode_id=episodes[i]) for i in range(0,12,2))
         with self.assertRaises(BilqisError):
-            _select_disjoint_study_rows(pool,episodes,fixed,32)
+            _select_disjoint_study_rows(pool, episodes, fixed, 32, target_capability_id="B.NOT")
 
     def test_caller_minted_or_unscoped_study_refuses(self):
         with self.assertRaises(BilqisError):BamfStudyStepProvenance()
@@ -251,3 +254,12 @@ class PrivateStudyLearningTests(TestCase):
                     with self.assertRaises(BilqisError):
                         factory_training_bridge.PreparedFactoryTrainingBatch(
                             training, compiled, (None,), object(), gradient_rows=presented)
+
+    def test_private_delivery_requires_exact_owner_target_authority_before_binding(self):
+        from bilqis_mlx.runtime.bamf_bundle.publication.study.learning.study_learning_step import _prepare_step
+
+        context = SimpleNamespace(run_dir=None, require_bound_rows=lambda *_: self.fail("bound wrong target"))
+        authority = SimpleNamespace(seed=17, each=1, capability_id="B.OR")
+        scope = SimpleNamespace(provenance=SimpleNamespace(capability_id="B.NOT"))
+        with self.assertRaises(BilqisError):
+            _prepare_step(None, context, None, ({},), authority, scope, source_seed=17)
