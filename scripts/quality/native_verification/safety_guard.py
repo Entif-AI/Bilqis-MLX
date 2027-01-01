@@ -43,16 +43,22 @@ class _ProductionModules:
         return spec
 
 
-def _import_resolution():
+def _import_resolution(relative):
     # Standard import resolution enumerates search directories, not arbitrary
     # recursive discovery. The project finder verifies the resolved origin.
     frame = sys._getframe(1)
     for _ in range(12):
         if frame is None:
             break
-        if (frame.f_globals.get("__name__") in (
-                "_frozen_importlib_external", "importlib._bootstrap_external")
+        module = frame.f_globals.get("__name__")
+        if (module in ("_frozen_importlib_external", "importlib._bootstrap_external")
                 and frame.f_code.co_name == "_fill_cache"):
+            return True
+        # rdflib's real import asks the standard library for distribution
+        # metadata. Only the exact editable root's metadata scan is legitimate;
+        # its installed/egg-info bytes are separately bound by the receipt.
+        if (relative.as_posix()=="." and module=="importlib.metadata"
+                and frame.f_code.co_name=="children"):
             return True
         frame = frame.f_back
     return False
@@ -137,7 +143,7 @@ class _SourceGuard:
     def _check_relative(self, path, directory):
         relative = path.relative_to(self.group)
         if relative.as_posix() in self.blocked:
-            if directory and not _import_resolution():
+            if directory and not _import_resolution(relative):
                 self.refuse("source-discovery", relative.as_posix())
             if not directory:
                 try:

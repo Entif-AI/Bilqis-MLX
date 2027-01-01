@@ -211,7 +211,9 @@ production-module and file-observation guard refuses excluded dependencies in
 the parent and its governed native children, including Python existence queries
 and general directory discovery where the selected view differs. Omitted
 directory topology is derived from the committed tree and bound separately;
-standard project import resolution stays confined to the selected source.
+standard project import resolution stays confined to the selected source,
+and standard distribution-metadata lookup may enumerate the bound editable
+root (not general recursive source discovery).
 This is a canonical production-only predicate, not a claim that arbitrary
 unobserved host inputs or unrelated production modules are independent. The sandbox executable, command,
 source/profile and actual environment remain part of the exact receipt identity.
