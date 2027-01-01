@@ -95,6 +95,52 @@ retires only the new private stage; the consumed allocation remains consumed. Th
 source identity proof, not a candidate optimization experiment or real source
 admission.
 
+## Exact dual numerical digest at a single owner boundary (#1815)
+
+The current candidate identity's raw-v2 byte framing is precisely the native
+optimizer snapshot digest (model, AdamW first and second moments, update counts,
+and optimizer step). A single fresh computation can establish both fields at
+the same proof boundary. The study's live source witness, cold numerical
+identity check and cold accepted-seed witness now use a private native
+identity-owner operation for those two values. It preserves the exact selected
+identity scheme, optimizer object and step and rechecks them before return.
+
+An existing live candidate identity binding is still validated through its
+original guard owner, then the raw optimizer byte stream is independently
+computed; raw-v2 must equal the bound candidate digest. The same binding and
+state descriptors are rechecked at the end. For an unbound raw-v2 state, the
+fresh canonical candidate stream itself is the raw snapshot stream. Legacy
+hex-json-v1 still requires its distinct historical canonical candidate stream
+(or exact live bound identity) and a separate freshly computed raw-v2 optimizer
+stream. Unknown schemes, changed descriptors or binding, and discrepant raw-v2
+bound identities fail closed. No caller-supplied digest, retained cache, cross-
+arm or cross-boundary reuse is introduced.
+
+All original independent proof boundaries remain: the accepted-seed witness
+still invokes the separate exact cold numerical check; the final private target
+and panel checks still independently re-read numerical state, native host/C09,
+B13 acceptance and exact bytes/custody. Both witness identity fields remain
+independently compared. The original live-source final recheck and exact source
+currentness contract do not change. Actual protected storage guards and legacy
+bundle loading remain unchanged.
+
+The exact existing synthetic protected-peer native test passed before and
+after using the same parent/child profiling harness. Raw optimizer streams in
+the cold child decreased from 11 to 8, with cumulative raw hashing 4.645s to
+3.487s; the parent's nine raw streams were unchanged. Both original cold
+numeric rechecks and the accepted-seed witness still ran. Instrumented child
+elapsed 16.223s versus 15.154s, entire case 57.735s versus 56.263s. The fixed
+cohorts, source, rubric, case/gold/answer identities, target 3/6 and protected
+peer 1/6 before and after, and eligible result were the same in both independently
+initialized fixtures. Their parent generations and numerical margins differ,
+so this timing is not a paired fixed-checkpoint learner equivalence claim.
+Same-state independent raw and legacy byte-oracle tests, actual bound MLX
+states and historical/native cold bundle readback prove exact digest
+equivalence and fresh mutation detection; both corrupted numerical and raw
+optimizer witness values are independently refused in actual cold stages.
+All original source drift controls passed. The measured local saving is
+modest and does not establish a hosted latency or learning improvement.
+
 ## Private numeric-only seed stage (synthetic fixture contract)
 
 Each arm consumes one exact live source capability and one independently issued

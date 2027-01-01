@@ -15,7 +15,8 @@ from bilqis_mlx.learning.atlas_acceptance import candidate_identity_digest
 from bilqis_mlx.learning._retention._atlas_candidate.identity import (
     LEGACY_IDENTITY_SCHEME, RAW_IDENTITY_SCHEME,
 )
-from bilqis_mlx.learning._retention.tests.test_candidate_identity import legacy_oracle
+from bilqis_mlx.learning._retention.tests.test_candidate_identity import legacy_oracle, raw_oracle
+from bilqis_mlx.learning._atlas_candidate.identity_binding import _candidate_and_optimizer_snapshot_digests
 from bilqis_mlx.runtime.bamf_bundle import load_bamf_bundle, save_bamf_bundle
 from bilqis_mlx.runtime.bamf_bundle.genesis.records import successor_candidate_identity_digest
 from bilqis_mlx.runtime.bamf_bundle.records import canonical, sha
@@ -62,6 +63,10 @@ class IdentitySchemeCustodyTests(unittest.TestCase):
                 self.assertEqual(cold.retained_state.identity_scheme, scheme)
                 self.assertEqual(candidate_identity_digest(cold.retained_state),
                                  candidate_identity_digest(state))
+                expected_raw = raw_oracle(state)
+                expected_candidate = legacy_oracle(state) if scheme == LEGACY_IDENTITY_SCHEME else expected_raw
+                self.assertEqual(_candidate_and_optimizer_snapshot_digests(cold.retained_state),
+                                 (expected_candidate, expected_raw))
                 self.assertEqual(successor_candidate_identity_digest(cold),
                                  successor_candidate_identity_digest(bundle))
                 if scheme == LEGACY_IDENTITY_SCHEME:

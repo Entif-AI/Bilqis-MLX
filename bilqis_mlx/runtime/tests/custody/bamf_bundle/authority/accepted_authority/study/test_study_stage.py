@@ -171,9 +171,11 @@ class NumericalStudyStageTests(CloneFixture, TestCase):
         self.assertEqual((self.run / "bamf-state.json").read_bytes(), pointer)
         self.assertEqual((self.run / "events.jsonl").read_bytes(), journal)
         self.assertEqual(read_protected_accepted_authority_tip("donor"), self.tip)
-        stderr = self._cold(stages[0], old_tensor,
-            expected=replace(witness, raw_optimizer_snapshot_sha256="0" * 64), expect_failure=True)
-        self.assertIn("BAMF_STUDY_NUMERICAL_IDENTITY_DRIFT", stderr)
+        for field in ("numerical_identity_sha256", "raw_optimizer_snapshot_sha256"):
+            with self.subTest(field=field):
+                stderr = self._cold(stages[0], old_tensor,
+                    expected=replace(witness, **{field: "0" * 64}), expect_failure=True)
+                self.assertIn("BAMF_STUDY_NUMERICAL_IDENTITY_DRIFT", stderr)
 
     def test_missing_small_reused_source_and_allocation_refused(self):
         root = self.root / "arm"
