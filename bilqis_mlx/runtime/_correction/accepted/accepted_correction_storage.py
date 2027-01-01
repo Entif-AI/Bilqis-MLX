@@ -7,6 +7,7 @@ import fcntl
 import hashlib
 import json
 import os
+import stat
 from pathlib import Path
 from threading import RLock
 
@@ -51,7 +52,11 @@ def _transaction_reference(run_dir: Path, manifest_sha256: str) -> str:
 def commit_history(
     run_dir: Path, manifest_sha256: str, records: tuple[dict, ...],
 ) -> None:
-    data_plane().put_object_reference(
+    _commit_history_on_plane(data_plane(), run_dir, manifest_sha256, records)
+
+
+def _commit_history_on_plane(plane, run_dir, manifest_sha256, records):
+    plane.put_object_reference(
         _history_reference(run_dir, manifest_sha256),
         _canonical({
             "schema_version": HISTORY_COMMITMENT_SCHEMA,
@@ -63,7 +68,11 @@ def commit_history(
 
 
 def committed_history(run_dir: Path, manifest_sha256: str) -> dict | None:
-    resolved = data_plane().get_object_reference(
+    return _committed_history_on_plane(data_plane(), run_dir, manifest_sha256)
+
+
+def _committed_history_on_plane(plane, run_dir, manifest_sha256):
+    resolved = plane.get_object_reference(
         _history_reference(run_dir, manifest_sha256))
     if resolved is None:
         return None
@@ -118,6 +127,41 @@ def ledger_lock(run_dir: Path):
             os.close(descriptor)
 
 
+@contextlib.contextmanager
+def existing_readonly_ledger_lock(run_dir: Path):
+    """Hold an existing C09 lock without creating it or recovering source state."""
+    root = Path(run_dir)
+    path = root / ".c09-events.lock"
+    if root.resolve() != root or not root.is_dir() or path.is_symlink():
+        _invalid("BAMF_C09_CORRECTION_LEDGER_UNSAFE")
+    if not _PROCESS_LEDGER_LOCK.acquire(blocking=False):
+        _invalid("BAMF_C09_CORRECTION_CLONE_SOURCE_BUSY")
+    descriptor = None
+    try:
+        try:
+            before = path.lstat()
+            if not stat.S_ISREG(before.st_mode) or before.st_dev != root.stat().st_dev:
+                _invalid("BAMF_C09_CORRECTION_LEDGER_UNSAFE")
+            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            opened = os.fstat(descriptor)
+            if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
+                _invalid("BAMF_C09_CORRECTION_LEDGER_UNSAFE")
+            fcntl.flock(descriptor, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            _invalid("BAMF_C09_CORRECTION_CLONE_SOURCE_BUSY")
+        except OSError:
+            _invalid("BAMF_C09_CORRECTION_CLONE_EXISTING_LOCK_REQUIRED")
+        yield
+        after = path.lstat()
+        if (not stat.S_ISREG(after.st_mode) or (after.st_dev, after.st_ino) != (before.st_dev, before.st_ino)):
+            _invalid("BAMF_C09_CORRECTION_LEDGER_UNSAFE")
+    finally:
+        if descriptor is not None:
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
+            os.close(descriptor)
+        _PROCESS_LEDGER_LOCK.release()
+
+
 def write_all(descriptor: int, payload: bytes) -> None:
     offset = 0
     while offset < len(payload):
@@ -133,7 +177,11 @@ def write_transaction(run_dir: Path, manifest_sha256: str, payload: dict) -> Non
 
 
 def read_transaction(run_dir: Path, manifest_sha256: str) -> dict | None:
-    resolved = data_plane().get_object_reference(
+    return _read_transaction_on_plane(data_plane(), run_dir, manifest_sha256)
+
+
+def _read_transaction_on_plane(plane, run_dir, manifest_sha256):
+    resolved = plane.get_object_reference(
         _transaction_reference(run_dir, manifest_sha256))
     if resolved is None:
         return None
@@ -177,18 +225,33 @@ def clear_transaction(run_dir: Path, manifest_sha256: str) -> None:
 def commit_history_and_clear(
     run_dir: Path, manifest_sha256: str, records: tuple[dict, ...],
 ) -> None:
-    plane = data_plane()
+    _commit_history_and_clear_on_plane(data_plane(), run_dir, manifest_sha256, records)
+
+
+def _commit_history_and_clear_on_plane(plane, run_dir, manifest_sha256, records):
     with plane.transaction():
-        commit_history(run_dir, manifest_sha256, records)
+        _commit_history_on_plane(plane, run_dir, manifest_sha256, records)
         plane.put_object_reference(
             _transaction_reference(run_dir, manifest_sha256),
             _canonical(idle_transaction(run_dir, manifest_sha256)),
         )
 
+def reissue_private_clone_correction_history(
+        run_dir: Path, destination_run: Path, *, source_scope, operator_custody,
+        source_plane, destination_plane, destination_custody, max_checkpoints: int,
+        max_ledger_bytes: int) -> tuple[str, ...]:
+    """Reissue authenticated C09 history only in an admitted private clone."""
+    from .accepted_correction_clone import reissue_private_clone_correction_history as reissue
+
+    return reissue(run_dir, destination_run, source_scope=source_scope, operator_custody=operator_custody,
+                   source_plane=source_plane, destination_plane=destination_plane,
+                   destination_custody=destination_custody, max_checkpoints=max_checkpoints,
+                   max_ledger_bytes=max_ledger_bytes)
+
 
 __all__ = (
     "HISTORY_COMMITMENT_SCHEMA", "HISTORY_TRANSACTION_SCHEMA", "clear_transaction",
     "commit_history", "commit_history_and_clear", "committed_history", "history_state",
-    "idle_transaction", "ledger_lock", "ledger_path", "read_transaction",
-    "verify_committed_history", "write_all", "write_transaction",
+    "existing_readonly_ledger_lock", "idle_transaction", "ledger_lock", "ledger_path", "read_transaction",
+    "reissue_private_clone_correction_history", "verify_committed_history", "write_all", "write_transaction",
 )

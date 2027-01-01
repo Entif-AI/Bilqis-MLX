@@ -99,14 +99,134 @@ caller requested at least 100 GiB; actual local host witness separately executes
 the native staging path with the real 100 GiB reserve. No real learner training,
 external learner clone or extra assessment is part of structural qualification.
 
+## Advanced source-only accepted history profile
+
+`publication.clone.historical_payload.capture_historical_clone_payload`
+authenticates every genesis-rooted B13 checkpoint against native tensor-thin
+historical acceptance, lineage, release and the B12 node index. It selects
+exact historical manifests, sidecars, acceptance files, node and checkpoint
+objects and genesis trust, each checkpoint-bound feature commitment and
+artifact with exact predecessor or reuse lineage, and its sealed birth Factory
+release. No external Atlas/source artifact or adopted different Factory release
+is qualified by this source profile. Only the current accepted detached tensor is
+selected. An obsolete ancestor tensor may be absent. A foreign or contradictory
+node index, unsafe path, acceptance mismatch or payload drift is refused.
+
+`publication.clone.c09_history.capture_current_correction_history` authenticates
+the canonical signed correction event family under the existing source C09
+ledger lock and independent, identical same-host registry for every accepted
+checkpoint. It checks each exact path-bound committed history and refuses a
+prepared transaction without recovering it. Other C09 families remain outside
+this source profile. No history reference is written to the source or reissued
+at a destination.
+
+`publication.clone.event_lineage.capture_accepted_journal_lineage` composes
+these source-only proofs under live B13 operator and existing pointer/C09
+locks. The exact ledger includes every native accepted outbox byte in generation
+and event order and every exact signed C09 correction at a complete accepted
+outbox boundary for its generation. A native C16.3 rejection in that boundary
+is admitted only with exact historical accepted registry and mature C03 visit
+identity, native rejection receipt, native per-generation journal and attempt
+ordering, and an ordinary HOW fold (when present) under strict replay. Portable
+signed rejections use their inline authority and exact receipt identity; legacy
+requires all three original CAS authority, rejection and visit objects. The
+source performs no event-index/projection rebuild. Bootstrap C03 visits,
+candidate horizon/strict evidence, exact-miss and exact-replay dependencies,
+perfect skips, resource rejections and other unsupported event families are
+refused. Every historical embedded registry must match the independently
+trusted exact B13 root. Non-null separately committed teacher/cadence authority
+references remain unsupported until their own owner closure.
+
+The optional cadence source witness observes exact canonical current pointer
+and existing state ancestry for the initial native MAIN phase, explaining each
+consumed transition or one pending terminal with authenticated accepted or
+rejection evidence. This is a **structural** chronology witness. It does not
+independently establish the initial active-grade/Factory lawful frontier and
+therefore any nonempty cadence requires that additional owner authority before
+import. Recovery, boundary, grade/context switches and other terminal families
+are refused. No source pointer healing or projection writes occur.
+
+Journal order, identities, bytes and authority are rechecked; one cumulative
+byte bound includes selected history, journal, rejection CAS dependencies and
+cadence files. Missing, duplicate, noncanonical, out-of-order or unsupported
+rows fail closed. This source profile does not establish full teacher/cadence,
+external Atlas/source/Factory adoption or destination custody and never creates
+a destination stage or launches a learner.
+
+Synthetic proof uses a real native accepted genesis, native signed correction,
+native accepted successor, exact C03-issued native portable and legacy rejection
+with a strict ordinary HOW fold, and initial MAIN cadence structural evidence; old fixture tensor omission, source index drift,
+missing existing lock, prepared correction transaction, foreign/duplicate/
+uncommitted or unsigned records, unsafe historical acceptance and malformed
+journal chronology are refused. The source journal is unchanged by a successful
+census. No actual learner data is used.
+
+## Private advanced destination stage and cold qualification
+
+`publication.clone.destination.allocation.bounded_clone_allocation` issues a
+one-use process/thread-bound **native** destination capability only on the
+actual configured attached disk-image mount, with independently verified image
+chain, root/device identity, real capacity, stage ceiling, and native physical
+host reserve of at least 100 GiB. It never creates files or establishes an
+operator's aggregate workspace/ownership permission. An enclosing operator
+must independently approve and hard-bound the particular destination before
+calling this owner; a directory or caller-reported capacity is insufficient.
+
+`destination.staging.prepare_advanced_clone_stage` selects the exact supported
+current source under live operator, existing pointer/C09 locks and an already
+opened exact data plane, then consumes that bounded destination capability before
+creating a private stage on a different owned mounted device. The stage refuses
+any nonempty cadence that lacks independently qualified initial authority, and
+all unsupported source profiles. It uses the selected-file and current CAS
+owner methods, exact historical B12 node generation/parent metadata, independent
+inodes, cumulative per-write envelopes, actual native disk checks and final size
+and source recensus. It never copies a broad DB/archive or unrelated run.
+
+Within the exact private destination custody, native B13 transfers the existing
+authenticated genesis trust and every exact immutable B13 checkpoint, advancing
+the protected tip by native parent-checked CAS in a single transaction. A
+separate native C09 owner reissues the exact logical source commitments at the
+new stable destination run path only after complete B13 transfer and exact copied
+journal validation, with an independently written IDLE transaction and existing
+canonical source registry. It cannot copy source reference keys or invent a
+new correction. A failure leaves no successful private result; only the
+positively identified private stage may be removed. The private pointer is
+installed last. The stage remains at its original absolute path because C09 and
+other native references depend on that location; renaming or promoting the
+stage without owner rebinding is forbidden.
+
+`destination.qualification.qualify_private_advanced_clone_stage` runs in an
+independent process bound to the exact stage database and stable run path. It
+reconstructs the selected native source-profile digest, ordinary cold loads the
+exact B13 student/optimizer and independently rebuilds only destination-derived
+cadence/event projections with strict replay. It checks the exact ordinary
+current C03 HOW fold when present and rechecks the private profile. A cold
+witness is not a published external clone, experiment approval or trainer
+launch permit.
+
+The synthetic native fixture stages two independently writable destinations
+with exact accepted generation-one student, optimizer, B12 lineage, signed
+C09 correction and native portable C03 rejection/HOW. Independent cold
+processes agree on the selected profile and retained-state/teacher digests;
+source, two destinations' database, journal and current model tensor inodes
+are independent. Old tensor/unrelated run absent; destination history
+reissued at the destination path, source unchanged. Native fixture tests mock
+only physical mount/allocation boundaries; owner authentication, staging,
+reissue, actual file copies and ordinary cold qualification execute normally.
+An enclosing actual-host guard witness separately verifies the native attached
+image and real physical host reserve before operator use. No actual learner
+training or external learner data is used.
+
 ## Remaining clone qualification
 
 Live external learner clone/import requires an independently owner-authorized
-staging allocation capability before any writes, exact bounded destination and
-export rights, and a supported final publication/ordinary resume contract.
-Incremental accepted history, signed/historical C09 dependency closure, path-bound
-correction/cadence/teacher/event authority and explicit shared source reference
-selection need their own canonical owner proof. A source beyond the qualified
+operator allocation and export right before any writes, a qualified exact
+source and stable destination, and supported final publication/launch admission.
+Incremental accepted history and signed correction source witnesses have the
+limited scope above, including private path-bound correction reissue. Remaining
+C09/event families, cadence initial owner root/context, bootstrap and additional teacher/rejection
+dependencies, external source/Factory adoption and explicit
+shared reference selection still need canonical owner proof. A source beyond the qualified
 first profile is refused, not truncated to genesis or an incomplete dependency
 graph. Issue #1773 remains open for the advanced accepted-current-tip path; this
 private synthetic slice does not make the #1770 current learner A/B runnable.

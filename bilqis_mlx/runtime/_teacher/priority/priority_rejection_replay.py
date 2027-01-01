@@ -236,9 +236,9 @@ def current_exact_misses(run_dir, parent, cache, capability):
         capability, cache, _invalid)
 
 
-def authenticated_rejection_event(event, parent, manifest_sha256, *,
-                                  allow_missing_legacy_history=False):
-    """Validate one persisted C16.3 rejection against its accepted generation."""
+def authenticated_rejection_record(event, parent, manifest_sha256, *,
+                                   allow_missing_legacy_history=False):
+    """Read-only native rejection authentication, including its replay row."""
     cache = SimpleNamespace(
         run_id=parent.run_id,
         generation=parent.generation,
@@ -247,6 +247,14 @@ def authenticated_rejection_event(event, parent, manifest_sha256, *,
     )
     return _validated_rejection(
         event, parent, cache,
+        allow_missing_legacy_history=allow_missing_legacy_history)
+
+
+def authenticated_rejection_event(event, parent, manifest_sha256, *,
+                                  allow_missing_legacy_history=False):
+    """Validate one persisted C16.3 rejection against its accepted generation."""
+    return authenticated_rejection_record(
+        event, parent, manifest_sha256,
         allow_missing_legacy_history=allow_missing_legacy_history) is not None
 
 
