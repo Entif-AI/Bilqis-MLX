@@ -74,6 +74,6 @@ explicitly checks semantic candidate identity, preserving exact routing scope.
 Run the focused tests and required gate in the native verification environment:
 
 ~~~sh
-python3 -B -m pytest -q bilqis_mlx/runtime/tests/model/execution/test_compiled_route_admission.py bilqis_mlx/runtime/tests/model/execution/test_atlas_model_compile.py
+python3 -B -m pytest -q bilqis_mlx/runtime/tests/model/execution/microbatch/test_compiled_route_admission.py bilqis_mlx/runtime/tests/model/execution/test_atlas_model_compile.py
 bash scripts/quality/ci_checks.sh trainer-complexity
 ~~~

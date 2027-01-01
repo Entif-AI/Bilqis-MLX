@@ -28,7 +28,7 @@ from bilqis_mlx.learning.atlas_acceptance import candidate_identity_digest
 from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
 from bilqis_mlx.runtime.mlx_memory import training_memory_policy
 from bilqis_mlx.runtime.tests.capability.factory.retention import retention_throughput_profile as fixture
-from bilqis_mlx.runtime.tests.model.execution.test_atlas_model_microbatch import FP32_ATOL, FP32_RTOL
+from bilqis_mlx.runtime.tests.model.execution.microbatch.test_atlas_model_microbatch import FP32_ATOL, FP32_RTOL
 from bilqis_mlx.runtime.teacher_observation_capture import ObservationCapture
 
 

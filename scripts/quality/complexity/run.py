@@ -2,7 +2,7 @@
 from __future__ import annotations
 import os
 
-_ROUTE_ADMISSION = "bilqis_mlx/runtime/tests/model/execution/test_compiled_route_admission.py"
+_ROUTE_ADMISSION = "bilqis_mlx/runtime/tests/model/execution/microbatch/test_compiled_route_admission.py"
 _ROUTE_NUMERICS = "bilqis_mlx/runtime/tests/model/execution/test_atlas_model_compile.py"
 _BASELINE_REUSE = (
     "bilqis_mlx/runtime/tests/capability/factory/owner/comparable_baseline/"
@@ -14,7 +14,7 @@ _HOW = f"{_TEACHER}/outcomes/test_incremental_replay.py"
 _REJECTION = f"{_TEACHER}/priority/rejection_projection/test_priority_rejection_projection_state.py"
 _CADENCE = f"{_TEACHER}/priority/cadence/test_active_grade_cadence_projection_store.py"
 _EVENT_COUNT = "bilqis_mlx/runtime/tests/custody/data_plane/test_event_index_count.py"
-_ROUTE_DEPENDENCY = "bilqis_mlx/runtime/tests/model/execution/test_route_dependency_index.py"
+_ROUTE_DEPENDENCY = ("bilqis_mlx/runtime/tests/model/execution/microbatch/test_route_dependency_index.py")
 _BASELINE_COVERAGE = (
     "bilqis_mlx/runtime/tests/capability/factory/owner/comparable_baseline/"
     "test_baseline_coverage_lookup_work.py"
