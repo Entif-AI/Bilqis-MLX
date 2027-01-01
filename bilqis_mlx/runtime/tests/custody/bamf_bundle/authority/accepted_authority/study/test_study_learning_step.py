@@ -36,6 +36,7 @@ from bilqis_mlx.runtime.tests.test_atlas_revalidation import AUTHORITY
 from bilqis_mlx.semantics.atlas.snapshot import AtlasArtifactSelection, load_fresh_pinned_atlas_snapshot
 from . import test_study_stage
 from .peer_fixture_support import establish_measured_peer, fixture_peer_host_registry
+from .readonly_target_cold_fixture import PROTECTED_PEER_FIXTURE_RATE
 
 
 class PrivateStudyLearningTests(TestCase):
@@ -100,11 +101,12 @@ class PrivateStudyLearningTests(TestCase):
                 max_policy_rows=self.policy_panel.row_count,expected_policy_panel_sha256=self.policy_panel.digest)
         return stage
 
-    def _arm(self,stage,rate):
+    def _arm(self,stage,rate,*,protected_peer=False):
         env={**os.environ,"BILQIS_DATA_PLANE":str(stage.numerical_stage.data_plane_path),"PYTHONHASHSEED":"0"}
         env.pop(BOUNDED_IMAGE_ENV,None)
         command=[sys.executable,"-B","-m",__package__+".readonly_target_cold_fixture",
-                 json.dumps(asdict(stage),default=str),"study-arm",str(rate),
+                 json.dumps(asdict(stage),default=str),
+                 "protected-peer-arm" if protected_peer else "study-arm",str(rate),
                  str(self.policy_panel.row_count),self.policy_panel.digest]
         cold=subprocess.run(command,env=env,text=True,capture_output=True,timeout=120)
         self.assertEqual(cold.returncode,0,cold.stderr)
@@ -158,10 +160,34 @@ class PrivateStudyLearningTests(TestCase):
                 try:
                     stage=self._prepare_closed_stage(root,source_root,repo,measured_peer=True)
                     self.assertIn("B.IDBOOLOPS",[cohort.capability_id for cohort in self.policy_panel.cohorts[1:]])
-                    arm=self._arm(stage,4e-5)
+                    from bilqis_mlx.runtime.bamf_bundle.publication.study.learning.study_runtime import _qualified_private_study_runtime
+                    with self.assertRaises(BilqisError) as ordinary_refusal:
+                        with _qualified_private_study_runtime(
+                                stage,each=4,steps=1,rate=PROTECTED_PEER_FIXTURE_RATE,
+                                memory_cap=11993696174,max_policy_rows=self.policy_panel.row_count,
+                                expected_policy_panel_sha256=self.policy_panel.digest):
+                            self.fail("ordinary study admitted fixture rate")
+                    self.assertEqual(ordinary_refusal.exception.context["reason"],
+                                     "BAMF_STUDY_RUNTIME_SCOPE_INVALID")
+                    arm=self._arm(stage,PROTECTED_PEER_FIXTURE_RATE,protected_peer=True)
                     evidence=arm["fixed_policy"]
                     self.assertEqual(evidence["panel"]["source_checkpoint_sha256"],stage.target.source.checkpoint_sha256)
-                    self.assertIn("B.IDBOOLOPS",evidence["evaluated_capabilities"])
+                    step, = arm["step_witnesses"]
+                    self.assertEqual((step["actual_learning_rate"],step["update_steps"]),
+                                     (PROTECTED_PEER_FIXTURE_RATE,1))
+                    self.assertNotEqual(arm["numerical"]["raw_optimizer_snapshot_sha256"],
+                                        arm["terminal_optimizer_sha256"])
+                    self.assertNotEqual(evidence["parent_generation_sha256"],
+                                        evidence["candidate_generation_sha256"])
+                    self.assertIn("B.NOT",evidence["unmeasured_capabilities"])
+                    target, before, after, total = evidence["outcome_scores"][0]
+                    self.assertEqual((target,total),("B.NOT",6))
+                    self.assertEqual(before,after)
+                    self.assertEqual(len(step["supervision"]),4)
+                    self.assertTrue(all(row["unmasked"] and row["positive_answer_decisions"]==1
+                                        for row in step["supervision"]))
+                    self.assertIn("B.IDBOOLOPS",evidence["evaluated_capabilities"],
+                                  json.dumps({"evidence":evidence,"step_witnesses":arm["step_witnesses"]},sort_keys=True))
                     self.assertIn("B.IDBOOLOPS",evidence["measured_capabilities"])
                     self.assertIsNotNone(evidence["protected_assessment_sha256s"])
                     self.assertEqual(evidence["candidate_target_margins"],arm["terminal_margins"])
