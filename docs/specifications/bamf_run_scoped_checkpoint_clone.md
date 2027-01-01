@@ -137,6 +137,23 @@ refused. Every historical embedded registry must match the independently
 trusted exact B13 root. Non-null separately committed teacher/cadence authority
 references remain unsupported until their own owner closure.
 
+The journal also supports canonical native v1 `BAMF_RUN_STOPPED` observations
+at a complete post-genesis accepted outbox boundary. Genesis numerical identity
+requires separate original native genesis trust; it is not inferred from the
+acceptance-side bootstrap candidate digest. Their receipt digest and repeated
+header/body fields must match the exact chronological protected B13 run,
+generation, manifest, retained optimizer step and accepted candidate identity.
+The supported current v1 record shape includes logical batch size and skipped
+visits. Each observation retains its one-based original line occurrence,
+receipt digest, native checkpoint digest and exact line digest; no native
+event ID is invented. Identical repeated stop receipts are distinct
+observations rather than duplicate accepted events. No historical stop
+resource witness or reported resume disposition authorizes a new launch,
+changes guard admission, confers acceptance or credits a cadence attempt.
+Normal receipt digest replay and status reporting retain their existing
+behavior. Older unsupported stop schemas, foreign identities, incomplete
+outbox chronology and malformed or noncanonical observations fail closed.
+
 The optional cadence source witness observes exact canonical current pointer
 and existing state ancestry for the initial native MAIN phase, explaining each
 consumed transition or one pending terminal with authenticated accepted or
@@ -157,9 +174,12 @@ Synthetic proof uses a real native accepted genesis, native signed correction,
 native accepted successor, exact C03-issued native portable and legacy rejection
 with a strict ordinary HOW fold, and initial MAIN cadence structural evidence; old fixture tensor omission, source index drift,
 missing existing lock, prepared correction transaction, foreign/duplicate/
-uncommitted or unsigned records, unsafe historical acceptance and malformed
-journal chronology are refused. The source journal is unchanged by a successful
-census. No actual learner data is used.
+uncommitted or unsigned authoritative records, unsafe historical acceptance and
+malformed journal chronology are refused. Native historical accepted generation-one
+and current generation-two repeated stop observations are source-verified
+separately from cadence and acceptance; a stop inside an incomplete outbox or with changed
+native checkpoint/receipt identity is refused. The source journal is unchanged
+by a successful census. No actual learner data is used.
 
 ## Private advanced destination stage and cold qualification
 

@@ -137,6 +137,7 @@ case "${1:-}" in
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_checkpoint_chain_stage \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_c09_clone_reissue \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_advanced_stage \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_run_stop_history \
       bilqis_mlx.presentation.operator_cli.tests.test_sampling_route_geometry_native
     test_python -m pytest -q -p no:cacheprovider \
       bilqis_mlx/runtime/tests/custody/bamf_bundle/contracts/genesis/test_foundation_initialization.py \

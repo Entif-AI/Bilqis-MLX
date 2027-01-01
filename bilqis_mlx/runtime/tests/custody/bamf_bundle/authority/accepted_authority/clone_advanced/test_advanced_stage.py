@@ -17,6 +17,7 @@ from bilqis_mlx.runtime.bamf_bundle import publish_initial_generation
 from bilqis_mlx.runtime.bamf_bundle.publication.accepted_authority_checkpoint import read_protected_accepted_authority_tip
 from bilqis_mlx.runtime.bamf_bundle.publication.clone.destination import allocation, staging
 from bilqis_mlx.runtime.bamf_bundle.publication.clone.destination.qualification import source_profile_digest
+from bilqis_mlx.runtime.bamf_bundle.publication.clone.normal_stop_history import NORMAL_STOP_OBSERVATION_FAMILY
 from bilqis_mlx.runtime.bamf_operator.locking import bamf_operator_lock
 from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import evidence_mode
 from bilqis_mlx.runtime.disk import assert_headroom
@@ -126,7 +127,14 @@ class AdvancedStageTests(NativeRejectionFixture, TestCase):
 
     def test_two_private_independent_stages_match_native_cold_teacher_and_c09(self):
         self._reject(how=True)
+        # The historical resource stop remains informational; actual bounded
+        # destination allocation and cold acceptance use their own current proof.
+        receipt = self._record_native_stop(status="DISK_RESERVE_REACHED", sufficient=False)
         source = self._capture()
+        stop, = (row for row in source.journal if row.family == NORMAL_STOP_OBSERVATION_FAMILY)
+        self.assertEqual(stop.receipt_sha256, receipt)
+        self.assertEqual(stop.accepted_checkpoint_sha256, self.tip.digest)
+        self.assertEqual(source.cadence.attempts, ())
         source_pointer = (self.run / "bamf-state.json").read_bytes()
         source_events = (self.run / "events.jsonl").read_bytes()
         old_manifest = json.loads(self.plane.get_node(self.genesis["manifest_sha256"]))
@@ -164,6 +172,8 @@ class AdvancedStageTests(NativeRejectionFixture, TestCase):
             self.assertEqual(result["witness"]["run_identity_sha256"], self.tip.run_identity_sha256)
             self.assertEqual(result["witness"]["optimizer_step"], self.tip.optimizer_step)
             self.assertEqual(result["witness"]["source_profile_sha256"], source_profile_digest(source))
+            self.assertEqual(result["witness"]["cadence_attempts"], 0)
+            self.assertNotIn("safe_resume_available", result["witness"])
             self.assertEqual(result["witness"]["teacher_fold_sha256"], dict(source.rejections.teacher_folds)[self.tip.generation])
             self.assertEqual(result["correction"]["run_dir"], str(stage.run_dir))
             self.assertEqual(result["correction"]["event_ids"], list(source.corrections.histories[0].event_ids))

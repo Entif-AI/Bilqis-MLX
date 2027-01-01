@@ -7,6 +7,7 @@ from pathlib import Path
 from bilqis_mlx.data_plane import DataPlane, bind_existing_source_data_plane
 from bilqis_mlx.runtime.accepted_correction_storage import existing_readonly_ledger_lock, ledger_path
 from bilqis_mlx.runtime.bamf_operator.locking import bamf_operator_lock_covers
+from bilqis_mlx.runtime.bamf_operator.session_parts.stop_receipt import RUN_STOP_EVENT
 from bilqis_mlx.runtime.state import _canonical as canonical_event
 
 from ...records import invalid, sha
@@ -15,6 +16,7 @@ from .c09_history import AcceptedCorrectionCloneCensus, _decode_record, _read_pi
 from .cadence_history import NativeCadenceCloneCensus, capture_cadence_history
 from .historical_payload import HistoricalClonePayloadCensus, capture_historical_clone_payload
 from .rejection_history import NativeRejectionCloneCensus, capture_native_rejection_history
+from .normal_stop_history import JournalStopObservationWitness, observe_native_run_stop
 
 
 @dataclass(frozen=True)
@@ -29,7 +31,7 @@ class JournalEventWitness:
 class AcceptedJournalCloneCensus:
     history: HistoricalClonePayloadCensus
     corrections: AcceptedCorrectionCloneCensus
-    journal: tuple[JournalEventWitness, ...]
+    journal: tuple[JournalEventWitness | JournalStopObservationWitness, ...]
     rejections: NativeRejectionCloneCensus
     cadence: NativeCadenceCloneCensus
 
@@ -54,16 +56,27 @@ def _expectations(history, corrections):
 
 def _close_journal(raw, history, corrections):
     accepted, signed = _expectations(history, corrections)
+    checkpoints = {item.generation: item for item in history.authority.checkpoints}
     position = 0
     seen = set()
     result = []
     rejection_records = []
     current_generation = None
     incomplete_outbox = False
-    for line in raw.splitlines(keepends=True):
+    for ordinal, line in enumerate(raw.splitlines(keepends=True), start=1):
         record = _decode_record(line)
-        event_id = record.get("event_id") if isinstance(record, dict) else None
-        if not isinstance(event_id, str) or event_id in seen or not line.endswith(b"\n"):
+        if not isinstance(record, dict) or not line.endswith(b"\n"):
+            invalid("BAMF_CLONE_JOURNAL_EVENT_ID_INVALID")
+        if record.get("event") == RUN_STOP_EVENT:
+            checkpoint = checkpoints.get(current_generation)
+            if (incomplete_outbox or checkpoint is None
+                    or record.get("generation") != current_generation
+                    or line != canonical_event(record).encode("utf-8") + b"\n"):
+                invalid("BAMF_CLONE_JOURNAL_STOP_CHRONOLOGY_DRIFT")
+            result.append(observe_native_run_stop(record, line, ordinal, checkpoint))
+            continue
+        event_id = record.get("event_id")
+        if not isinstance(event_id, str) or event_id in seen:
             invalid("BAMF_CLONE_JOURNAL_EVENT_ID_INVALID")
         if event_id in signed:
             expected, generation = signed.pop(event_id)
@@ -97,7 +110,7 @@ def capture_accepted_journal_lineage(
         run_dir: Path, *, expected_manifest_sha256: str, expected_checkpoint_sha256: str,
         operator_custody, source_plane: DataPlane, max_checkpoints: int,
         max_payload_bytes: int, max_ledger_bytes: int) -> AcceptedJournalCloneCensus:
-    """Prove exact accepted outboxes, signed C09 and supported native rejections.
+    """Prove exact outboxes, signed C09, native rejections and stop observations.
 
     Other nonaccepted terminal events and advanced rejection dependency families
     are refused. This census is not an import or full C03/cadence qualification.
