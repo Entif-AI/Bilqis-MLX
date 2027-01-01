@@ -161,6 +161,43 @@ uncommitted or unsigned records, unsafe historical acceptance and malformed
 journal chronology are refused. The source journal is unchanged by a successful
 census. No actual learner data is used.
 
+## Perfect-target-skip original source object witness
+
+The internal `publication.clone.perfect_skip_source.capture_perfect_skip_source`
+primitive qualifies the **original** native C05 perfect-target-skip authority and
+C03 teacher-visit objects as a separate source-side leaf. A live operator and
+existing accepted-pointer read lock bind the canonical current B13 pointer and
+protected checkpoint in an existing closed quiescent data-plane reader,
+including the run identity. Pointer validation parses only the bounded, pinned
+wire bytes. For older parents the outer source census still
+owns authenticated B13 ancestry and exact event selection from the pinned
+journal; the leaf does not authorize historical rollback.
+
+The shared native perfect-target-skip owner validation checks the event identity,
+accepted parent, exact teacher visit, measured baseline comparison and perfect
+parent-only assessment. The source path requires both original exact
+content-addressed objects, not an independently signed portable rejection.
+It reads from a closed source (no SQLite sidecars or new connection capable of
+writes), verifies a canonical same-device existing archive and shared archive
+lock, pins selected packs and lock inodes to final source currentness, and
+bounds raw and compressed metadata before reading. The caller's
+cumulative ceiling is for the two selected logical original bytes; compressed
+record reads have the native bounded encoding allowance. The result includes
+the exact original authority/teacher receipt digests and bytes. Unlike ordinary
+cadence replay, this path never reconstructs missing CAS, refreshes reference
+keys, opens a writable source data plane or rebuilds a derived event index.
+Ordinary authenticated skip replay and its existing recovery behavior are
+unchanged.
+
+Synthetic verification separately exercises the real native skip issuance,
+original C05/C03 archive read and historical metadata validation, and a
+real native protected B13 current-tip/read-only root binding. Missing original
+objects/lock, foreign pointer/reader identity, wrong event, too-small bound,
+escaped pack and oversized legacy inline metadata fail closed without source
+mutation. This leaf is not yet complete perfect-skip journal/cadence replay;
+the advanced source census and destination still refuse unsupported cadence,
+perfect skips and independently unqualified source/export/launch authority.
+
 ## Private advanced destination stage and cold qualification
 
 `publication.clone.destination.allocation.bounded_clone_allocation` issues a

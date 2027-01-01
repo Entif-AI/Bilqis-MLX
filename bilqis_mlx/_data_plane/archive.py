@@ -125,13 +125,13 @@ class DataPlaneArchiveMixin:
 
     def _archive_read(self, kind: str, pack_id: str, offset: int,
                       digest: str, raw_bytes: int, compressed_bytes: int, *,
-                      max_raw_bytes: int | None = None) -> bytes:
+                      max_raw_bytes: int | None = None, open_pack=None) -> bytes:
         if max_raw_bytes is not None and (not 0 <= raw_bytes <= max_raw_bytes
                 or not 0 <= compressed_bytes <= max_raw_bytes + _METADATA_COMPRESSED_ALLOWANCE_BYTES):
             raise ValueError(DataPlaneError.ARCHIVE_CONTENT_DRIFT.value)
         path = self.path.with_name(self.path.name + ".archive") / kind / f"{pack_id}.pack"
         with self._archive_lock(kind, exclusive=False):
-            with path.open("rb") as stream:
+            with (path.open("rb") if open_pack is None else open_pack(path)) as stream:
                 stream.seek(offset)
                 header = stream.read(_HEADER.size)
                 if len(header) != _HEADER.size:
