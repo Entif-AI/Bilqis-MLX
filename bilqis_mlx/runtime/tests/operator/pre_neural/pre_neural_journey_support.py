@@ -1,7 +1,7 @@
 """Production-shaped, neural-inert support for the BAMF operator journey."""
 from __future__ import annotations
 
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 import hashlib
 import json
@@ -198,6 +198,19 @@ def wide_shape_patch(row_count: int):
     return stack
 
 
+@contextmanager
+def synthetic_a01_replay(actual, expected, snapshot):
+    """Keep the existing explicit synthetic A01 boundary, not A03/A06."""
+    def require_current():
+        if (actual != expected
+                or (snapshot.bundle_id, snapshot.release_sha256, snapshot.source_bundle_id)
+                   != (expected.bundle_id, expected.release_sha256, expected.source_bundle_id)):
+            raise AssertionError("synthetic A01 selection drift")
+    require_current()
+    yield snapshot, require_current
+    require_current()
+
+
 class PreNeuralJourneySupport(MixedWitnessSupport):
     @staticmethod
     def host_registry():
@@ -249,9 +262,11 @@ class PreNeuralJourneySupport(MixedWitnessSupport):
             return active_cache["grade"]
 
         stack.enter_context(self.source_replay(snapshot, schema, features))
+        stack.enter_context(patch(
+            "bilqis_mlx.semantics.atlas.feature_io_pins._qualified_pinned_atlas_replay",
+            side_effect=lambda actual: synthetic_a01_replay(actual, selection, snapshot)))
         for target in (
             "bilqis_mlx.semantics.atlas.snapshot.load_pinned_atlas_snapshot",
-            "bilqis_mlx.semantics.atlas.feature_io_pins.load_pinned_atlas_snapshot",
             "bilqis_mlx.semantics.atlas_features.formal.load_pinned_atlas_snapshot",
             "bilqis_mlx.factory.skos_curriculum.load_pinned_atlas_snapshot",
             "bilqis_mlx.semantics.released_frame_schemas.load_pinned_atlas_snapshot",

@@ -260,9 +260,12 @@ class Conformance1300RuntimeSupport(Conformance1300FixtureSupport):
                 require_current_or_explain,
             )
         )
+        from bilqis_mlx.runtime.tests.operator.pre_neural.pre_neural_journey_support import synthetic_a01_replay
+        stack.enter_context(patch(
+            "bilqis_mlx.semantics.atlas.feature_io_pins._qualified_pinned_atlas_replay",
+            side_effect=lambda actual: synthetic_a01_replay(actual, fixture.selection, fixture.snapshot)))
         for target in (
             "bilqis_mlx.factory.skos_curriculum.load_pinned_atlas_snapshot",
-            "bilqis_mlx.semantics.atlas.feature_io_pins.load_pinned_atlas_snapshot",
             "bilqis_mlx.semantics.atlas_features.formal.load_pinned_atlas_snapshot",
             "bilqis_mlx.semantics.released_frame_schemas.load_pinned_atlas_snapshot",
             "bilqis_mlx.source_adapters.atoms.admission.load_pinned_atlas_snapshot",
