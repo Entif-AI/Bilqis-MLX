@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -189,6 +190,83 @@ class VerificationReceiptTests(unittest.TestCase):
                     os.environ["GITHUB_SHA"] = self.git("rev-parse", "HEAD")
                     self.assertNotIn("TEST_EVIDENCE_REUSED", self.run_check()[1])
                     self.assertEqual(self.marker.read_text(), "xx")
+
+    def test_native_microbatch_receipt_is_separate_and_source_bound(self):
+        self.assertEqual(self.run_check(check="native-microbatch")[0], 0)
+        with self.pr_context():
+            trusted = self.restore_producer()
+            with patch.dict(os.environ, trusted):
+                self.assertIn("TEST_EVIDENCE_REUSED check=native-microbatch",
+                              self.run_check(check="native-microbatch")[1])
+                self.assertNotIn("TEST_EVIDENCE_REUSED", self.run_check()[1])
+                self.commit("scripts/check_bamf_flow_control.py", "# changed\n")
+                with patch.dict(os.environ, {"GITHUB_SHA": self.git("rev-parse", "HEAD")}):
+                    self.assertNotIn("TEST_EVIDENCE_REUSED",
+                                     self.run_check(check="native-microbatch")[1])
+        self.assertEqual(self.marker.read_text(), "xxx")
+
+    def test_projected_microbatch_reuses_only_matching_visible_source(self):
+        self.commit("apps/mission-control/view.js", "const version = 1;")
+        os.environ["GITHUB_SHA"] = self.git("rev-parse", "HEAD")
+        projection = self.base / "projection"
+        self.assertTrue(prepare(self.root, projection))
+        with patch.dict(os.environ, {"BILQIS_READINESS_SOURCE": str(projection)}):
+            self.assertEqual(self.run_check(check="native-microbatch")[0], 0)
+            with self.pr_context():
+                trusted = self.restore_producer()
+                self.commit("apps/mission-control/view.js", "const version = 2;")
+                os.environ["GITHUB_SHA"] = self.git("rev-parse", "HEAD")
+                with patch.dict(os.environ, trusted):
+                    self.assertIn("TEST_EVIDENCE_REUSED check=native-microbatch",
+                                  self.run_check(check="native-microbatch")[1])
+                    self.commit("scripts/check_bamf_flow_control.py", "# changed gate")
+                    os.environ["GITHUB_SHA"] = self.git("rev-parse", "HEAD")
+                    self.assertIn("reason=projection-rejected",
+                                  self.run_check(check="native-microbatch")[1])
+        self.assertEqual(self.marker.read_text(), "xx")
+
+    def test_successful_command_with_changed_source_cannot_mint_receipt(self):
+        self.commit(".gitignore", ".pytest_cache/\n")
+        os.environ["GITHUB_SHA"] = self.git("rev-parse", "HEAD")
+        cache = self.root / ".pytest_cache"
+        command = [sys.executable, "-B", "-c",
+                   f"from pathlib import Path; Path({str(cache)!r}).mkdir(); "
+                   f"Path({str(cache / 'marker')!r}).write_text('dirty')"]
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            self.assertEqual(execute(self.root, "native-microbatch", command), 0)
+        self.assertIn("post-check-identity-changed", stream.getvalue())
+        with sqlite3.connect(self.database) as connection:
+            self.assertEqual(connection.execute("SELECT count(*) FROM receipt_v1").fetchone()[0], 0)
+
+    def test_rejected_projection_executes_fresh_without_full_source_receipt(self):
+        projection = self.base / "projection"
+        self.assertTrue(prepare(self.root, projection))
+        (projection / "scripts/check_bamf_flow_control.py").write_text("# invalid\n")
+        with patch.dict(os.environ, {"BILQIS_READINESS_SOURCE": str(projection)}):
+            result, log = self.run_check(check="native-microbatch")
+            self.assertEqual(result, 0)
+            self.assertIn("reason=projection-rejected", log)
+        self.assertFalse(self.database.exists())
+        self.assertEqual(self.marker.read_text(), "x")
+
+    def test_pytest_cache_refuses_identity_without_weakening_ignored_path_guard(self):
+        self.commit(".gitignore", ".pytest_cache/\n")
+        os.environ["GITHUB_SHA"] = self.git("rev-parse", "HEAD")
+        cache = self.root / ".pytest_cache"
+        cache.mkdir()
+        (cache / "CACHEDIR.TAG").write_text("pytest")
+        result, log = self.run_check()
+        self.assertEqual(result, 0)
+        self.assertIn("reason=ignored-source", log)
+        self.assertFalse(self.database.exists())
+        (cache / "CACHEDIR.TAG").unlink()
+        cache.rmdir()
+        self.assertEqual(self.run_check()[0], 0)
+        with self.pr_context():
+            trusted = self.restore_producer()
+            with patch.dict(os.environ, trusted):
+                self.assertIn("TEST_EVIDENCE_REUSED", self.run_check()[1])
 
     def test_common_git_directory_shares_local_ledger(self):
         other = self.base / "worktree"

@@ -138,16 +138,18 @@ case "${1:-}" in
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_c09_clone_reissue \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_advanced_stage \
       bilqis_mlx.presentation.operator_cli.tests.test_sampling_route_geometry_native
-    test_python -m pytest -q \
+    test_python -m pytest -q -p no:cacheprovider \
       bilqis_mlx/runtime/tests/custody/bamf_bundle/contracts/genesis/test_foundation_initialization.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_candidate_learning_diagnostics.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_candidate_supervision_diagnostics.py
     test_python -m scripts.quality.learning.safety
-    ATLAS_FIXTURE="$(python3 -B -c 'from bilqis_mlx.bootstrap_assets import ATLAS_MANIFEST; print(ATLAS_MANIFEST.parent)')"
-    test -f "$ATLAS_FIXTURE/manifest.json"
-    BILQIS_A01_ATLAS_BUNDLE="$ATLAS_FIXTURE" test_python -m unittest \
-      bilqis_mlx.runtime.tests.batch.factory.training.test_factory_training_microbatch.FactoryTrainingMicrobatchTests.test_b_and_exact_row_owner_executes_as_one_vectorized_microbatch
+    if [[ "${BILQIS_LOCAL_CI:-0}" == 1 ]]; then
+      test_python -m bilqis_mlx.runtime.tests.batch.factory.training.native_microbatch_witness
+    else
+      python3 -B -m scripts.quality.run_verified --check native-microbatch -- \
+        python3 -B -m bilqis_mlx.runtime.tests.batch.factory.training.native_microbatch_witness
+    fi
     ;;
   readiness)
     if [[ "${BILQIS_LOCAL_CI:-0}" == 1 ]]; then

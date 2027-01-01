@@ -452,6 +452,10 @@ npm run release:check
 
 Full native MLX verification requires Apple Silicon. See [CONTRIBUTING.md](CONTRIBUTING.md) before changing runtime or training behavior.
 
+Hosted native readiness and the mounted microbatch witness use exact,
+trusted-main [incremental verification receipts](docs/evidence/development/INCREMENTAL_CI_VERIFICATION.md);
+local pre-push runs the canonical checks fresh. No tracked hash ledger is required.
+
 The real mounted Atlas Factory microbatch checks use the packaged A01
 fixture and a disposable native accepted training parent. See the
 [mounted fixture verification and command](docs/specifications/mounted_atlas_factory_microbatch_fixture.md).

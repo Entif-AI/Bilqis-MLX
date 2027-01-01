@@ -95,3 +95,81 @@ Scheduled, manual and publication-only workflows remain hosted.
 `npm run prepare` installs Husky and points Git to the tracked `.husky` directory.
 This prevents linked worktrees from silently losing hooks when their generated
 Husky shim directory is absent. Do not bypass the verification hook.
+
+## Native witness receipt restoration (issue #1796)
+
+On 2026-12-31, the successful
+[main workflow run 53018853202](https://github.com/Entif-AI/Bilqis-MLX/actions/runs/53018853202)
+spent 88 seconds in portable-core and 421 seconds in
+[bamf-readiness](https://github.com/Entif-AI/Bilqis-MLX/actions/runs/53018853202/job/164167497090).
+The native-witness step took 284 seconds and the launch-critical readiness
+step 109 seconds. The single mounted B.AND native microbatch test reported
+161.789 seconds; 49 readiness tests reported 97.050 seconds. Before that
+mounted witness was included, the comparable
+[52989242629 main native step](https://github.com/Entif-AI/Bilqis-MLX/actions/runs/52989242629/job/164068064676)
+took 96 seconds; the later
+[53003273421 native step](https://github.com/Entif-AI/Bilqis-MLX/actions/runs/53003273421/job/164115170190)
+took 261 seconds including the 156.142-second mounted witness. Queue-only
+cancellations, including [53007564929](https://github.com/Entif-AI/Bilqis-MLX/actions/runs/53007564929/job/164129636963)
+and [52997780724](https://github.com/Entif-AI/Bilqis-MLX/actions/runs/52997780724/job/164096728908),
+each ended at 901 seconds with no executed job steps; they are distinct from
+test duration. Runner availability remains independently controlled.
+
+The current main log also reported cold restore, a prepared source projection,
+FRESH identity-unavailable and no ledger artifact. Ordinary pytest had been
+creating its ignored .pytest_cache in the checked source before readiness,
+while the exact clean-source predicate correctly refuses ignored paths. A
+controlled Git fixture using the tracked ignore policy and production
+clean-tree function demonstrated the same passing test creates that ignored
+directory and refuses identity; the same test with the cache provider
+disabled passes and retains the clean source. Native pytest now explicitly
+disables that provider. The hosted native job disables Python bytecode
+writes, and dependency installation suppresses generated compilation;
+installed artifact hashing remains intact. These are output-custody changes,
+not test skips or cache trust exceptions.
+
+The exact mounted microbatch witness now has its own test-local command and
+receipt scope, native-microbatch. It resolves the packaged A01 fixture inside
+its actual execution source, checks imported project modules originate there,
+loads the exact original B.AND method and requires precisely one actual pass
+without skip or expected-failure credit. Local pre-push still runs the command
+fresh with existing containment. Hosted CI may reuse only its exact matching
+passing receipt from the existing trusted successful main artifact, using
+the already qualified source projection (no added excluded directories),
+the exact command and actual installed environment. Projection failure runs
+the original full-source command without minting an identity for the rejected
+projection. All other native and portable tests remain required. The existing
+latest-main failure supersession, weekly and manual cold verification, and
+retry rules are unchanged.
+
+Identity refusal logs expose fixed reason codes, including dirty/ignored
+source, projection, installed artifact and byte-budget failures. Source and
+environment component digests distinguish actual input changes without
+publishing environment values. Fresh command duration and post-check record
+refusals remain observable. Hashes and receipts are derived automatically
+and stored in the disposable SQLite evidence ledger outside the tracked
+repository; no tracked central hash inventory or per-test manual digest
+maintenance is introduced.
+
+A successful independent hosted main receipt publication and subsequent exact
+warm invocation are required to measure the realized acceleration. The
+deterministic cache-poisoning regression and projected witness qualification
+establish the corrected contract; a new installed-environment or source
+identity refusal still correctly forces fresh work.
+
+Local qualification on 2026-12-31: 33 focused receipt, environment,
+projection, canonical-command and local-gate tests passed. The actual same
+mounted B.AND witness passed 1/1 without skips in 70.540 seconds against the
+validated isolated archive of e62047c4f39ae656294df93d0424be0db466ea7c. The
+projection digest d3cef55c7b3277f188b4725a8557678d5151e9e1a8cb5147e2a5b12d783cf40b
+was unchanged after execution, including all retained source bytes, modes and
+paths. The independent actual process-tree governor observed 3.785 GB peak
+with no trip. These measurements qualify the isolated predicate on the local
+Mac; the realized hosted warm hit remains to be observed.
+
+The later owner-merged stable route-admission metadata change (#1763) is
+included in the current source frontier. It leaves the test-local command
+and projection contract unchanged; an earlier projected witness receipt
+cannot be reused for those changed runtime bytes. The current-head local
+mandatory gate exercises the mounted test on the actual new base, and the
+first hosted execution qualifies the current projection before any reuse.
