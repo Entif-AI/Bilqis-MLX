@@ -10,7 +10,7 @@ import stat
 import threading
 
 from ..accepted_authority import DataPlaneAcceptedAuthorityMixin
-from ..archive import DataPlaneArchiveMixin
+from ..archive import DataPlaneArchiveMixin, _METADATA_COMPRESSED_ALLOWANCE_BYTES
 from ..contracts import SCHEMA_VERSION, DataPlaneError, _error
 from ..store import DataPlaneStoreMixin
 from ..file_objects import DataPlaneFileObjectMixin, _inode_identity, _OWNER_KEY_PREFIX
@@ -27,6 +27,10 @@ def _fail(reason):
     raise QuiescentDataPlaneReadError(_error(DataPlaneError.READ_ONLY_INSPECTION_INVALID, reason))
 
 
+def _file_stamp(info):
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
 def _regular_stamp(path: Path):
     try:
         info = path.lstat()
@@ -34,7 +38,7 @@ def _regular_stamp(path: Path):
         _fail('EXISTING_FILE_REQUIRED')
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
         _fail('UNSAFE_FILE')
-    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    return _file_stamp(info)
 
 
 def _quiescent_stamp(path: Path):
@@ -72,7 +76,7 @@ class QuiescentDataPlaneReader:
             raise
 
     def assert_current(self):
-        if _quiescent_stamp(self.path) != self._stamp:
+        if self.path.resolve() != self.path or _quiescent_stamp(self.path) != self._stamp:
             _fail('SNAPSHOT_CHANGED')
         for path in self._pinned_files:
             self._pin_file(path)
@@ -89,14 +93,14 @@ class QuiescentDataPlaneReader:
         expected = self._pin_file(path)
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
             detail = os.fstat(stream.fileno())
-            if (detail.st_dev, detail.st_ino, detail.st_size,
-                    detail.st_mtime_ns, detail.st_ctime_ns) != expected:
+            if (_file_stamp(detail) != expected or detail.st_nlink != 1
+                    or not stat.S_ISREG(detail.st_mode)):
                 _fail('SNAPSHOT_CHANGED')
             yield stream
             self._pin_file(path)
             detail = os.fstat(stream.fileno())
-            if (detail.st_dev, detail.st_ino, detail.st_size,
-                    detail.st_mtime_ns, detail.st_ctime_ns) != expected:
+            if (_file_stamp(detail) != expected or detail.st_nlink != 1
+                    or not stat.S_ISREG(detail.st_mode)):
                 _fail('SNAPSHOT_CHANGED')
 
     def close(self):
@@ -118,14 +122,15 @@ class QuiescentDataPlaneReader:
         if exclusive:
             _fail('WRITER_FORBIDDEN')
         path = self._archive_directory(kind) / '.pack.lock'
-        expected_device, expected_inode, *_ = self._pin_file(path)
+        expected = self._pin_file(path)
         try:
             descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
         except OSError:
             _fail('ARCHIVE_LOCK_REQUIRED')
         try:
             info = os.fstat(descriptor)
-            if (info.st_dev, info.st_ino) != (expected_device, expected_inode):
+            if (_file_stamp(info) != expected or info.st_nlink != 1
+                    or not stat.S_ISREG(info.st_mode)):
                 _fail('ARCHIVE_LOCK_CHANGED')
             try:
                 fcntl.flock(descriptor, fcntl.LOCK_SH | fcntl.LOCK_NB)
@@ -134,6 +139,8 @@ class QuiescentDataPlaneReader:
             try:
                 yield
                 self._pin_file(path)
+                if _file_stamp(os.fstat(descriptor)) != expected:
+                    _fail('ARCHIVE_LOCK_CHANGED')
             finally:
                 fcntl.flock(descriptor, fcntl.LOCK_UN)
         finally:
@@ -167,7 +174,7 @@ class QuiescentDataPlaneReader:
             return None
         return self._metadata_limit - self._metadata_remaining
 
-    def _require_metadata_bound(self, table, digest):
+    def _require_metadata_bound(self, table, digest, *, maximum=_MAX_METADATA_BYTES):
         # Table is owner-selected, never caller input. Check stored length before
         # the existing immutable node/object reader allocates its payload.
         queries = {
@@ -186,7 +193,10 @@ class QuiescentDataPlaneReader:
             lengths = self._db.execute(
                 'SELECT raw_bytes,length(payload) FROM objects WHERE sha256=?', (digest,)).fetchone()
         if lengths is not None:
-            if any(type(n) is not int or not 0 <= n <= _MAX_METADATA_BYTES for n in lengths):
+            limits = ([maximum] if len(lengths) == 1 else
+                      [maximum, min(_MAX_METADATA_BYTES, maximum + _METADATA_COMPRESSED_ALLOWANCE_BYTES)])
+            if any(type(n) is not int or not 0 <= n <= limit
+                   for n, limit in zip(lengths, limits, strict=True)):
                 _fail('METADATA_OUT_OF_BOUNDS')
             self._charge_metadata(max(lengths))
 
@@ -194,9 +204,18 @@ class QuiescentDataPlaneReader:
         self._require_metadata_bound('nodes', digest)
         return DataPlaneStoreMixin.get_node(self, digest)
 
-    def get_object(self, digest):
-        self._require_metadata_bound('objects', digest)
-        return DataPlaneStoreMixin.get_object(self, digest, max_raw_bytes=_MAX_METADATA_BYTES)
+    def get_object(self, digest, *, max_raw_bytes=None):
+        exact_bound = max_raw_bytes is not None
+        if exact_bound and (type(max_raw_bytes) is not int or max_raw_bytes <= 0):
+            _fail('METADATA_OUT_OF_BOUNDS')
+        maximum = min(_MAX_METADATA_BYTES, max_raw_bytes) if exact_bound else _MAX_METADATA_BYTES
+        if exact_bound:
+            self.assert_current()
+        self._require_metadata_bound('objects', digest, maximum=maximum)
+        result = DataPlaneStoreMixin.get_object(self, digest, max_raw_bytes=maximum)
+        if exact_bound:
+            self.assert_current()
+        return result
 
     _accepted_authority_tip = DataPlaneAcceptedAuthorityMixin._accepted_authority_tip
 

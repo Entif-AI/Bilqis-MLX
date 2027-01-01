@@ -146,10 +146,12 @@ case "${1:-}" in
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_c09_history \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_historical_feature_factory \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_rejection_history \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_perfect_skip_source \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_cadence_history \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_checkpoint_chain_stage \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_c09_clone_reissue \
-      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_advanced_stage
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_advanced_stage \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_run_stop_history
     native_original native-sampling -m unittest \
       bilqis_mlx.presentation.operator_cli.tests.test_sampling_route_geometry_native
     native_original native-study -m unittest \

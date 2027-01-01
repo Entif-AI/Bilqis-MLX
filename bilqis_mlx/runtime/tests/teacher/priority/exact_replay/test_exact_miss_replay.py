@@ -32,12 +32,12 @@ from bilqis_mlx.runtime.tests.teacher.priority.rejection_projection.rejection_pr
 )
 
 
-def _fixture():
-    cases, contexts = _cases("target", "A", 2, "exact")
+def _fixture(capability="target", grade="A"):
+    cases, contexts = _cases(capability, grade, 2, "exact")
     cohort = EvaluationCohort(
         EvidenceKind.FRESH_TARGET,
         cases,
-        (("target", "A"),),
+        ((capability, grade),),
         "1" * 64,
         "2" * 64,
         "3" * 64,
@@ -50,10 +50,10 @@ def _fixture():
     assessment = evaluate_capabilities(
         _solver(contexts, {cases[1].case_id}), cohort, PARENT)
     rows = (
-        {"id": cases[0].case_id, "capability": "target", "value": 11,
+        {"id": cases[0].case_id, "capability": capability, "value": 11,
          "gold": "SECRET-ONE", "source_family_id": cases[0].source_family_id,
          "episode_id": cases[0].episode_id},
-        {"id": cases[1].case_id, "capability": "target", "value": 22,
+        {"id": cases[1].case_id, "capability": capability, "value": 22,
          "gold": "SECRET-TWO", "source_family_id": cases[1].source_family_id,
          "episode_id": cases[1].episode_id},
     )

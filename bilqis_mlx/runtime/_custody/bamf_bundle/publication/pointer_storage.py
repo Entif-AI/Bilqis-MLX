@@ -22,6 +22,7 @@ def _read_pointer(path: Path) -> dict | None:
 
 
 def _parse_pointer(raw: bytes) -> dict:
+    """Validate native pointer wire data without opening a filesystem path."""
     try:
         pointer = json.loads(raw)
     except (UnicodeDecodeError, json.JSONDecodeError):

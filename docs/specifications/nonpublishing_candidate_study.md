@@ -348,6 +348,20 @@ learning-first accepted peer through ordinary C03/B11/B12/C05/B13, with
 its C05-owned baseline successor and cold accepted measurement. The test
 then stages only a private current seed and exercises the native study
 target and protected policy on the actual parent and candidate weights.
+The structural protected-peer positive witness uses one fixed synthetic
+1e-7 update through its test-only cold fixture admission, separate from both
+production-authorized matched rates; ordinary source admission specifically
+refuses this fixture rate. Independently minted source checkpoint
+identities legitimately lead to different native row and optimizer seeds; a
+larger arbitrary fixture update may regress the unmeasured B.NOT target and
+correctly short-circuit C05 before protected inference. The tiny fixture update
+requires a changed real parameter generation and optimizer snapshot, the exact
+positive effective rate, one supervised update, unchanged unmeasured target
+score, and the actual protected peer assessment. It establishes the positive
+protected-policy path, not learning-rate efficacy. The ordinary 8e-5/4e-5
+matched-arm update and repeatability tests and production admission remain
+unchanged.
+
 The protected-peer fixture confines the native C09 registry parser and
 currentness witness to the same test-owned synthetic public registry and
 lifecycle lock; it neither assumes nor accesses a workstation authority

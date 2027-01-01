@@ -130,12 +130,44 @@ identity, native rejection receipt, native per-generation journal and attempt
 ordering, and an ordinary HOW fold (when present) under strict replay. Portable
 signed rejections use their inline authority and exact receipt identity; legacy
 requires all three original CAS authority, rejection and visit objects. The
-source performs no event-index/projection rebuild. Bootstrap C03 visits,
-candidate horizon/strict evidence, exact-miss and exact-replay dependencies,
-perfect skips, resource rejections and other unsupported event families are
-refused. Every historical embedded registry must match the independently
-trusted exact B13 root. Non-null separately committed teacher/cadence authority
-references remain unsupported until their own owner closure.
+source performs no event-index/projection rebuild. The native inline
+gold-blind C05 exact-miss recipe and replay attempt/delivery digests are also
+selected through the authenticated rejection row. The exact authority binds
+the C05 decision evidence and assessment-generation digest, separately from
+the C03 accepted parent candidate identity. Every record is pinned to its
+accepted run, generation, manifest, selected capability and sealed Factory
+release; capability membership, canonical SHA identities and native
+attempt/delivery identities are validated, including target-local digest ownership
+across rejection rows and the native one-specimen replay horizon. A native
+preflight attempt need not have an earlier journal row. Portable receipts need no additional
+CAS, while the strict legacy profile still requires the original authority,
+rejection and visit objects. A private native projection folds attempted and
+available misses once per generation, without a source event-index write; the
+census records their generation/capability, count and canonical digest. No
+specimen is materialized and no future teaching/replay eligibility is claimed.
+
+Bootstrap C03 visits, candidate horizon/strict evidence, perfect skips,
+resource rejections and other unsupported event families are refused. Every
+historical embedded registry must match the independently trusted exact B13
+root. Non-null separately committed teacher/cadence authority references
+remain unsupported until their own owner closure.
+
+The journal also supports canonical native v1 `BAMF_RUN_STOPPED` observations
+at a complete post-genesis accepted outbox boundary. Genesis numerical identity
+requires separate original native genesis trust; it is not inferred from the
+acceptance-side bootstrap candidate digest. Their receipt digest and repeated
+header/body fields must match the exact chronological protected B13 run,
+generation, manifest, retained optimizer step and accepted candidate identity.
+The supported current v1 record shape includes logical batch size and skipped
+visits. Each observation retains its one-based original line occurrence,
+receipt digest, native checkpoint digest and exact line digest; no native
+event ID is invented. Identical repeated stop receipts are distinct
+observations rather than duplicate accepted events. No historical stop
+resource witness or reported resume disposition authorizes a new launch,
+changes guard admission, confers acceptance or credits a cadence attempt.
+Normal receipt digest replay and status reporting retain their existing
+behavior. Older unsupported stop schemas, foreign identities, incomplete
+outbox chronology and malformed or noncanonical observations fail closed.
 
 The optional cadence source witness observes exact canonical current pointer
 and existing state ancestry for the initial native MAIN phase, explaining each
@@ -155,11 +187,56 @@ a destination stage or launches a learner.
 
 Synthetic proof uses a real native accepted genesis, native signed correction,
 native accepted successor, exact C03-issued native portable and legacy rejection
-with a strict ordinary HOW fold, and initial MAIN cadence structural evidence; old fixture tensor omission, source index drift,
+with a strict ordinary HOW fold, native gold-blind exact-miss authority and attempted/delivered replay, and initial MAIN cadence structural evidence; old fixture tensor omission, source index drift,
 missing existing lock, prepared correction transaction, foreign/duplicate/
-uncommitted or unsigned records, unsafe historical acceptance and malformed
-journal chronology are refused. The source journal is unchanged by a successful
-census. No actual learner data is used.
+uncommitted or unsigned authoritative records, unsafe historical acceptance and
+malformed journal chronology are refused. Native historical accepted generation-one
+and current generation-two repeated stop observations are source-verified
+separately from cadence and acceptance; a stop inside an incomplete outbox or with changed
+native checkpoint/receipt identity is refused. The source journal is unchanged
+by a successful census. No actual learner data is used.
+
+## Perfect-target-skip original source object witness
+
+The internal `publication.clone.perfect_skip_source.capture_perfect_skip_source`
+primitive qualifies the **original** native C05 perfect-target-skip authority and
+C03 teacher-visit objects as a separate source-side leaf. A live operator and
+existing accepted-pointer read lock bind the canonical current B13 pointer and
+protected checkpoint in an existing closed quiescent data-plane reader,
+including the run identity. Pointer validation parses only the bounded, pinned
+wire bytes. For older parents the outer source census still
+owns authenticated B13 ancestry and exact event selection from the pinned
+journal; the leaf does not authorize historical rollback.
+
+The shared native perfect-target-skip owner validation checks the event identity,
+accepted parent, exact teacher visit, measured baseline comparison and perfect
+parent-only assessment. The source path requires both original exact
+content-addressed objects, not an independently signed portable rejection.
+It reads from a closed source (no SQLite sidecars or new connection capable of
+writes), verifies a canonical same-device existing archive and shared archive
+lock, pins selected packs and lock inodes to final source currentness, and
+bounds raw and compressed metadata before reading. The caller's
+cumulative ceiling is for the two selected logical original bytes; compressed
+record reads have the native bounded encoding allowance. The same closed
+reader retains its independently configured cumulative metadata budget, charged
+only after each exact per-object bound succeeds; existing study and detached
+file custody use that shared reader. The result includes
+the exact original authority/teacher receipt digests and bytes. Unlike ordinary
+cadence replay, this path never reconstructs missing CAS, refreshes reference
+keys, opens a writable source data plane or rebuilds a derived event index.
+Ordinary authenticated skip replay and its existing recovery behavior are
+unchanged.
+
+Synthetic verification separately exercises the real native skip issuance,
+original C05/C03 archive read and historical metadata validation, and a
+real native protected B13 current-tip/read-only root binding. Missing original
+objects/lock, foreign pointer/reader identity, wrong event, too-small bound,
+escaped pack and oversized legacy inline metadata fail closed without source
+mutation. A mixed native exact-miss and normal-stop journal independently cold
+qualifies the same source profile and both typed observations without changing
+accepted state. This leaf is not yet complete perfect-skip journal/cadence replay;
+the advanced source census and destination still refuse unsupported cadence,
+perfect skips and independently unqualified source/export/launch authority.
 
 ## Private advanced destination stage and cold qualification
 
@@ -200,7 +277,9 @@ independent process bound to the exact stage database and stable run path. It
 reconstructs the selected native source-profile digest, ordinary cold loads the
 exact B13 student/optimizer and independently rebuilds only destination-derived
 cadence/event projections with strict replay. It checks the exact ordinary
-current C03 HOW fold when present and rechecks the private profile. A cold
+current C03 HOW fold when present and independently compares current-generation
+exact-miss availability with the native strict priority rejection replay on
+the private destination, then rechecks the private source profile. A cold
 witness is not a published external clone, experiment approval or trainer
 launch permit.
 
