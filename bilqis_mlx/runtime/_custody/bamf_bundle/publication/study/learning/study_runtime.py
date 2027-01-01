@@ -26,7 +26,7 @@ from ..readonly_target import _owned_files, _verify_target_scope, _require_uncha
 from .study_policy_panel import fixed_policy_panel
 
 
-@dataclass
+@dataclass(frozen=True)
 class _PrivateRuntime:
     token: PrivateStudyRuntimeCapability
     stage: StagedQuiescentTargetStudy
@@ -39,6 +39,7 @@ class _PrivateRuntime:
     fixed: object
     fixed_rows: tuple
     policy_panel: object
+    expected_policy_panel_sha256: str
     policy_draws: tuple
     registry_digest: str | None
     transaction: object
@@ -59,6 +60,17 @@ _STUDY_FIXED_TARGET_ROWS = 6
 _STUDY_MATCHED_RATES = (8e-5, 4e-5)
 
 
+def _require_runtime_target(runtime):
+    target = runtime.plan.for_target(STUDY_TARGET_CAPABILITY_ID)
+    if (runtime.target is not target
+            or target.target_capability_id != STUDY_TARGET_CAPABILITY_ID
+            or runtime.fixed.capability_id != target.target_capability_id
+            or runtime.fixed != runtime.stage.target.cohort
+            or not runtime.policy_panel.cohorts
+            or runtime.policy_panel.cohorts[0] != runtime.fixed):
+        invalid("BAMF_STUDY_RUNTIME_TARGET_DRIFT")
+
+
 def require_private_study_runtime(token):
     runtime=_ACTIVE.get()
     if (strict_evidence_enabled() or type(token) is not PrivateStudyRuntimeCapability
@@ -68,7 +80,16 @@ def require_private_study_runtime(token):
             or getattr(runtime.context,"_accepted_runtime_host",None) is not None
             or getattr(runtime.context,"_accepted_feature_context",None) is not None):
         invalid("BAMF_STUDY_RUNTIME_REQUIRED")
+    _require_runtime_target(runtime)
     return runtime
+
+
+def _advance_private_study_transaction(token, previous, successor):
+    runtime = require_private_study_runtime(token)
+    if (runtime.transaction is not previous or successor.parent is not previous.parent
+            or successor.update_steps != previous.update_steps + 1):
+        invalid("BAMF_STUDY_ACTUAL_UPDATE_REQUIRED")
+    object.__setattr__(runtime, "transaction", successor)
 
 
 @contextmanager
@@ -112,7 +133,7 @@ def _qualified_private_study_runtime(stage, *, each, steps, rate, memory_cap, ma
         transaction=_begin_learning_first_candidate(student.retained_state,parent.numerical_identity_sha256)
         token=object.__new__(PrivateStudyRuntimeCapability)
         runtime=_PrivateRuntime(token,stage,qualified,student,materialized,context,plan,target,fixed,rows,
-                                policy_panel,policy_draws,registry_digest,transaction,identity,each,steps,rate,memory_cap,os.getpid(),threading.get_ident())
+                                policy_panel,expected_policy_panel_sha256,policy_draws,registry_digest,transaction,identity,each,steps,rate,memory_cap,os.getpid(),threading.get_ident())
         try:
             with evidence_mode(strict=False):
                 active=_ACTIVE.set(runtime)
@@ -122,5 +143,6 @@ def _qualified_private_study_runtime(stage, *, each, steps, rate, memory_cap, ma
                     _ACTIVE.reset(active)
         finally:
             vendor_payload.require_unchanged()
-            runtime.final_allocated_bytes=_require_unchanged_private_target(stage,tip,qualified,student,payload,
-                                                                          atlas_payload,numeric_payload)
+            final_allocated = _require_unchanged_private_target(
+                stage, tip, qualified, student, payload, atlas_payload, numeric_payload)
+            object.__setattr__(runtime, "final_allocated_bytes", final_allocated)

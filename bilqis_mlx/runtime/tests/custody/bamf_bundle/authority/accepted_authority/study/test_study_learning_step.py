@@ -263,3 +263,22 @@ class PrivateStudyLearningTests(TestCase):
         scope = SimpleNamespace(provenance=SimpleNamespace(capability_id="B.NOT"))
         with self.assertRaises(BilqisError):
             _prepare_step(None, context, None, ({},), authority, scope, source_seed=17)
+
+    def test_private_runtime_target_cannot_move_to_another_native_plan_target(self):
+        from bilqis_mlx.runtime.bamf_bundle.publication.study.learning.study_runtime import _require_runtime_target
+
+        approved = SimpleNamespace(target_capability_id="B.NOT")
+        other = SimpleNamespace(target_capability_id="B.OR")
+        fixed = SimpleNamespace(capability_id="B.NOT")
+        plan = SimpleNamespace(for_target=lambda identifier: approved if identifier == "B.NOT" else other)
+        runtime = SimpleNamespace(
+            plan=plan, target=approved, fixed=fixed,
+            stage=SimpleNamespace(target=SimpleNamespace(cohort=fixed)),
+            policy_panel=SimpleNamespace(cohorts=(fixed,)))
+        _require_runtime_target(runtime)
+        other_fixed = SimpleNamespace(capability_id="B.OR")
+        runtime.target = other
+        runtime.fixed = other_fixed
+        runtime.policy_panel = SimpleNamespace(cohorts=(other_fixed,))
+        with self.assertRaises(BilqisError):
+            _require_runtime_target(runtime)

@@ -34,7 +34,10 @@ from ....feature.context import AuthenticatedCandidateFeatureContext
 from ....records import invalid
 from ..panel.panel_scoring import _private_target_context
 from ..contracts import StudyLearningArmWitness
-from .study_runtime import _qualified_private_study_runtime, require_private_study_runtime
+from .study_runtime import (
+    _advance_private_study_transaction, _qualified_private_study_runtime,
+    require_private_study_runtime,
+)
 from .study_fixed_policy import measure_private_fixed_policy
 
 
@@ -199,7 +202,7 @@ def _execute_private_study_step(runtime_token):
     with _private_study_step_scope(runtime_token,generation_binding=generation,step=step) as scope:
         successor,witness=_native_step(student,transaction,context,runtime.materialized,
                                        scope.selected_rows,scope.source_authority,scope,source_seed=scope.source_authority.seed,rate=runtime.rate,memory_cap=runtime.memory_cap)
-    runtime.transaction=successor
+    _advance_private_study_transaction(runtime_token, transaction, successor)
     return witness
 
 
