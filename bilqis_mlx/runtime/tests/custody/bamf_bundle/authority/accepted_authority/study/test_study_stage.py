@@ -212,6 +212,29 @@ class NumericalStudyStageTests(CloneFixture, TestCase):
             with self._allocation(root) as fresh, self.assertRaises(BilqisError):
                 staging.prepare_private_numerical_study_stage(token, root, allocation=fresh)
 
+    def test_source_mutation_after_copy_retires_only_new_private_seed(self):
+        root = self.root / "arm"
+        root.mkdir()
+        unrelated = root / "unrelated"
+        unrelated.write_bytes(b"fixture evidence")
+        original = staging._copy_selected_study_payload
+        changed = []
+
+        def copy_then_drift(issue, target, destination, check_write):
+            original(issue, target, destination, check_write)
+            path = issue.run_dir / "bamf-bundles" / issue.witness.manifest_sha256 / "manifest.json"
+            path.write_bytes(path.read_bytes() + b" ")
+            changed.append(path)
+
+        with bamf_operator_lock(self.run) as owner, self.assertRaises(BilqisError), self._qualify(owner) as (_witness, token):
+            with self._allocation(root) as custody, patch.object(
+                    staging, "_copy_selected_study_payload", side_effect=copy_then_drift):
+                staging.prepare_private_numerical_study_stage(token, root, allocation=custody)
+        self.assertEqual(len(changed), 1)
+        self.assertEqual(custody.consumed, [True])
+        self.assertEqual(list(root.iterdir()), [unrelated])
+        self.assertEqual(unrelated.read_bytes(), b"fixture evidence")
+
     def test_cold_rejects_aliased_database_and_unrelated_authority_or_payload(self):
         old_tensor = self._advance_tip()
         root = self.root / "arm"

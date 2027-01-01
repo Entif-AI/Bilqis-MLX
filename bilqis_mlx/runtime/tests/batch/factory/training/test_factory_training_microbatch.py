@@ -152,6 +152,9 @@ class FactoryTrainingMicrobatchTests(FactoryTrainingBridgeFixture):
             places=4)
 
     def test_b_and_exact_row_owner_executes_as_one_vectorized_microbatch(self):
+        self.assertFalse(hasattr(self, "source"))
+        self.assertFalse(hasattr(self, "parameters"))
+        self.assertEqual(self.foundation_selection, self.feature_context.selection)
         rows, prepared = self.prepare("B.AND", 37129, 4)
         resource_plan, _ = _resource_plan(prepared, self.candidate, None)
 
@@ -203,6 +206,9 @@ class FactoryTrainingMicrobatchTests(FactoryTrainingBridgeFixture):
                     formal_features_impl, "load_pinned_atlas_snapshot",
                     side_effect=AssertionError("B11 reopened formal Atlas")) as formal_atlas, \
                 patch.object(
+                    formal_features_impl, "_qualified_pinned_atlas_replay",
+                    side_effect=AssertionError("B11 reopened formal Atlas replay")) as formal_replay, \
+                patch.object(
                     formal_features_impl, "lookup_source_pinned_frame_schema",
                     side_effect=AssertionError("B11 reopened formal schema")) as formal_schema, \
                 patch.object(
@@ -236,6 +242,7 @@ class FactoryTrainingMicrobatchTests(FactoryTrainingBridgeFixture):
         self.assertEqual(motif_redraw.call_count, 0)
         self.assertEqual(schema_reload.call_count, 0)
         self.assertEqual(formal_atlas.call_count, 0)
+        self.assertEqual(formal_replay.call_count, 0)
         self.assertEqual(formal_schema.call_count, 0)
         self.assertEqual(formal_graph.call_count, 0)
         self.assertEqual(atom_redraw.call_count, 0)

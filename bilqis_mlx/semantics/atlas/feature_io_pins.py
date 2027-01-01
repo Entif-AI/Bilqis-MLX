@@ -1,7 +1,7 @@
 """Source-owned A06 feature selection over pinned A01/A03 authority."""
 from __future__ import annotations
 
-from .snapshot import AtlasArtifactSelection, load_pinned_atlas_snapshot
+from .snapshot import AtlasArtifactSelection, _qualified_pinned_atlas_replay
 from .feature_io_contracts import _invalid
 from .feature_io_storage import load_feature_manifest
 def _source_owned_feature_schema(
@@ -17,7 +17,7 @@ def _source_owned_feature_schema(
         MICRO_PREDICATE_ADAPTER,
         released_frame_adapter_ids,
     )
-    from ..released_frame_schemas import _load_pinned_released_frame_schemas
+    from ..released_frame_schemas import _load_pinned_released_frame_schemas_from_snapshot
 
     source_family_adapters = (
         ("boolean", BOOLEAN_CONNECTIVE_ADAPTER),
@@ -26,32 +26,33 @@ def _source_owned_feature_schema(
     )
     if type(atlas_selection) is not AtlasArtifactSelection:
         _invalid("BAMF_FEATURE_SOURCE_SELECTION_INVALID")
-    snapshot = load_pinned_atlas_snapshot(atlas_selection)
-    released = set(released_frame_adapter_ids())
-    required = {adapter for _family, adapter in source_family_adapters}
-    if not required <= released:
-        _invalid("BAMF_FEATURE_SOURCE_ADAPTER_NOT_RELEASED")
+    with _qualified_pinned_atlas_replay(atlas_selection) as (snapshot, require_current):
+        released = set(released_frame_adapter_ids())
+        required = {adapter for _family, adapter in source_family_adapters}
+        if not required <= released:
+            _invalid("BAMF_FEATURE_SOURCE_ADAPTER_NOT_RELEASED")
 
-    roles: set[str] = set()
-    schemas: list[str] = []
-    bindings: list[tuple[str, str]] = []
-    for family, adapter in source_family_adapters:
-        manifest = _load_pinned_released_frame_schemas(
-            family, atlas_selection).manifest
-        for body in manifest.bodies:
-            schema = body.parse()
-            schemas.append(schema.schema_id)
-            bindings.append((schema.schema_id, adapter))
-            roles.update(role.role_id for role in schema.roles)
+        roles: set[str] = set()
+        schemas: list[str] = []
+        bindings: list[tuple[str, str]] = []
+        for family, adapter in source_family_adapters:
+            require_current()
+            manifest = _load_pinned_released_frame_schemas_from_snapshot(
+                family, atlas_selection, snapshot).manifest
+            for body in manifest.bodies:
+                schema = body.parse()
+                schemas.append(schema.schema_id)
+                bindings.append((schema.schema_id, adapter))
+                roles.update(role.role_id for role in schema.roles)
 
-    try:
-        feature_schema = FeatureSchema(
-            tuple(sorted(roles)),
-            tuple(sorted(schemas)),
-            source_bindings=tuple(sorted(bindings)),
-        )
-    except Exception:
-        _invalid("BAMF_FEATURE_SOURCE_PROFILE_INVALID")
+        try:
+            feature_schema = FeatureSchema(
+                tuple(sorted(roles)),
+                tuple(sorted(schemas)),
+                source_bindings=tuple(sorted(bindings)),
+            )
+        except Exception:
+            _invalid("BAMF_FEATURE_SOURCE_PROFILE_INVALID")
     return snapshot, feature_schema
 
 

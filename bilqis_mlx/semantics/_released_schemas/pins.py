@@ -108,6 +108,24 @@ def _load_pinned_released_frame_schemas(
 
 
 
+def _lookup_pinned_body(pinned, schema_id, revision):
+    witness = pinned.lookup(schema_id, revision)
+    body = next(item for item in pinned.manifest.bodies
+                if (item.schema_id, item.revision)
+                == (schema_id, revision))
+    return pinned.require_schema(body.parse(), witness), witness
+
+
+def _lookup_source_pinned_frame_schema_from_snapshot(
+    schema_id: str, revision: int, *, source_family: str,
+    atlas_selection: AtlasArtifactSelection, snapshot,
+) -> tuple[FrameSchema, ReleasedSchemaBodyWitness]:
+    """Re-enter exact A03 pins using an independently authenticated A01 snapshot."""
+    pinned = _public()._load_pinned_released_frame_schemas_from_snapshot(
+        source_family, atlas_selection, snapshot)
+    return _lookup_pinned_body(pinned, schema_id, revision)
+
+
 def lookup_source_pinned_frame_schema(
     schema_id: str, revision: int, *,
     source_family: str, atlas_selection: AtlasArtifactSelection,
@@ -115,11 +133,7 @@ def lookup_source_pinned_frame_schema(
     """Resolve an A03 body from repo pins, never from a caller-provided registry."""
     pinned = _public()._load_pinned_released_frame_schemas(
         source_family, atlas_selection)
-    witness = pinned.lookup(schema_id, revision)
-    body = next(item for item in pinned.manifest.bodies
-                if (item.schema_id, item.revision)
-                == (schema_id, revision))
-    return pinned.require_schema(body.parse(), witness), witness
+    return _lookup_pinned_body(pinned, schema_id, revision)
 
 
 

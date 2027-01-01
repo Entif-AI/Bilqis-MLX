@@ -1,13 +1,18 @@
 """Re-derive admitted formal types from independent A01 and A03 source pins."""
+from contextlib import ExitStack
 from dataclasses import replace
 
 from bilqis_mlx.errors import BilqisError, ErrorBus, SCHOOL
 
-from ..atlas.snapshot import AtlasArtifactSelection, load_pinned_atlas_snapshot
+from ..atlas.snapshot import (
+    AtlasArtifactSelection, load_pinned_atlas_snapshot, _qualified_pinned_atlas_replay,
+)
 from ..frame_adapters.registry import source_frame_strategy
 from ..frame_adapters.public_formal_sources import source_graph_for_adapter
 from ..frame_schema import FrameInstance, _formal_source_types
-from ..released_frame_schemas import lookup_source_pinned_frame_schema
+from ..released_frame_schemas import (
+    lookup_source_pinned_frame_schema, _lookup_source_pinned_frame_schema_from_snapshot,
+)
 from .common import _factor_overflow
 
 def source_family_for_adapter(adapter_id: str) -> str:
@@ -26,7 +31,8 @@ def _reject(invalid):
     ErrorBus.Raise(SCHOOL.MODEL_TOPOLOGY.INVALID)
 
 
-def source_qualified_feature_row(features, concept, role_id, frame, scope, selection, *, invalid):
+def _source_qualified_feature_row(features, concept, role_id, frame, scope, selection, *,
+                                  invalid, load_snapshot, lookup_schema):
     """Preserve A06 factors while deriving formal types from the pinned source."""
     admitted = next((item for item in features.concepts if item.semantic_id == concept.semantic_id), None)
     if admitted is None or admitted.source_status != 'ADMITTED_FORMAL_ABI_UNTYPED':
@@ -44,11 +50,11 @@ def source_qualified_feature_row(features, concept, role_id, frame, scope, selec
         _reject(invalid)
     adapter_id, _ = reference.split(':', 1)
     family = source_family_for_adapter(adapter_id)
-    snapshot = load_pinned_atlas_snapshot(selection)
+    snapshot = load_snapshot(selection)
     _, graph = source_graph_for_adapter(adapter_id)
     types = _formal_source_types(snapshot, concept, graph, adapter_id, frame.source_span, role_id)
-    schema, _ = lookup_source_pinned_frame_schema(frame.frame_schema_id, frame.frame_schema_revision,
-                                                    source_family=family, atlas_selection=selection)
+    schema, _ = lookup_schema(frame.frame_schema_id, frame.frame_schema_revision,
+                              source_family=family, atlas_selection=selection)
     role = next((item for item in schema.roles if item.role_id == role_id), None)
     if role is None or concept.type_ids != types or not set(types).issubset(set(role.allowed_type_ids)):
         _reject(invalid)
@@ -57,3 +63,41 @@ def source_qualified_feature_row(features, concept, role_id, frame, scope, selec
     return replace(row, type_ids=types, type_rows=type_rows,
                    type_overflow=tuple((identifier, _factor_overflow('type', identifier))
                                        for identifier, index in zip(types, type_rows) if index == 0))
+
+
+def source_qualified_feature_row(features, concept, role_id, frame, scope, selection, *, invalid):
+    """Public cold row derivation remains independently source-qualified."""
+    return _source_qualified_feature_row(
+        features, concept, role_id, frame, scope, selection, invalid=invalid,
+        load_snapshot=load_pinned_atlas_snapshot, lookup_schema=lookup_source_pinned_frame_schema)
+
+
+def source_qualified_feature_rows(features, requests, selection, *, invalid):
+    """One owner-local A01 replay for ordered formal rows of one projection."""
+    with ExitStack() as owned:
+        replay = None
+
+        def load_snapshot(actual):
+            nonlocal replay
+            if actual != selection:
+                _reject(invalid)
+            if replay is None:
+                replay = owned.enter_context(_qualified_pinned_atlas_replay(actual))
+            else:
+                replay[1]()
+            return replay[0]
+
+        def lookup_schema(schema_id, revision, *, source_family, atlas_selection):
+            if replay is None or atlas_selection != selection:
+                _reject(invalid)
+            # The original public A03 lookup re-entered A01. Keep the complete
+            # raw pin/byte/file currentness proof at this distinct boundary.
+            replay[1]()
+            return _lookup_source_pinned_frame_schema_from_snapshot(
+                schema_id, revision, source_family=source_family,
+                atlas_selection=atlas_selection, snapshot=replay[0])
+
+        return tuple(_source_qualified_feature_row(
+            features, concept, role_id, frame, scope, selection, invalid=invalid,
+            load_snapshot=load_snapshot, lookup_schema=lookup_schema)
+            for concept, role_id, frame, scope in requests)

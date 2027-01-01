@@ -19,6 +19,7 @@ from bilqis_mlx.runtime.atlas_training_adapter import compile_training_batch
 from bilqis_mlx.runtime.model_topology_v2 import ModelTopologySpecV2
 from bilqis_mlx.runtime.source_execution import SourceExecutionContext
 from bilqis_mlx.runtime.tests.batch.training.visit_provenance_support import visit_provenance
+from .projection_feature_replay_support import ProjectionFeatureReplayControls
 from bilqis_mlx.runtime.tests.test_atlas_training_adapter import answer_plan_for
 from bilqis_mlx.semantics.atlas.feature_io import persist_feature_manifest
 from bilqis_mlx.semantics.atlas_features import FeatureSchema, build_feature_manifest
@@ -57,7 +58,7 @@ def _canonical_feature_schema(selection):
 
 
 @unittest.skipUnless(ARTIFACT, 'real pinned A01 artifact not mounted')
-class RealTrainingAuthorityTests(unittest.TestCase):
+class RealTrainingAuthorityTests(ProjectionFeatureReplayControls, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         root = Path(__file__).resolve().parents[5]
