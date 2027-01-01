@@ -200,6 +200,8 @@ jobs:
         run: bash scripts/quality/ci_checks.sh native-witness
       - name: Verify launch-critical BAMF journey with no skipped tests
         run: bash scripts/quality/ci_checks.sh readiness
+      - name: Verify native learning safety
+        run: bash scripts/quality/ci_checks.sh native-safety
       - name: Publish passing main verification receipts
         if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
         continue-on-error: true

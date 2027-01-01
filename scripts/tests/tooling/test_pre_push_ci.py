@@ -105,7 +105,7 @@ class PrePushTests(unittest.TestCase):
         self.assertIn(("legacy-semantic", {}), ordinary.calls)
         self.assertIn(("bamf-contracts", {}), bamf.calls)
         self.assertNotIn(("legacy-semantic", {}), bamf.calls)
-        self.assertEqual(ordinary.calls[-1], ("readiness", {}))
+        self.assertEqual(ordinary.calls[-2:], [("readiness", {}), ("native-safety", {})])
 
     def test_complexity_contract_failure_stops_before_expensive_verification(self):
         failed = RecordingChecks(failure="trainer-complexity")

@@ -173,3 +173,60 @@ and projection contract unchanged; an earlier projected witness receipt
 cannot be reused for those changed runtime bytes. The current-head local
 mandatory gate exercises the mounted test on the actual new base, and the
 first hosted execution qualifies the current projection before any reuse.
+
+
+## Independent native groups and component diagnostics (issue #1806)
+
+The trusted quality runner retains the exact source-draw, core contracts,
+clone, private study, sampling, pytest, mounted microbatch, learning-safety
+and readiness commands as independent groups. The original-root unittest and
+pytest commands keep their ordinary exit semantics; a successful but empty,
+skipped or expected-failure suite cannot publish a passing reuse receipt.
+The actual runner supplies its separate nonempty, unskipped result witness.
+Native safety is its own canonical workflow and local pre-push command; every
+existing target remains scheduled, and full/retry/scheduled/manual verification
+does not consume a previous passing receipt. Group duration, scope and cache
+hit/miss are observable without counting cached evidence as new execution.
+
+Cache keys still bind exact source, command, actual installed content/tools,
+runner image and included environment. A trusted successful main run can
+attach versioned, named **diagnostic** identity components to its PASS receipt.
+The bounded immutable restored ledger comparison on a miss reports the actual
+prior producer and changed component names, without environment values or
+individual secret-bearing fingerprints. Older receipts remain valid under
+their exact original key but cannot diagnose absent component provenance.
+The diagnostic is never a lookup authority, and relevant/unclassified runner
+configuration still participates in the existing aggregate environment
+fingerprint. No new volatile environment exclusions are assumed.
+
+The optional native learning-safety production view removes only repository
+test Python code from the existing readiness projection under the designated
+bilqis_mlx, lib/ithkuil and scripts test roots; all other source and data inputs,
+including non-Python test assets, remain. It is a separate Git-exact executable
+view with an actual editable installation. The hosted command runs only after
+an OS-level source boundary probe denies raw and child access to the original
+checkout and broader projection, allows the exact production view, and denies
+writes to it. The group verifies its actual installed project origin; the
+production-module and file-observation guard refuses excluded dependencies in
+the parent and its governed native children. The sandbox executable, command,
+source/profile and actual environment remain part of the exact receipt identity.
+On unavailable scope, source/installation ambiguity, violation, execution
+failure or post-check drift, reset the original editable installation when
+needed and run the original full learning-safety command fresh, without reuse
+of the narrower result. Scheduled/manual/retry runs remain independent full
+cold runs. The mounted microbatch and other groups are deliberately not given
+this narrower production-only profile: they use real cross-owner native test
+fixtures and require separate exact dependency qualification before narrowing.
+
+The observed [PR #1804 readiness job 164483162827](https://github.com/Entif-AI/Bilqis-MLX/actions/runs/53116812045/job/164483162827)
+restored a valid trusted main artifact but spent 181.830 seconds on the mounted
+microbatch and 95.041 seconds on readiness, both FRESH. The unconditional
+native unittest group took 105.799 seconds and the independent learning-safety
+fixture approximately 104 seconds. This is measured execution latency,
+separate from queue cancellation. These groups are not parallelized on the
+shared native device and no additional concurrent runner job is introduced.
+An unaffected test-code edit is eligible for the narrowly qualified safety
+profile only, not arbitrary unrelated production changes. Actual hosted warm
+speed requires a trusted main publication followed by a matching normal
+consumer; a local modeled receipt handoff or cold synthetic witness is
+reported separately.

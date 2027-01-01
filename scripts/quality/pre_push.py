@@ -21,7 +21,7 @@ BRANCH_GROUPS = ("legacy-semantic", "bamf-contracts")
 CORE_AFTER_BRANCH = ("architecture", "frontend", "code-smell", "portable-custody")
 ABI_GROUPS = ("abi-scope", "abi-contract", "abi-tests")
 SEMANTIC_GROUPS = ("semantic-plan", "semantic-diff", "semantic-shard")
-NATIVE_GROUPS = ("native-witness", "readiness")
+NATIVE_GROUPS = ("native-witness", "readiness", "native-safety")
 EARLY_NATIVE_GROUPS = ("trainer-complexity",)
 CI_GROUPS = frozenset(
     CORE_BEFORE_BRANCH + BRANCH_GROUPS + CORE_AFTER_BRANCH + ABI_GROUPS

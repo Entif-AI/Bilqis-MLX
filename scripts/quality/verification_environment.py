@@ -17,7 +17,7 @@ class _EnvironmentBudgetExceeded(ValueError):
 
 def installed_identity(tools: tuple[Path, ...], *, distributions=None,
                        byte_limit: int = MAX_ENVIRONMENT_BYTES,
-                       on_refusal=None) -> str | None:
+                       on_refusal=None, components=None) -> str | None:
     """Bind actual installed artifacts; decline reuse for unbounded environments."""
     distributions = importlib.metadata.distributions() if distributions is None else distributions
     remaining = byte_limit
@@ -55,7 +55,11 @@ def installed_identity(tools: tuple[Path, ...], *, distributions=None,
                 return refuse("installed-distribution-metadata-unavailable")
             entries = [(str(file), digest(Path(dist.locate_file(file)))) for file in files]
             rows.append((dist.metadata["Name"], dist.version, sorted(entries)))
-        return fingerprint(tool_rows, sorted(rows))
+        ordered = sorted(rows)
+        if components is not None:
+            components.update(installed_tools=fingerprint(tool_rows),
+                              installed_distributions=fingerprint(ordered))
+        return fingerprint(tool_rows, ordered)
     except _EnvironmentBudgetExceeded:
         return refuse("installed-byte-budget-exceeded")
     except (OSError, TypeError, ValueError):

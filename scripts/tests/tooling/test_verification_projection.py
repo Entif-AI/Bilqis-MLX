@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts.quality.verification_projection import prepare, validate_projection
+from scripts.quality.verification_projection import SAFETY_PROFILE, prepare, validate_projection
 
 
 class VerificationProjectionTests(unittest.TestCase):
@@ -47,6 +47,27 @@ class VerificationProjectionTests(unittest.TestCase):
         self.assertEqual(validate_projection(self.root, source), original)
         self.commit("bilqis_mlx/subject.py", "x = 2")
         self.assertIsNone(validate_projection(self.root, source))
+
+    def test_native_safety_source_is_exact_production_only(self):
+        self.commit("bilqis_mlx/subject.py", "x = 1")
+        self.commit("bilqis_mlx/tests/test_other.py", "old")
+        self.commit("bilqis_mlx/tests/asset.json", "{}")
+        self.commit("docs/provenance/grade-reviews/manifest.json", "{}")
+        source = self.root.parent / "safety-projection"
+        self.assertTrue(prepare(self.root, source, profile=SAFETY_PROFILE))
+        original = validate_projection(self.root, source, profile=SAFETY_PROFILE)
+        self.assertIsNotNone(original)
+        self.assertFalse((source / "bilqis_mlx/tests/test_other.py").exists())
+        self.assertTrue((source / "bilqis_mlx/tests/asset.json").is_file())
+        self.assertTrue((source / "docs/provenance/grade-reviews/manifest.json").is_file())
+        self.assertIsNone(validate_projection(self.root, source))
+        self.commit("bilqis_mlx/tests/test_other.py", "different unrelated code")
+        self.assertEqual(validate_projection(self.root, source, profile=SAFETY_PROFILE), original)
+        self.commit("bilqis_mlx/tests/asset.json", '{"changed":true}')
+        self.assertIsNone(validate_projection(self.root, source, profile=SAFETY_PROFILE))
+        self.commit("bilqis_mlx/tests/asset.json", "{}")
+        self.commit("bilqis_mlx/subject.py", "x = 2")
+        self.assertIsNone(validate_projection(self.root, source, profile=SAFETY_PROFILE))
 
     def test_changed_or_unexpected_snapshot_bytes_reject(self):
         self.commit("subject.py", "x = 1")

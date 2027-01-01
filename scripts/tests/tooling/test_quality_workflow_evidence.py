@@ -23,13 +23,23 @@ class QualityWorkflowEvidenceTests(unittest.TestCase):
     def test_native_microbatch_is_independently_verified_and_pytest_cache_disabled(self):
         checks = (ROOT / "scripts/quality/ci_checks.sh").read_text()
         native = checks.split("  native-witness)", 1)[1].split("  readiness)", 1)[0]
-        self.assertIn("test_python -m pytest -q -p no:cacheprovider", native)
+        self.assertIn("native_original native-pytest -m pytest -q -p no:cacheprovider", native)
         self.assertIn("run_verified --check native-microbatch", native)
         self.assertIn("native_microbatch_witness", native)
         self.assertIn("BILQIS_LOCAL_CI", native)
         workflow = WORKFLOW.read_text()
         self.assertIn("pip install --no-compile -e", workflow)
         self.assertIn('PYTHONDONTWRITEBYTECODE: "1"', workflow)
+        for group in ("native-source-draw", "native-contracts", "native-clone",
+                      "native-sampling", "native-study", "native-pytest"):
+            self.assertIn(f"native_original {group} ", native)
+        self.assertIn("scripts.quality.native_verification.result", checks)
+        self.assertIn("test_python -m scripts.quality.learning.safety", native)
+        self.assertIn("scripts.quality.native_verification.safety_group", native)
+        self.assertIn("bash scripts/quality/ci_checks.sh native-safety", workflow)
+        from scripts.quality.pre_push import NATIVE_GROUPS
+        self.assertIn("native-safety", NATIVE_GROUPS)
+
 
     def test_native_microbatch_result_requires_exact_real_pass(self):
         from bilqis_mlx.runtime.tests.batch.factory.training.native_microbatch_witness import (

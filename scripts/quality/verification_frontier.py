@@ -11,7 +11,7 @@ import sys
 
 from .verification_ledger import fingerprint
 from .verification_environment import installed_identity
-from .verification_projection import validate_projection
+from .verification_projection import READINESS_PROFILE, validate_projection
 
 
 def _git(root: Path, *args: str) -> bytes:
@@ -95,11 +95,12 @@ def report_identity_unavailable(check: str, reason: str) -> None:
 
 
 def execution_identity(root: Path, check: str, command: list[str], *,
-                       execution_root: Path | None = None, projected_digest: str | None = None
+                       execution_root: Path | None = None, projected_digest: str | None = None,
+                       components=None, source_profile=READINESS_PROFILE
                        ) -> tuple[str, str] | None:
     source = execution_root or root
     frontier = frontier_digest(root, check) if source == root else (
-        projected_digest or validate_projection(root, source))
+        projected_digest or validate_projection(root, source, profile=source_profile))
     if frontier is None:
         return report_identity_unavailable(check, "source-frontier-unavailable")
     if not hosted_runner() or not os.environ.get("ImageVersion") or not os.environ.get("ImageOS"):
@@ -114,20 +115,29 @@ def execution_identity(root: Path, check: str, command: list[str], *,
     git = shutil.which("git")
     if executable is None or git is None:
         return report_identity_unavailable(check, "tool-unavailable")
+    installed_components = {}
     packages = installed_identity(
         (Path(executable), Path(sys.executable), Path(git)),
-        on_refusal=lambda reason: report_identity_unavailable(check, reason))
+        on_refusal=lambda reason: report_identity_unavailable(check, reason),
+        components=installed_components)
     if packages is None:
         return report_identity_unavailable(check, "installed-environment-unavailable")
     head = _git(root, "rev-parse", "HEAD").decode().strip()
     if os.environ.get("GITHUB_SHA") != head:
         return report_identity_unavailable(check, "head-mismatch")
-    environment = fingerprint(
+    platform_values = (
         sys.implementation.name, sys.version, platform.platform(), platform.machine(),
         os.environ["ImageOS"], os.environ["ImageVersion"],
         os.environ.get("RUNNER_OS"), os.environ.get("RUNNER_ARCH"),
-        packages, _configuration(), _editable_metadata(source),
     )
+    editable = _editable_metadata(source)
+    environment = fingerprint(*platform_values, packages, _configuration(), editable)
+    if components is not None and installed_components:
+        components.update(source_mode="full" if source == root else source_profile,
+                          source=frontier, command=fingerprint(command),
+                          platform_image=fingerprint(*platform_values),
+                          editable_metadata=fingerprint(editable), environment=environment,
+                          **installed_components)
     print(f"VERIFICATION_IDENTITY check={check} source={frontier} "
           f"environment={environment}", flush=True)
     return head, fingerprint("ci-command/v2", check, command, frontier, environment)
