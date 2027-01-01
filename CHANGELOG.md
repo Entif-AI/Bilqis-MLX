@@ -2,6 +2,39 @@
 
 All new releases use [Semantic Versioning](https://semver.org/) and Conventional Commit subjects. Dates refer to the tagged source release, not to any claim that a neural student has qualified new capabilities.
 
+## [1.7.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.3...v1.7.0) (2027-01-01)
+
+
+### Features
+
+* **admission:** inspect accepted Atlas enrollment proposal without writes ([#1768](https://github.com/Entif-AI/Bilqis-MLX/issues/1768)) ([f563b53](https://github.com/Entif-AI/Bilqis-MLX/commit/f563b530bb9068ff66d6fce2820684fe8c0f3989))
+* **custody:** stage bounded advanced current checkpoints ([#1777](https://github.com/Entif-AI/Bilqis-MLX/issues/1777)) ([36a44cc](https://github.com/Entif-AI/Bilqis-MLX/commit/36a44ccb972da1576f8ab2b4307107b6915cbad5))
+* **custody:** stage independent private genesis checkpoints ([#1774](https://github.com/Entif-AI/Bilqis-MLX/issues/1774)) ([ddf0cc4](https://github.com/Entif-AI/Bilqis-MLX/commit/ddf0cc48b5f7bd9204a9560d0ebfe280bdb2224e))
+* **diagnostics:** record applied rates, Boolean margins and supervision weights ([#1772](https://github.com/Entif-AI/Bilqis-MLX/issues/1772)) ([8460bc1](https://github.com/Entif-AI/Bilqis-MLX/commit/8460bc1b40787d41029273454ce3289e9952a5a5))
+* **diagnostics:** sample causal route dependency geometry ([#1785](https://github.com/Entif-AI/Bilqis-MLX/issues/1785)) ([7585b67](https://github.com/Entif-AI/Bilqis-MLX/commit/7585b67675e3d5d45c689f2d421b12f80c9a3cb6))
+
+
+### Bug Fixes
+
+* **admission:** stop certified successor safely without accepted lease ([#1767](https://github.com/Entif-AI/Bilqis-MLX/issues/1767)) ([4f49438](https://github.com/Entif-AI/Bilqis-MLX/commit/4f49438a3fd0344b5f6c20e89aed1cb82e2508b3))
+* **b11:** validate source-bound operand route custody ([#1780](https://github.com/Entif-AI/Bilqis-MLX/issues/1780)) ([50b1c42](https://github.com/Entif-AI/Bilqis-MLX/commit/50b1c42d59fb4c398f470780f704130d5f5e0d85))
+* **rehearsal:** bound lesson rows, rotate weaknesses and preserve mentor draw identity ([#1783](https://github.com/Entif-AI/Bilqis-MLX/issues/1783)) ([10f3893](https://github.com/Entif-AI/Bilqis-MLX/commit/10f3893a0ec86f1cbd81f86fe834c230e4a6cf07))
+* **rehearsal:** bound training batches, rotate weaknesses and preserve mentor provenance ([#1778](https://github.com/Entif-AI/Bilqis-MLX/issues/1778)) ([1727c76](https://github.com/Entif-AI/Bilqis-MLX/commit/1727c76729cfa0fc73107517b66b2bcbd788f38d))
+* **teacher:** distinguish readout-regime outcomes from historical credit ([#1769](https://github.com/Entif-AI/Bilqis-MLX/issues/1769)) ([6715312](https://github.com/Entif-AI/Bilqis-MLX/commit/671531208b2dad8568018a21f941561949f70535))
+* **tests:** restore canonical C05 fresh-row diagnostic fixtures ([#1791](https://github.com/Entif-AI/Bilqis-MLX/issues/1791)) ([d8375d4](https://github.com/Entif-AI/Bilqis-MLX/commit/d8375d43b7d02b10a76fa64d685354878fcd33ba))
+* **tests:** restore mounted Atlas Factory microbatch fixture ([#1787](https://github.com/Entif-AI/Bilqis-MLX/issues/1787)) ([aca2129](https://github.com/Entif-AI/Bilqis-MLX/commit/aca212967fa406cf23b1a9bdd15d4c87f83acfa0))
+* **tests:** restore native C05 acquisition and publication fixture ([#1794](https://github.com/Entif-AI/Bilqis-MLX/issues/1794)) ([ca0f4ba](https://github.com/Entif-AI/Bilqis-MLX/commit/ca0f4ba32d70aaf3e454b029834f6b1c9c254858))
+
+
+### Performance Improvements
+
+* **ci:** partition cold semantic determinism cases ([#1798](https://github.com/Entif-AI/Bilqis-MLX/issues/1798)) ([#1799](https://github.com/Entif-AI/Bilqis-MLX/issues/1799)) ([c26f840](https://github.com/Entif-AI/Bilqis-MLX/commit/c26f840505f7d389cf2516f3d4efce180322bc43))
+* **ci:** restore trusted native verification receipts ([#1797](https://github.com/Entif-AI/Bilqis-MLX/issues/1797)) ([782c275](https://github.com/Entif-AI/Bilqis-MLX/commit/782c27570fd2852bcfec4e40412931f1a0c3c417))
+* **custody:** maintain exact event cardinality at the ledger frontier ([#1762](https://github.com/Entif-AI/Bilqis-MLX/issues/1762)) ([ca8f358](https://github.com/Entif-AI/Bilqis-MLX/commit/ca8f358aeb08be755e3b45ede1682ecadfd74125))
+* **retention:** index comparable baseline coverage ([#1786](https://github.com/Entif-AI/Bilqis-MLX/issues/1786)) ([9589ee9](https://github.com/Entif-AI/Bilqis-MLX/commit/9589ee9b48e348febf4417b2225efa4da7d0bdb1))
+* **retention:** reuse accepted baseline evidence across visits ([#1795](https://github.com/Entif-AI/Bilqis-MLX/issues/1795)) ([3da92de](https://github.com/Entif-AI/Bilqis-MLX/commit/3da92deeabdb2808a44361aa9250608f0e04f4e6))
+* **trainer:** bound stable-route cold admission metadata ([#1763](https://github.com/Entif-AI/Bilqis-MLX/issues/1763)) ([af901d4](https://github.com/Entif-AI/Bilqis-MLX/commit/af901d443b97e5a47e047f87338ead2ba7d22223))
+
 ## [1.6.3](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.2...v1.6.3) (2026-12-30)
 
 
