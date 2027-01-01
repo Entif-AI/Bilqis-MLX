@@ -117,9 +117,9 @@ bound identities fail closed. No caller-supplied digest, retained cache, cross-
 arm or cross-boundary reuse is introduced.
 
 All original independent proof boundaries remain: the accepted-seed witness
-still invokes the separate exact cold numerical check; the final private target
-and panel checks still independently re-read numerical state, native host/C09,
-B13 acceptance and exact bytes/custody. Both witness identity fields remain
+still invokes the separate exact cold numerical check. Cold target and panel
+checks retain numerical, native host/C09, B13 acceptance and exact bytes/custody
+verification at their existing independent boundaries. Both witness identity fields remain
 independently compared. The original live-source final recheck and exact source
 currentness contract do not change. Actual protected storage guards and legacy
 bundle loading remain unchanged.

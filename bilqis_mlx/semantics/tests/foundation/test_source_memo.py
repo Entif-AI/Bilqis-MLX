@@ -1,14 +1,61 @@
 """Source calculations reuse semantic identities without sharing oracle answers."""
-from dataclasses import replace
+from collections import UserDict
+from dataclasses import dataclass, replace
+from enum import Enum, IntEnum
+import hashlib
+import json
 from unittest import TestCase
 from unittest.mock import patch
 
 from bilqis_mlx.semantics.foundation.memo import memoize_source
+from bilqis_mlx.semantics.foundation.domains import contract_digest
+from bilqis_mlx.semantics.foundation.core import TypedError
 from bilqis_mlx.semantics.foundation import numeric
 from bilqis_mlx.verification.numeric import independent_value
 
 
 class SourceMemoTests(TestCase):
+    def test_contract_digest_retains_exact_wire_and_refusals(self):
+        @dataclass(frozen=True)
+        class Record:
+            text: str
+            value: object
+
+        class Flag(Enum):
+            YES = True
+
+        class TextFlag(str, Enum):
+            YES = "yes"
+
+        class NumericFlag(IntEnum):
+            ONE = 1
+
+        class Text(str):
+            pass
+
+        class Sequence(tuple):
+            pass
+
+        payload = UserDict({"record": Record("é", Flag.YES),
+                            "nested": Sequence((None, 1, False, ["x"]))})
+        expected = {"record": {"text": "é", "value": True},
+                    "nested": [None, 1, False, ["x"]]}
+        wire = json.dumps(expected, sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=False, allow_nan=False).encode()
+        self.assertEqual(contract_digest(payload), hashlib.sha256(wire).hexdigest())
+        self.assertNotEqual(contract_digest(True), contract_digest(1))
+        self.assertEqual(contract_digest(TextFlag.YES), contract_digest("yes"))
+        self.assertEqual(contract_digest(NumericFlag.ONE), contract_digest(1))
+        self.assertEqual(contract_digest((1, False)), contract_digest([1, False]))
+        for value, reason in (({Text("bad"): 1}, "DOMAIN_CONTRACT_MAPPING_KEY_NOT_TEXT"),
+                              ({"bad": 1.0}, "DOMAIN_UNSERIALIZABLE_CONTRACT_VALUE:float"),
+                              ([Text("bad")], "DOMAIN_UNSERIALIZABLE_CONTRACT_VALUE:Text")):
+            with self.subTest(value=value), self.assertRaisesRegex(TypedError, reason):
+                contract_digest(value)
+        before = contract_digest(payload)
+        payload["nested"][3].append("changed")
+        self.assertNotEqual(contract_digest(payload), before)
+
     def test_equivalent_ast_instances_and_keyword_calls_reuse_one_calculation(self):
         calls = []
 

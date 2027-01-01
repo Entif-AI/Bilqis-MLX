@@ -473,6 +473,10 @@ source isolation; the 35-case native study suite has its own required hosted
 job, while local pre-push still executes the complete native witness. The
 portable aggregate requires both native jobs whenever the existing expensive
 verification policy applies.
+The required portable custody checks also run the complete source-oracled grade revision
+and strict canonical identity regressions; native study cases retain their own
+actual independent Factory projection, accepted parent and cold checks. See the
+[cold canonical and fixture proof](docs/evidence/development/INCREMENTAL_CI_VERIFICATION.md#canonical-encoders-and-native-study-fixture-proof).
 
 The real mounted Atlas Factory microbatch checks use the packaged A01
 fixture and a disposable native accepted training parent, without constructing unused detached model fixtures. See the

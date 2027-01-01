@@ -7,8 +7,6 @@ from pathlib import Path
 
 import mlx.core as mx
 
-from bilqis_mlx.boolean_composite import build_course as build_composite
-from bilqis_mlx.boolean_identification import build_course as build_identification
 from bilqis_mlx.compatibility.executable_projection import project_legacy_course
 from bilqis_mlx.factory.answers import (
     AnswerModality, AnswerModalityRegistry, RegisteredAnswerModality,
@@ -18,7 +16,7 @@ from bilqis_mlx.factory.executable_release import (
     compile_executable_factory_release, compile_successor_profile_release,
 )
 from bilqis_mlx.factory.live_releases import (
-    boolean_successor, initial_course, minimal_boolean_successor,
+    initial_course, minimal_boolean_successor,
 )
 from bilqis_mlx.grade_a_release import accepted_grade_a
 from bilqis_mlx.learning.atlas_candidate import CandidateState
@@ -94,16 +92,9 @@ def live_factory_context(root: Path, source: Path, *, answer_registry=None, full
     manifest = json.loads((
         root / "docs/provenance/GRADE_A_CANDIDATE_MANIFEST_V2.json").read_text())
     grade_a = initial_course(accepted_grade_a(manifest))
-    course = boolean_successor(grade_a, source)
-    course = build_composite(course, source)
-    course = build_identification(course, source)
-    grade_b = replace(
-        course.grades[-1],
-        teaching_stages=(
-            tuple(cap.id for cap in course.grades[-1].capabilities[:6]),
-            ("B.COMPOSITE",), ("B.IDBOOLOPS",),
-        ))
-    course = replace(course, grades=(course.grades[0], grade_b))
+    # The full Boolean constructor chain is independently exercised by the
+    # required portable GradeRevisionTests. This native fixture actually
+    # consumes the historical minimal projection and its verified transition.
     registered = registry_graph()
     graph = {
         **registered,

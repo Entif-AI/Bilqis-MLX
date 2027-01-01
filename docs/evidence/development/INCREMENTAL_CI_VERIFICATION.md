@@ -420,3 +420,50 @@ journey builder targeting forbidden source output. Each exited 94 with
 the required refusal marker; no invalid execution was admitted. Both
 source projections remained exact and the original editable was
 independently restored.
+
+
+## Canonical encoders and native study fixture proof
+
+The strict source-contract digest retains every original canonical input and
+JSON/SHA-256 wire rule. Exact built-in primitive, tuple/list and dictionary
+values avoid redundant generic type dispatch; generic enums, dataclass instances,
+Mapping and sequence subclasses keep their existing order, and Mapping virtual
+registration remains respected. All keys and nested values are validated anew.
+The Atlas frontier encoding likewise reads the actual field layout and each
+field of every dataclass each time; scalar fields need no recursive type
+redispatch. Neither encoder caches fields, values, serialized bytes, hashes or
+prior verification across a call. Every original owner `verify()` boundary,
+wire identity, source memo key, error and currentness check remains in place.
+
+The independent full Grade A to Boolean, composite and identification course
+construction was performed then discarded by the native Factory fixture. Its
+complete source-cohort proof and staged course now run in the required portable
+`portable-custody` command via the existing `GradeRevisionTests`, including the
+actual complete replacement, scheduler preservation and staged capability
+sequence. Native cases still freshly compile their actual historical minimal
+Factory projection and independently verify the real successor profile, source
+and answer registries and graph; each still initializes and authenticates its
+own synthetic B13 run, seed, protected peer where applicable, and separate cold
+candidate/negative controls. No donor, optimizer, checkpoint or runtime state is
+shared across study cases. The source memo and snapshot mutation/byte-identity
+regressions are also required by this unconditional portable command (not the
+branch-name-dependent BAMF semantic path). No native test target,
+assertion, trust policy or cold/hosted aggregate requirement is removed.
+
+Local instrumented actual native comparison at the unchanged post-#1814 owner
+source: the historical accepted candidate-preflight journey passed in 33.136s
+before and 29.595s after, with all 33,708 source contract digests and 9,383
+frontier encodings still executed (inclusive digest envelopes 7.034→4.055s
+and 6.483→5.429s). The actual protected-peer study passed in 57.735s before
+#1815, 56.263s after that isolated dual digest change, and 51.523s after this
+combined encoder/fixture change. Its live Factory fixture envelope was
+6.019→3.389s between the latter two profiles. Independently initialized
+synthetic donor identities and numeric margins may differ; the same measured
+peer, fixed row identities, target/protected outcome and custody assertions
+were retained. The direct real full-Boolean and default fixture comparisons
+produced identical canonical release manifests, graph, origin manifest and
+registered source/answer identities before and after. These are matched local
+instrumented cases, not a hosted critical-path or warm-reuse result. The
+four-minute hosted objective remains open; verify actual natural hosted warm
+results and complete cold time after owner integration, with queue time
+reported independently.
