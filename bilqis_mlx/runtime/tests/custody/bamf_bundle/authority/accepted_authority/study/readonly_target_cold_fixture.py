@@ -4,6 +4,7 @@ from contextlib import nullcontext
 import sys
 from dataclasses import asdict
 from types import SimpleNamespace
+from unittest import TestCase
 from unittest.mock import patch
 
 import mlx.core as mx
@@ -44,8 +45,8 @@ def main():
                 admission = nullcontext()
                 if sys.argv[2] == "protected-peer-arm":
                     from bilqis_mlx.runtime.bamf_bundle.publication.study.learning import study_runtime
-                    if rate != PROTECTED_PEER_FIXTURE_RATE:
-                        raise AssertionError("wrong structural protected-peer fixture rate")
+                    TestCase().assertEqual(rate, PROTECTED_PEER_FIXTURE_RATE,
+                                           "wrong structural protected-peer fixture rate")
                     # Only this synthetic cold fixture admits the deliberately
                     # tiny real update. Ordinary matched-arm admission is
                     # unchanged and the entire native C05 owner still runs.
