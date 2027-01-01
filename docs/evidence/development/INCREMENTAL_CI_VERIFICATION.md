@@ -237,3 +237,51 @@ profile only, not arbitrary unrelated production changes. Actual hosted warm
 speed requires a trusted main publication followed by a matching normal
 consumer; a local modeled receipt handoff or cold synthetic witness is
 reported separately.
+
+### Actual local qualification and remaining latency
+
+On exact source head `3d63964f`, the real confined learning-safety cold
+command passed in 41.211 seconds with unchanged selected source and no scope
+violation. Its three native geometry traces and recall 6 → 10 → 10, losses
+0.6924135983 → 0.4392818660 → 0.5548711121 exactly matched the independently
+run ordinary full-source witness. Actual OS original/alias/child descriptor
+denial, installed project origins and omitted test existence/import,
+recursive/default-directory/descriptor discovery refusals were verified.
+
+A separate same-account **local qualification only** used an isolated
+installation of the ordinary required dependencies, actual pre/post installed
+content and source identity, and the real native command. Cold execution
+took 37.358 seconds, 41.804 seconds total; the actual local PASS receipt was
+written mode 0600. A detached control commit `4d1c7c9` changed only omitted
+test Python content, then actually rebuilt the broader Git projection in
+2.425 seconds. The selected source and environment key matched the earlier
+receipt, the actual identity/lookup took 1.626 seconds, and no native child
+was invoked. Even including that broader rebuild, the measured local warm
+path was 4.051 versus 41.804 seconds (90.3% lower total time); the actual
+37.358-second native command was avoided. A second detached control
+`cbd1e4ef` changed included production bytes, invalidated the old selected
+projection, and produced a different source digest without an unnecessary
+native rerun. These controls were not published; the exact feature checkout
+was restored. The local qualification ledger is not accepted by hosted CI
+and is not used by ordinary mandatory pre-push.
+
+The observed hosted safety fixture was approximately 104 seconds; a genuine
+matching hosted warm receipt could avoid that native execution, less measured
+identity/setup overhead. Neither that hosted saving nor a total latency
+reduction has yet been measured. The mounted microbatch (181.830 seconds)
+and readiness (95.041 seconds) still bind the broad readiness projection;
+the native raw groups bind full source. Unrelated production changes can
+therefore still invalidate these. Actual trusted main publication and the next
+natural matching consumer must establish hosted warm timing and distinguish
+source from runner/environment component mismatches.
+
+A more powerful microbatch owner boundary remains a separate qualification:
+ordinary B13 publication directly requires the study contract owner, and the
+mounted C08 witness uses real cross-owner test fixtures. A candidate scope
+must retain those and shared custody/Factory/Atlas inputs, isolate only exact
+unrelated private clone implementation/test owner leaves, and prove the real
+mounted single-test cold boundary, omitted-source/escape negatives and
+unchanged-vs-relevant-input receipt behavior before narrowing its key. The
+readiness path similarly requires its own actual launch-critical closure.
+No existing assertion, full cold coverage, runner protection or acceptance
+threshold is removed to obtain a cache hit.

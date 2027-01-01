@@ -209,3 +209,51 @@ class NativeReceiptFixtureTests(TestCase):
             self.assertIn("post-check-identity-changed",log)
             with sqlite3.connect(self.database) as ledger:
                 self.assertEqual(ledger.execute("SELECT count(*) FROM receipt_v1").fetchone()[0],0)
+
+
+class SafetyOrchestrationTests(TestCase):
+    def test_failed_scope_restores_original_and_runs_fresh(self):
+        from scripts.quality.native_verification import safety_group
+
+        with TemporaryDirectory() as temporary:
+            base=Path(temporary).resolve()
+            root=base/"checkout"
+            root.mkdir()
+            original=base/"bilqis-readiness-source"
+            original.mkdir()
+            group=base/"bilqis-learning-safety-source"
+            installs=[]
+            calls=[]
+            def run(command, **kwargs):
+                calls.append((command,kwargs))
+                return subprocess.CompletedProcess(command, 2 if "scripts.quality.run_verified" in command else 0)
+            with patch.object(safety_group,"ROOT",root), patch.object(
+                    safety_group,"hosted_runner",return_value=True), patch.object(
+                    safety_group,"full_requested",return_value=False), patch.object(
+                    safety_group,"validate_projection",return_value="fixture"), patch.object(
+                    safety_group,"prepare",return_value=True), patch.object(
+                    safety_group,"_run_probe",return_value=True), patch.object(
+                    safety_group,"safety_excluded_ancestors",return_value=(".",)), patch.object(
+                    safety_group,"_install",side_effect=lambda path: not installs.append(path)), patch.object(
+                    safety_group.subprocess,"run",side_effect=run), patch.dict(
+                    os.environ,{"BILQIS_READINESS_SOURCE":str(original),"RUNNER_TEMP":str(base)}):
+                self.assertEqual(safety_group.main(),0)
+            self.assertEqual(installs,[group,original])
+            self.assertEqual(len(calls),2)
+            self.assertIn("scripts.quality.run_verified",calls[0][0])
+            self.assertIn("--source-profile",calls[0][0])
+            self.assertEqual(calls[1][0],[sys.executable,"-B","-m",safety_group.SAFETY_MODULE])
+            self.assertEqual(calls[1][1]["cwd"],root)
+
+    def test_cold_schedule_does_not_prepare_or_reuse_narrow_scope(self):
+        from scripts.quality.native_verification import safety_group
+
+        with patch.object(safety_group,"hosted_runner",return_value=True), patch.object(
+                safety_group,"full_requested",return_value=True), patch.object(
+                safety_group,"prepare",side_effect=AssertionError("cold scope attempted")), patch.object(
+                safety_group.subprocess,"run",return_value=subprocess.CompletedProcess([],0)) as run:
+            self.assertEqual(safety_group.main(),0)
+        command=run.call_args.args[0]
+        self.assertIn("--full",command)
+        self.assertIn("--full-source",command)
+        self.assertNotIn("--source-profile",command)
