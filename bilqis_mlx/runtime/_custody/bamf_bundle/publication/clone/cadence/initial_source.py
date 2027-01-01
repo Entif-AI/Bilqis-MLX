@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+from bilqis_mlx.data_plane import SHA256_HEX_LENGTH
 from bilqis_mlx.factory.autonomy import initial_evidence_ledger, next_action
 from bilqis_mlx.factory.executable_release import ExecutableFactoryRelease
 from bilqis_mlx.learning.champions import Checkpoint
@@ -128,12 +129,13 @@ class _OriginalRecords:
 def _initial_state(records, run_id, maximum):
     # Unlike ordinary cadence recovery, require the existing pointer and exact
     # complete linear structural ancestry without healing or claiming phase law.
-    if records.names("active-grade-cadence", 2) != ("current.json", "states"):
+    expected_root_names = ("current.json", "states")
+    if records.names("active-grade-cadence", len(expected_root_names)) != expected_root_names:
         _fail()
     names = records.names("active-grade-cadence/states", maximum)
     states = {}
     for name in names:
-        if Path(name).suffix != ".json" or len(Path(name).stem) != 64:
+        if Path(name).suffix != ".json" or len(Path(name).stem) != SHA256_HEX_LENGTH:
             _fail()
         raw = records.record("active-grade-cadence/states/" + name)
         state = cadence_state_from_record(raw)
