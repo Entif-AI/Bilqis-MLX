@@ -18,6 +18,7 @@ _STUDY = "bilqis_mlx/runtime/_custody/bamf_bundle/publication/study"
 _ACCEPTED_TESTS = "bilqis_mlx/runtime/tests/custody/bamf_bundle/authority/accepted_authority"
 _PRIVATE_HISTORY = (
     "c09_history.py", "cadence_history.py", "event_lineage.py",
+    "cadence/__init__.py", "cadence/initial_source.py",
     "historical_feature_factory.py", "historical_payload.py",
     "normal_stop_history.py", "perfect_skip_source.py", "rejection_history.py",
     "destination/authority.py", "destination/qualification.py",

@@ -17,6 +17,8 @@ class OwnerScopeSourceTests(unittest.TestCase):
         omitted = (
             f"{CLONE}/event_lineage.py",
             f"{CLONE}/perfect_skip_source.py",
+            f"{CLONE}/cadence/__init__.py", f"{CLONE}/cadence/initial_source.py",
+            f"{TESTS}/clone_advanced/cadence_source/test_initial_source.py",
             f"{CLONE}/destination/qualification.py",
             f"{TESTS}/clone_advanced/test_perfect_skip_source.py",
             f"{TESTS}/study/test_study_learning_step.py",
@@ -106,6 +108,9 @@ class OwnerScopeSourceTests(unittest.TestCase):
                                              JOURNEY_PROFILE))
         self.assertTrue(projection._excluded(f"{CLONE}/perfect_skip_source.py",
                                              JOURNEY_PROFILE))
+        self.assertTrue(projection._excluded(f"{CLONE}/cadence/initial_source.py", JOURNEY_PROFILE))
+        self.assertTrue(projection._excluded(
+            f"{TESTS}/clone_advanced/cadence_source/test_initial_source.py", JOURNEY_PROFILE))
         self.assertFalse(projection._excluded(f"{STUDY}/contracts.py", JOURNEY_PROFILE))
         self.assertFalse(projection._excluded(f"{CLONE}/payload.py", JOURNEY_PROFILE))
         self.assertFalse(projection._excluded(
