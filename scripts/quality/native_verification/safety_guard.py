@@ -6,6 +6,7 @@ import importlib.machinery
 import json
 import os
 from pathlib import Path
+import stat
 import sys
 from functools import wraps
 
@@ -105,17 +106,30 @@ class _SourceGuard:
                 if origin and not Path(origin).resolve().is_relative_to(self.group):
                     self.refuse()
 
+    def _descriptor_path(self, descriptor):
+        # Darwin's descriptor paths close the relative openat and directory-fd
+        # discovery gap. Pipe/socket descriptors cannot name repository files.
+        try:
+            info = os.fstat(descriptor)
+            if not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)):
+                return None
+            value = fcntl.fcntl(descriptor, fcntl.F_GETPATH, b"\0" * 1024)
+            return os.fsdecode(value.split(b"\0", 1)[0])
+        except (AttributeError, OSError, TypeError):
+            self.refuse()
+
     def _absolute_path(self, raw, dir_fd):
+        if type(raw) is int:
+            name = self._descriptor_path(raw)
+            return Path(os.path.abspath(name)) if name else None
         if not isinstance(raw, (str, bytes, os.PathLike)):
             return None
         name = os.fsdecode(raw)
         if dir_fd is not None and not os.path.isabs(name):
-            # Unknown relative descriptor paths cannot qualify source reads.
-            try:
-                descriptor_path = fcntl.fcntl(dir_fd, fcntl.F_GETPATH, b"\0" * 1024)
-                name = os.path.join(os.fsdecode(descriptor_path.split(b"\0", 1)[0]), name)
-            except (AttributeError, OSError, TypeError):
+            parent = self._descriptor_path(dir_fd)
+            if not parent:
                 self.refuse()
+            name = os.path.join(parent, name)
         return Path(os.path.abspath(name))
 
     def _check_relative(self, path, directory):
