@@ -14,11 +14,13 @@ from .verification_frontier import (
     execution_identity, report_identity_unavailable, trusted_producer,
 )
 from .verification_ledger import VerificationLedger, full_requested, ledger_path
-from .verification_projection import READINESS_PROFILE, SAFETY_PROFILE, validate_projection
+from .verification_projection import READINESS_PROFILE, SAFETY_PROFILE, SOURCE_PROFILES, validate_projection
+from .native_verification.owner_scopes import OWNER_PROFILES
 from .native_verification.receipt import RAW_NATIVE_CHECKS, ROOT_NATIVE_CHECKS, invoke, valid_result
 
 ROOT = Path(__file__).resolve().parents[2]
-CHECKS = ("bamf-readiness", "native-microbatch", "native-learning-safety", *RAW_NATIVE_CHECKS)
+CHECKS = ("bamf-readiness", "bamf-readiness-journey", "bamf-readiness-remaining",
+          "native-microbatch", "native-learning-safety", *RAW_NATIVE_CHECKS)
 _COMPONENT_DIGESTS = (
     "source", "command", "platform_image", "installed_tools",
     "installed_distributions", "editable_metadata", "environment",
@@ -29,7 +31,7 @@ def _valid_components(value) -> bool:
     return (isinstance(value, dict)
             and set(value) == {"schema", "source_mode", *_COMPONENT_DIGESTS}
             and value["schema"] == 1 and type(value["schema"]) is int
-            and value["source_mode"] in ("full", READINESS_PROFILE, SAFETY_PROFILE)
+            and value["source_mode"] in ("full", *SOURCE_PROFILES)
             and all(isinstance(value[name], str)
                     and re.fullmatch(r"[0-9a-f]{64}", value[name]) is not None
                     for name in _COMPONENT_DIGESTS))
@@ -79,12 +81,20 @@ class _Execution:
 
     @property
     def scoped(self):
-        return self.source_profile == SAFETY_PROFILE
+        return self.source_profile != READINESS_PROFILE
 
     def scope_current(self):
-        from .native_verification.safety_group import scope_launch_valid
-        return (self.check == "native-learning-safety" and self.source != self.root
-                and not self.rejected and scope_launch_valid(self.root, self.source, self.command))
+        if self.source == self.root or self.rejected:
+            return False
+        if self.source_profile == SAFETY_PROFILE:
+            from .native_verification.safety_group import scope_launch_valid
+            return (self.check == "native-learning-safety"
+                    and scope_launch_valid(self.root, self.source, self.command))
+        if self.source_profile in OWNER_PROFILES:
+            from .native_verification.owner_group import scope_launch_valid
+            return scope_launch_valid(self.root, self.source, self.command,
+                                      self.source_profile, self.check)
+        return False
 
     def run(self):
         environment = self.command_env if self.source == self.root else dict(
@@ -223,7 +233,7 @@ def main(argv=None) -> int:
     parser.add_argument("--check", choices=CHECKS, required=True)
     parser.add_argument("--full", action="store_true")
     parser.add_argument("--full-source", action="store_true")
-    parser.add_argument("--source-profile", choices=(READINESS_PROFILE, SAFETY_PROFILE), default=READINESS_PROFILE)
+    parser.add_argument("--source-profile", choices=SOURCE_PROFILES, default=READINESS_PROFILE)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     command = args.command[1:] if args.command[:1] == ["--"] else args.command

@@ -10,11 +10,13 @@ import tarfile
 import tempfile
 
 from .verification_ledger import fingerprint, full_requested
+from .native_verification.owner_scopes import OWNER_PROFILES, omitted_owner_path
 
 
 EXCLUDED = ("apps/mission-control", "docs/evidence/development")
 READINESS_PROFILE = "readiness-projected"
 SAFETY_PROFILE = "learning-safety-production/v1"
+SOURCE_PROFILES = (READINESS_PROFILE, SAFETY_PROFILE, *OWNER_PROFILES)
 EDITABLE_METADATA = "bilqis_mlx_private.egg-info"
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -30,7 +32,7 @@ def _excluded(path: str, profile=READINESS_PROFILE) -> bool:
         parts = Path(path).parts
         owner = parts[:1] in (("bilqis_mlx",), ("scripts",)) or parts[:2] == ("lib", "ithkuil")
         return owner and "tests" in parts[:-1] and path.endswith(".py")
-    return False
+    return omitted_owner_path(path, profile)
 
 
 def _entries(root: Path, profile=READINESS_PROFILE) -> dict[str, tuple[str, str]]:
@@ -48,14 +50,18 @@ def _entries(root: Path, profile=READINESS_PROFILE) -> dict[str, tuple[str, str]
     return entries
 
 
-def safety_excluded_ancestors(root: Path) -> tuple[str, ...]:
+def excluded_ancestors(root: Path, profile: str) -> tuple[str, ...]:
     # File contents in omitted test code cannot affect the production command.
     # Their directory topology can affect recursive discovery, so bind and
     # prohibit enumeration where the narrower view may differ.
-    omitted = set(_entries(root, READINESS_PROFILE)) - set(_entries(root, SAFETY_PROFILE))
+    omitted = set(_entries(root, READINESS_PROFILE)) - set(_entries(root, profile))
     directories = {str(parent) for name in omitted for parent in Path(name).parents}
     directories.update(str(parent) for name in EXCLUDED for parent in Path(name).parents)
     return tuple(sorted(directories))
+
+
+def safety_excluded_ancestors(root: Path) -> tuple[str, ...]:
+    return excluded_ancestors(root, SAFETY_PROFILE)
 
 
 def _object_id(path: Path, mode: str, algorithm: str) -> str | None:
@@ -79,9 +85,9 @@ def _object_id(path: Path, mode: str, algorithm: str) -> str | None:
 def validate_projection(root: Path, source: Path, *, profile=READINESS_PROFILE) -> str | None:
     """Accept only the exact archived tree plus editable install metadata."""
     try:
-        if (profile not in (READINESS_PROFILE, SAFETY_PROFILE)
+        if (profile not in SOURCE_PROFILES
                 or source == root or not source.is_dir() or (source / ".git").exists()
-                or (profile == SAFETY_PROFILE and
+                or (profile != READINESS_PROFILE and
                     (source.resolve()!=source or source.is_relative_to(root)))):
             return None
         expected = _entries(root, profile)
@@ -109,15 +115,15 @@ def validate_projection(root: Path, source: Path, *, profile=READINESS_PROFILE) 
                 return None
             if _object_id(path, mode, algorithm) != oid:
                 return None
-        if profile == SAFETY_PROFILE:
-            return fingerprint(SAFETY_PROFILE, EXCLUDED, expected, safety_excluded_ancestors(root))
+        if profile != READINESS_PROFILE:
+            return fingerprint(profile, EXCLUDED, expected, excluded_ancestors(root, profile))
         return fingerprint("readiness-projection/v1", EXCLUDED, expected)
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
 
 
 def prepare(root: Path, destination: Path, *, profile=READINESS_PROFILE) -> bool:
-    if (profile not in (READINESS_PROFILE, SAFETY_PROFILE)
+    if (profile not in SOURCE_PROFILES
             or destination.exists() or destination.is_symlink()):
         return False
     try:
@@ -134,7 +140,7 @@ def prepare(root: Path, destination: Path, *, profile=READINESS_PROFILE) -> bool
                     cwd=root, stdout=stream, check=True,
                 )
             with tarfile.open(archive) as stream:
-                if profile == SAFETY_PROFILE:
+                if profile != READINESS_PROFILE:
                     selected = _entries(root, profile)
                     members = (item for item in stream if item.name in selected)
                     stream.extractall(view, members=members, filter="data")

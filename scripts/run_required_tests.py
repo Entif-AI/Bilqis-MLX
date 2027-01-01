@@ -32,7 +32,7 @@ BAMF_READINESS_TARGETS = (
 )
 
 
-def main(argv=None, *, root: Path | None = None, stream=None) -> int:
+def main(argv=None, *, root: Path | None = None, stream=None, exact_pass=False) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("targets", nargs="*", help="required test paths or dotted names")
     parser.add_argument("--bamf-readiness", action="store_true", help="run the canonical launch-critical suite")
@@ -48,6 +48,7 @@ def main(argv=None, *, root: Path | None = None, stream=None) -> int:
         if suite.countTestCases() == 0:
             print("REQUIRED_TESTS_EMPTY", file=stream)
             return 2
+        expected = suite.countTestCases()
         result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
         run_tests._print_totals(result, stream)
         if result.skipped:
@@ -56,6 +57,10 @@ def main(argv=None, *, root: Path | None = None, stream=None) -> int:
                 + ",".join(test.id() for test, _reason in result.skipped),
                 file=stream,
             )
+            return 1
+        if exact_pass and (result.testsRun != expected or result.expectedFailures
+                           or result.unexpectedSuccesses):
+            print("REQUIRED_TEST_EXACT_PASS_MISSING", file=stream)
             return 1
         return 0 if result.wasSuccessful() else 1
     finally:

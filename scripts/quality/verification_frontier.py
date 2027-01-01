@@ -12,6 +12,7 @@ import sys
 from .verification_ledger import fingerprint
 from .verification_environment import installed_identity
 from .verification_projection import READINESS_PROFILE, validate_projection
+from .native_verification.owner_scopes import OWNER_PROFILES
 
 
 def _git(root: Path, *args: str) -> bytes:
@@ -116,8 +117,14 @@ def execution_identity(root: Path, check: str, command: list[str], *,
     if executable is None or git is None:
         return report_identity_unavailable(check, "tool-unavailable")
     installed_components = {}
+    tools = (Path(executable), Path(sys.executable), Path(git))
+    if source_profile in OWNER_PROFILES:
+        ps = shutil.which("ps")
+        if ps != "/bin/ps" or not Path("/usr/bin/hdiutil").is_file():
+            return report_identity_unavailable(check, "owner-resource-tool-unavailable")
+        tools = (*tools, Path(ps), Path("/usr/bin/hdiutil"))
     packages = installed_identity(
-        (Path(executable), Path(sys.executable), Path(git)),
+        tools,
         on_refusal=lambda reason: report_identity_unavailable(check, reason),
         components=installed_components)
     if packages is None:

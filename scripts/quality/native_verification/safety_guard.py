@@ -7,10 +7,12 @@ import json
 import os
 from pathlib import Path
 import stat
+import shutil
 import sys
 from functools import wraps
 
 from ..verification_projection import SAFETY_PROFILE, _excluded
+from .owner_scopes import OWNER_PROFILES, marker_name
 
 
 _PROFILE = SAFETY_PROFILE
@@ -23,14 +25,15 @@ def _project_module(name):
 
 
 class _ProductionModules:
-    def __init__(self, group, refuse):
+    def __init__(self, group, refuse, profile=SAFETY_PROFILE):
         self.group = group
         self.refuse = refuse
+        self.profile = profile
 
     def find_spec(self, fullname, path=None, target=None):
         if not _project_module(fullname):
             return None
-        if "tests" in fullname.split("."):
+        if self.profile == SAFETY_PROFILE and "tests" in fullname.split("."):
             self.refuse("test-module", fullname)
         spec = importlib.machinery.PathFinder.find_spec(fullname, path, target)
         if spec is None:
@@ -40,6 +43,9 @@ class _ProductionModules:
         if not origins or any(not Path(origin).resolve().is_relative_to(self.group)
                               for origin in origins):
             self.refuse("foreign-module-origin", fullname)
+        if any(_excluded(Path(origin).resolve().relative_to(self.group).as_posix(), self.profile)
+               for origin in origins):
+            self.refuse("excluded-module-origin", fullname)
         return spec
 
 
@@ -66,6 +72,7 @@ def _import_resolution(relative):
 
 class _SourceGuard:
     def __init__(self):
+        self.profile = os.environ["BILQIS_NATIVE_SAFETY_PROFILE"]
         self.group = Path(os.environ["BILQIS_READINESS_SOURCE"]).resolve()
         original = Path(os.path.abspath(os.environ["BILQIS_NATIVE_SAFETY_ORIGINAL_SOURCE"]))
         checkout = Path(os.path.abspath(os.environ["GITHUB_WORKSPACE"]))
@@ -73,8 +80,10 @@ class _SourceGuard:
         self.forbidden = (original, checkout)
         self.original_lstat = os.lstat
         self.original_open = os.open
+        marker = ("bilqis-learning-safety-violation" if self.profile == SAFETY_PROFILE
+                  else marker_name(self.profile))
         if (self.marker.parent != self.group.parent
-                or self.marker.name != "bilqis-learning-safety-violation"
+                or self.marker.name != marker
                 or self.marker.is_symlink()):
             os._exit(94)
         if Path.cwd().resolve() != self.group:
@@ -108,11 +117,15 @@ class _SourceGuard:
     def _loaded_project_modules(self):
         for name, module in tuple(sys.modules.items()):
             if _project_module(name):
-                if "tests" in name.split("."):
+                if self.profile == SAFETY_PROFILE and "tests" in name.split("."):
                     self.refuse("preloaded-test-module", name)
                 origin = getattr(module, "__file__", None)
-                if origin and not Path(origin).resolve().is_relative_to(self.group):
-                    self.refuse("preloaded-foreign-module", name)
+                if origin:
+                    path = Path(origin).resolve()
+                    if not path.is_relative_to(self.group):
+                        self.refuse("preloaded-foreign-module", name)
+                    if _excluded(path.relative_to(self.group).as_posix(), self.profile):
+                        self.refuse("preloaded-excluded-module", name)
 
     def _descriptor_path(self, descriptor):
         # Darwin's descriptor paths close the relative openat and directory-fd
@@ -150,8 +163,9 @@ class _SourceGuard:
                     self.original_lstat(path)
                 except OSError:
                     self.refuse("omitted-directory", relative.as_posix())
-        if (_excluded(relative.as_posix(), SAFETY_PROFILE)
-                or ("tests" in relative.parts and (directory or not path.suffix))):
+        if (_excluded(relative.as_posix(), self.profile)
+                or (self.profile == SAFETY_PROFILE and "tests" in relative.parts
+                    and (directory or not path.suffix))):
             self.refuse("excluded-source-path", relative.as_posix())
 
     def check_path(self, raw, *, directory=False, dir_fd=None):
@@ -163,7 +177,27 @@ class _SourceGuard:
         if path.is_relative_to(self.group):
             self._check_relative(path, directory)
 
+    def _owner_child(self, executable, argv, environment):
+        # New owner scopes do not allow arbitrary uninstrumented interpreters
+        # to observe absent source. The only admitted child reads are native
+        # OS resource facts, not repository contents.
+        command = tuple(os.fsdecode(item) for item in argv) if isinstance(argv, (list, tuple)) else ()
+        name = os.fsdecode(executable) if isinstance(executable, (str, bytes, os.PathLike)) else ""
+        path = (environment or os.environ).get("PATH")
+        if ((name == "/usr/bin/hdiutil" and command == (name, "info", "-plist"))
+                or (name in ("ps", "/bin/ps") and command == (name, "-axo", "pid=,ppid=")
+                    and shutil.which(name, path=path) == "/bin/ps")):
+            return
+        self.refuse("unqualified-owner-child")
+
     def audit(self, event, args):
+        if self.profile in OWNER_PROFILES:
+            if event == "subprocess.Popen":
+                self._owner_child(args[0], args[1], args[3])
+            elif event == "os.posix_spawn":
+                self._owner_child(args[0], args[1], args[2])
+            elif event in ("os.exec", "os.fork", "os.forkpty", "os.system"):
+                self.refuse("unqualified-owner-child")
         if event in ("os.listdir", "os.scandir"):
             target = args[0] if args and args[0] is not None else "."
             self.check_path(target, directory=True)
@@ -179,7 +213,7 @@ class _SourceGuard:
 
     def install(self):
         self._loaded_project_modules()
-        sys.meta_path.insert(0, _ProductionModules(self.group, self.refuse))
+        sys.meta_path.insert(0, _ProductionModules(self.group, self.refuse, self.profile))
         # Existence checks can observe omitted inputs without audit events.
         for name in ("stat", "lstat", "access", "readlink", "open"):
             setattr(os, name, self.wrap(getattr(os, name)))
@@ -188,7 +222,7 @@ class _SourceGuard:
 
 def enforce_if_scoped() -> None:
     global _ACTIVE
-    if _ACTIVE or os.environ.get("BILQIS_NATIVE_SAFETY_PROFILE") != _PROFILE:
+    if _ACTIVE or os.environ.get("BILQIS_NATIVE_SAFETY_PROFILE") not in (_PROFILE, *OWNER_PROFILES):
         return
     _SourceGuard().install()
     _ACTIVE = True
