@@ -28,25 +28,11 @@ from .historical_custody import (
 from .receipt import is_digest
 
 
-def historical_accepted_binding_for_manifest(
-        run_dir: Path,
-        manifest_sha256: str,
-        bundle: HistoricalBamfBundle,
-        *,
-        expected_acceptance_sha256: str,
-        expected_candidate_identity_sha256: str | None,
-):
-    """Authenticate historical acceptance against immutable metadata and child linkage."""
+def _validate_historical_acceptance_record(
+        bundle: HistoricalBamfBundle, record, *, expected_acceptance_sha256: str,
+        expected_candidate_identity_sha256: str | None):
+    """Validate native immutable historical metadata, without tensor hydration."""
     from bilqis_mlx.learning.atlas_acceptance import AcceptedCandidateBinding
-    from bilqis_mlx.runtime.bamf_bundle.publication.storage import ACCEPTANCE_DIR
-
-    path = Path(run_dir) / ACCEPTANCE_DIR / f"{manifest_sha256}.json"
-    if path.is_symlink() or not path.is_file():
-        invalid("BAMF_GENERATION_ACCEPTANCE_MISSING")
-    try:
-        record = json.loads(path.read_bytes())
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        invalid("BAMF_GENERATION_ACCEPTANCE_INVALID")
 
     if bundle.generation == 0:
         from bilqis_mlx.runtime.bamf_bundle.genesis import InitialGenerationBinding
@@ -105,6 +91,30 @@ def historical_accepted_binding_for_manifest(
         _validate_generic_binding(record, binding, bundle)
     return binding
 
+
+
+def historical_accepted_binding_for_manifest(
+        run_dir: Path,
+        manifest_sha256: str,
+        bundle: HistoricalBamfBundle,
+        *,
+        expected_acceptance_sha256: str,
+        expected_candidate_identity_sha256: str | None,
+):
+    """Authenticate historical acceptance against immutable metadata and child linkage."""
+    from bilqis_mlx.runtime.bamf_bundle.publication.storage import ACCEPTANCE_DIR
+
+    path = Path(run_dir) / ACCEPTANCE_DIR / f"{manifest_sha256}.json"
+    if path.is_symlink() or not path.is_file():
+        invalid("BAMF_GENERATION_ACCEPTANCE_MISSING")
+    try:
+        record = json.loads(path.read_bytes())
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        invalid("BAMF_GENERATION_ACCEPTANCE_INVALID")
+
+    return _validate_historical_acceptance_record(
+        bundle, record, expected_acceptance_sha256=expected_acceptance_sha256,
+        expected_candidate_identity_sha256=expected_candidate_identity_sha256)
 
 def _validate_generic_binding(record, binding, bundle) -> None:
     from bilqis_mlx.learning._retention._atlas_candidate.proofs import (

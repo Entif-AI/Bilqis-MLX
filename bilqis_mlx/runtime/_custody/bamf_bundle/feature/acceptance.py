@@ -92,17 +92,8 @@ def _require_retention_binding(student, binding) -> None:
     require_closure_proofs(binding, student.retained_state.step_proofs)
 
 
-def accepted_binding_for_manifest(
-        run_dir: Path, manifest_sha256: str, student, *,
-        expected_acceptance_sha256: str):
-    """Authenticate one immutable generation's generation-specific acceptance."""
-    path = run_dir / ACCEPTANCE_DIR / f"{manifest_sha256}.json"
-    if path.is_symlink() or not path.is_file():
-        invalid("BAMF_GENERATION_ACCEPTANCE_MISSING")
-    try:
-        record = json.loads(path.read_bytes())
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        invalid("BAMF_GENERATION_ACCEPTANCE_INVALID")
+def _validate_current_acceptance_record(student, record, expected_acceptance_sha256):
+    """Validate the native binding against hydrated B12 data; no parent or publication grant."""
     if student.generation == 0:
         try:
             from ..genesis import (
@@ -140,6 +131,23 @@ def accepted_binding_for_manifest(
             != candidate_identity_for_canonical_consumer(student.retained_state)):
         invalid("BAMF_GENERATION_ACCEPTANCE_DRIFT")
     _require_retention_binding(student, binding)
+    return binding
+
+
+def accepted_binding_for_manifest(
+        run_dir: Path, manifest_sha256: str, student, *,
+        expected_acceptance_sha256: str):
+    """Authenticate one immutable generation's generation-specific acceptance."""
+    path = run_dir / ACCEPTANCE_DIR / f"{manifest_sha256}.json"
+    if path.is_symlink() or not path.is_file():
+        invalid("BAMF_GENERATION_ACCEPTANCE_MISSING")
+    try:
+        record = json.loads(path.read_bytes())
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        invalid("BAMF_GENERATION_ACCEPTANCE_INVALID")
+    binding = _validate_current_acceptance_record(student, record, expected_acceptance_sha256)
+    if student.generation == 0:
+        return binding
     parent_anchor = parent_acceptance_anchor_from_manifest(
         run_dir, manifest_sha256)
     parent_sha = student.parent_manifest_sha256

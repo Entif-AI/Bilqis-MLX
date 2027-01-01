@@ -225,9 +225,12 @@ def _bind_learning_first_rows(
             Path(source_context.source_root),
             item.source_seed, item.source_each,
             source_context.release.curriculum, item.profile, tuple(abi_indices))
+        from bilqis_mlx.runtime.atlas_study_provenance import BamfStudyStepProvenance
+        visit=training.rows[index].provenance.visit
+        study=visit if type(visit) is BamfStudyStepProvenance else None
         batch = BamfCompiledBatch(
             compiled, (source,), authenticated.schema, active_semantic_rows,
-            visit_provenance=training.rows[index].provenance.visit)
+            visit_provenance=None if study is not None else visit, study_provenance=study)
         batch.__post_init__()
         compiled_rows.append(batch)
     return tuple(compiled_rows)

@@ -41,6 +41,13 @@ def _validate_compiled_batch_shape(batch):
     from bilqis_mlx.runtime.bamf_operator.session_parts.evidence_mode import (
         strict_evidence_enabled,
     )
+    if batch.study_provenance is not None:
+        from bilqis_mlx.runtime.atlas_study_provenance import require_private_study_step
+        if (strict_evidence_enabled() or batch.visit_provenance is not None
+                or batch.training_authority is not None or batch.task_authority is not None
+                or batch.source_execution_authority is not None):
+            _invalid("B11_STUDY_PROVENANCE_SCOPE_INVALID")
+        require_private_study_step(batch.study_provenance,row=batch.sources[0].source_row)
     if strict_evidence_enabled():
         batch.compiled.__post_init__()
         batch.active_semantic_rows.__post_init__()
@@ -174,6 +181,7 @@ class BamfCompiledBatch:
     schema_version: str = "bilqis.mlx.b11-compiled-batch/v1"
     source_execution_authority: object | None = field(
         default=None, repr=False, compare=False)
+    study_provenance: object | None = field(default=None, repr=False, compare=False)
     atlas_feature_artifact_owner: AtlasFeatureArtifactOwner = field(init=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -192,7 +200,7 @@ def _reissue_validated_task_authority(batch, task_authority):
     ``dataclasses.replace``. Only the newly attached task-authority relation is
     new at this boundary; all other fields remain exact object identities.
     """
-    if type(batch) is not BamfCompiledBatch:
+    if type(batch) is not BamfCompiledBatch or batch.study_provenance is not None:
         _invalid("B11_COMPILED_BATCH_INVALID")
     rebound = object.__new__(BamfCompiledBatch)
     for name, value in (
@@ -205,6 +213,7 @@ def _reissue_validated_task_authority(batch, task_authority):
         ("task_authority", task_authority),
         ("schema_version", batch.schema_version),
         ("source_execution_authority", batch.source_execution_authority),
+        ("study_provenance", batch.study_provenance),
         ("atlas_feature_artifact_owner", batch.atlas_feature_artifact_owner),
     ):
         object.__setattr__(rebound, name, value)

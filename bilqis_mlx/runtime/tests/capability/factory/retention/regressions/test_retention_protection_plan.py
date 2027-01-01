@@ -13,6 +13,7 @@ from bilqis_mlx.runtime.retention.protection_plan import (
 )
 from bilqis_mlx.runtime.retention.protection_plan_compiler import (
     _compile_plan, _current_established_capabilities, _rubric_sha256,
+    _assemble_retained_plan_evidence, _retained_plan_evidence,
     policy_epoch_sha256,
 )
 from bilqis_mlx.semantics.domains import contract_digest
@@ -87,6 +88,16 @@ def _plan(release, established, generation=7):
 
 
 class RetentionProtectionPlanTests(unittest.TestCase):
+    def test_private_cold_ledger_and_verified_owner_ledger_share_exact_c05_law(self):
+        release = _release()
+        parent = NS(baseline_evidence=None, correction_frontier={}, evaluation_contract={})
+        ledger = BaselineLedger.from_optional_record(parent.baseline_evidence)
+        stage = EvidenceStage.FOUNDATION_ACQUISITION
+        cold = _retained_plan_evidence(release, parent, None, stage)
+        owner = _assemble_retained_plan_evidence(
+            release, parent, None, stage, ledger, ledger.digest)
+        self.assertEqual(cold, owner)
+
     def test_rotating_cross_grade_sentinel_checks_established_peers_without_full_exam(self):
         release = _release()
         release.execution_plan.capabilities += (_capability("Z0", "Z"), _capability("Z1", "Z"))

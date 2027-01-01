@@ -302,8 +302,9 @@ def accepted_authority_tip_extends_checkpoint(
 
 def _require_incremental_parent(
         checkpoint: AcceptedAuthorityCheckpoint,
-        expected_checkpoint_sha256: str) -> AcceptedAuthorityCheckpoint:
-    parent = load_accepted_authority_checkpoint(expected_checkpoint_sha256)
+        expected_checkpoint_sha256: str, *, reader=None) -> AcceptedAuthorityCheckpoint:
+    parent = (load_accepted_authority_checkpoint(expected_checkpoint_sha256) if reader is None
+              else _load_checkpoint(expected_checkpoint_sha256, reader))
     if (checkpoint.kind != "INCREMENTAL"
             or checkpoint.run_id != parent.run_id
             or checkpoint.run_identity_sha256 != parent.run_identity_sha256

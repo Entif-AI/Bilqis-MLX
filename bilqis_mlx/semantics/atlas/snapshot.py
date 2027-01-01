@@ -29,11 +29,8 @@ def reuse_pinned_atlas_snapshot(
         _PROCESS_OWNED_SNAPSHOT.reset(token)
 
 
-def load_pinned_atlas_snapshot(selection: AtlasArtifactSelection) -> FrozenAtlasSnapshot:
-    """Reload a source artifact only under an independently governed A01 pin."""
-    owned = _PROCESS_OWNED_SNAPSHOT.get()
-    if owned is not None and selection == owned[0]:
-        return owned[1]
+def load_fresh_pinned_atlas_snapshot(selection: AtlasArtifactSelection) -> FrozenAtlasSnapshot:
+    """Reverify repository pin and immutable artifact, never reuse an in-process snapshot."""
     note_atlas_reload()
     _require_registered_source_pin(selection)
     return load_atlas_snapshot(
@@ -44,10 +41,19 @@ def load_pinned_atlas_snapshot(selection: AtlasArtifactSelection) -> FrozenAtlas
     )
 
 
+def load_pinned_atlas_snapshot(selection: AtlasArtifactSelection) -> FrozenAtlasSnapshot:
+    """Reload a source artifact only under an independently governed A01 pin."""
+    owned = _PROCESS_OWNED_SNAPSHOT.get()
+    if owned is not None and selection == owned[0]:
+        return owned[1]
+    return load_fresh_pinned_atlas_snapshot(selection)
+
+
 __all__ = (
     "AtlasArtifactIdentity",
     "AtlasArtifactSelection",
     "load_atlas_snapshot",
+    "load_fresh_pinned_atlas_snapshot",
     "load_pinned_atlas_snapshot",
     "reuse_pinned_atlas_snapshot",
     "resolve_atlas_artifact_selection",

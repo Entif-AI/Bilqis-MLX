@@ -1,6 +1,6 @@
 {
-  "legacy_raw_file_count": 304,
-  "legacy_raw_raise_count": 2101,
+  "legacy_raw_file_count": 307,
+  "legacy_raw_raise_count": 2107,
   "legacy_raw_raise_groups": [
     {
       "code_hint": "BOOLEAN_ASSOCIATION_B_GRADE_OWNERSHIP_DRIFT",
@@ -11628,6 +11628,48 @@
       "exception": "ValueError",
       "expression": "'steps must be a positive integer'",
       "path": "bilqis_mlx/runtime/tests/correction/capability_support_owner_support.py"
+    },
+    {
+      "code_hint": "cold joint owner admitted post-numeric drift",
+      "count": 1,
+      "exception": "AssertionError",
+      "expression": "'cold joint owner admitted post-numeric drift'",
+      "path": "bilqis_mlx/runtime/tests/custody/bamf_bundle/authority/accepted_authority/study/panel_cold_fixture.py"
+    },
+    {
+      "code_hint": "numeric-only owner admitted semantic supplement",
+      "count": 1,
+      "exception": "AssertionError",
+      "expression": "'numeric-only owner admitted semantic supplement'",
+      "path": "bilqis_mlx/runtime/tests/custody/bamf_bundle/authority/accepted_authority/study/panel_cold_fixture.py"
+    },
+    {
+      "code_hint": "native accepted synthetic peer baseline not preserved",
+      "count": 1,
+      "exception": "AssertionError",
+      "expression": "'native accepted synthetic peer baseline not preserved'",
+      "path": "bilqis_mlx/runtime/tests/custody/bamf_bundle/authority/accepted_authority/study/peer_fixture_support.py"
+    },
+    {
+      "code_hint": "native peer setup drift",
+      "count": 1,
+      "exception": "AssertionError",
+      "expression": "'native peer setup drift'",
+      "path": "bilqis_mlx/runtime/tests/custody/bamf_bundle/authority/accepted_authority/study/peer_fixture_support.py"
+    },
+    {
+      "code_hint": "native synthetic peer was not established",
+      "count": 1,
+      "exception": "AssertionError",
+      "expression": "f'native synthetic peer was not established: {decision.reason}'",
+      "path": "bilqis_mlx/runtime/tests/custody/bamf_bundle/authority/accepted_authority/study/peer_fixture_support.py"
+    },
+    {
+      "code_hint": "numeric-only owner admitted target semantic stage",
+      "count": 1,
+      "exception": "AssertionError",
+      "expression": "'numeric-only owner admitted target semantic stage'",
+      "path": "bilqis_mlx/runtime/tests/custody/bamf_bundle/authority/accepted_authority/study/readonly_target_cold_fixture.py"
     },
     {
       "code_hint": "source-owned context was not approved",

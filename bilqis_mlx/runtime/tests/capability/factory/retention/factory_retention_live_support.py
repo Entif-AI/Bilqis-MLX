@@ -89,7 +89,7 @@ def canonical_feature_schema(selection):
         source_bindings=tuple(sorted(bindings)))
 
 
-def live_factory_context(root: Path, source: Path):
+def live_factory_context(root: Path, source: Path, *, answer_registry=None, full_boolean=False):
     """Compile the current admitted A/B/C Factory release from pinned source."""
     manifest = json.loads((
         root / "docs/provenance/GRADE_A_CANDIDATE_MANIFEST_V2.json").read_text())
@@ -115,7 +115,7 @@ def live_factory_context(root: Path, source: Path):
         },
     }
     sources = live_source_registry()
-    answers = AnswerModalityRegistry((
+    answers = (answer_registry if answer_registry is not None else AnswerModalityRegistry((
         RegisteredAnswerModality(
             AnswerModality("binary", "answer.binary/v1", "a" * 64),
             fixed_domain(("FALSE", "TRUE")),
@@ -129,14 +129,14 @@ def live_factory_context(root: Path, source: Path):
         RegisteredAnswerModality(
             AnswerModality("numeric_active", "answer.numeric-active/v1", "c" * 64),
             merge_prefix_domain, lambda value: "school.number." + value),
-    ))
+    )))
     historical = minimal_boolean_successor(grade_a, source)
     curriculum, bindings, profile, _ = project_legacy_course(
         historical, grade_a, source, answer_kinds=answers.kinds)
     projected = compile_executable_factory_release(
         curriculum, bindings, profile, sources, answers,
         source_root=source, graph=graph, verification_seed=2026101904)
-    transition = numeric_entry_transition(projected, graph, full_boolean=False)
+    transition = numeric_entry_transition(projected, graph, full_boolean=full_boolean)
     release = compile_successor_profile_release(
         projected, transition.profile, sources, answers,
         source_root=source, graph=transition.graph, verification_seed=2026101905)
