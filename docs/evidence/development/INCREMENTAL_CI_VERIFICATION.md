@@ -463,7 +463,9 @@ peer, fixed row identities, target/protected outcome and custody assertions
 were retained. The direct real full-Boolean and default fixture comparisons
 produced identical canonical release manifests, graph, origin manifest and
 registered source/answer identities before and after. These are matched local
-instrumented cases, not a hosted critical-path or warm-reuse result. The
+instrumented cases, not a hosted critical-path or warm-reuse result. The final
+shared mapping validator factors the identical existing key error into one
+owner site; it does not alter acceptance, traversal or identity bytes. The
 four-minute hosted objective remains open; verify actual natural hosted warm
 results and complete cold time after owner integration, with queue time
 reported independently.
