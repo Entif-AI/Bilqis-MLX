@@ -188,20 +188,20 @@ class OwnerOrchestrationTests(unittest.TestCase):
         guard._owner_child(sys.executable, guard._guarded_builder_argv(), None)
         guard.refuse.assert_called_once_with("unqualified-owner-child")
 
-    def test_named_configuration_diagnostics_remain_aggregate_and_backward_compatible(self):
+    def test_named_diagnostics_do_not_expose_a_separate_configuration_digest(self):
         from contextlib import redirect_stdout
         from io import StringIO
         from scripts.quality import run_verified as verified
         old = {"schema": 1, "source_mode": "full"} | {
             name: "a" * 64 for name in verified._COMPONENT_DIGESTS}
-        current = old | {"schema": 2, "included_configuration": "b" * 64}
         self.assertTrue(verified._valid_components(old))
-        self.assertTrue(verified._valid_components(current))
-        self.assertFalse(verified._valid_components(current | {"SECRET": "value"}))
+        self.assertFalse(verified._valid_components(old | {"included_configuration": "b" * 64}))
+        self.assertFalse(verified._valid_components(old | {"SECRET": "value"}))
         output = StringIO()
         with redirect_stdout(output):
-            verified._report_current_components("native-study", current)
-        self.assertIn("included_configuration=" + "b" * 64, output.getvalue())
+            verified._report_current_components("native-study", old)
+        self.assertIn("installed_distributions=" + "a" * 64, output.getvalue())
+        self.assertNotIn("included_configuration=", output.getvalue())
         self.assertNotIn("SECRET", output.getvalue())
 
     def test_scope_entrypoint_does_not_accept_wrong_contract(self):

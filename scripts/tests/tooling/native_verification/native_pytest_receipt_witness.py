@@ -18,6 +18,16 @@ class NativePytestReceiptWitness(TestCase):
             marker=root/"receipt.json"
             variants=(
                 ("def test_pass(): assert True\n",(),0,True),
+                ("import unittest\nclass Case(unittest.TestCase):\n"
+                 "    def test_subtests(self):\n"
+                 "        with self.subTest(x=1): self.assertTrue(True)\n"
+                 "        with self.subTest(x=2): self.assertTrue(True)\n",(),0,True),
+                ("import unittest\nclass Case(unittest.TestCase):\n"
+                 "    def test_subtests(self):\n"
+                 "        with self.subTest(x=1): self.assertTrue(False)\n",(),1,False),
+                ("import unittest\nclass Case(unittest.TestCase):\n"
+                 "    def test_subtests(self):\n"
+                 "        with self.subTest(x=1): self.skipTest('fixture')\n",(),0,False),
                 ("import pytest\n@pytest.mark.skip(reason='fixture')\ndef test_skip(): pass\n",(),0,False),
                 ("import pytest\n@pytest.mark.xfail(reason='fixture')\ndef test_xfail(): assert False\n",(),0,False),
                 ("def test_one(): pass\ndef test_two(): pass\n",("-k","test_one"),0,False),

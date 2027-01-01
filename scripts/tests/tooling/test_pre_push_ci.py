@@ -91,6 +91,13 @@ class PrePushTests(unittest.TestCase):
                 else:
                     self.assertIn(name, HOSTED_STEPS, f"{path.name}: {name}")
             self.assertEqual(commands, len(re.findall(r"(?m)^        run:", source)), path.name)
+        # Hosted independently schedules precisely the two components of
+        # the full local native-witness command; the workflow evidence test
+        # executes their actual shell partition and checks command equality.
+        self.assertTrue({"native-witness-without-study", "native-study"}.issubset(shared))
+        self.assertNotIn("native-witness", shared)
+        shared -= {"native-witness-without-study", "native-study"}
+        shared.add("native-witness")
         self.assertEqual(shared, CI_GROUPS)
 
     def test_branch_and_semantic_plans_cover_all_ci_groups(self):

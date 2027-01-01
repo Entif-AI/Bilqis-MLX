@@ -28,29 +28,23 @@ _COMPONENT_DIGESTS = (
 
 
 def _valid_components(value) -> bool:
-    if not isinstance(value, dict) or type(value.get("schema")) is not int:
-        return False
-    schema = value["schema"]
-    names = (*_COMPONENT_DIGESTS, "included_configuration") if schema == 2 else _COMPONENT_DIGESTS
-    return (schema in (1, 2)
-            and set(value) == {"schema", "source_mode", *names}
+    return (isinstance(value, dict)
+            and set(value) == {"schema", "source_mode", *_COMPONENT_DIGESTS}
+            and value["schema"] == 1 and type(value["schema"]) is int
             and value["source_mode"] in ("full", *SOURCE_PROFILES)
             and all(isinstance(value[name], str)
                     and re.fullmatch(r"[0-9a-f]{64}", value[name]) is not None
-                    for name in names))
+                    for name in _COMPONENT_DIGESTS))
 
 
 def _report_current_components(check, components):
     if _valid_components(components):
-        # Aggregate identities only: no environment values, variable names,
-        # or individual secret-bearing digests. The source/installed/config
-        # component digests diagnose cold drift even before a main publisher.
+        # Named source/model/tool/distribution metadata aggregates and the
+        # existing overall environment identity; no standalone configuration
+        # digest or individual secret-bearing fingerprint.
         fields = ("source_mode", *_COMPONENT_DIGESTS)
-        if components["schema"] == 2:
-            fields = (*fields, "included_configuration")
         print(f"VERIFICATION_IDENTITY_COMPONENTS check={check} "
               + " ".join(f"{name}={components[name]}" for name in fields), flush=True)
-
 
 def _report_identity_comparison(check, ledger, components):
     if not _valid_components(components):
@@ -61,12 +55,9 @@ def _report_identity_comparison(check, ledger, components):
         print(f"VERIFICATION_IDENTITY_COMPARISON check={check} status=unavailable", flush=True)
         return
     names = ("source_mode", *_COMPONENT_DIGESTS)
-    if old["schema"] == components["schema"] == 2:
-        names = (*names, "included_configuration")
     changed = [name for name in names if old[name] != components[name]]
     if "environment" in changed and not set(changed) & {
-            "platform_image", "installed_tools", "installed_distributions", "editable_metadata",
-            "included_configuration"}:
+            "platform_image", "installed_tools", "installed_distributions", "editable_metadata"}:
         changed.append("included-configuration-or-unclassified-environment")
     print(f"VERIFICATION_IDENTITY_COMPARISON check={check} run={previous['run_id']} "
           f"attempt={previous['run_attempt']} head={previous['verified_head']} "
@@ -159,7 +150,7 @@ def _capture_identity(execution, *, post=False):
             execution.root, execution.check, execution.command, execution_root=execution.source,
             projected_digest=None if post else execution.projected, components=components,
             source_profile=execution.source_profile)
-        components["schema"] = 2 if "included_configuration" in components else 1
+        components["schema"] = 1
         return identity, components
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         report_identity_unavailable(execution.check, "identity-exception")

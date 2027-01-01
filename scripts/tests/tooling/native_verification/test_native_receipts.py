@@ -103,7 +103,7 @@ class NativeReceiptFixtureTests(TestCase):
             with patch.dict(os.environ,{"EXAMPLE_CREDENTIAL":"another-secret"}):
                 code,log=self.check(target)
             self.assertEqual(code,0)
-            self.assertIn("changed=environment,included_configuration", log)
+            self.assertIn("included-configuration-or-unclassified-environment", log)
             self.assertNotIn("EXAMPLE_CREDENTIAL", log)
             self.assertNotIn("another-secret",log)
             self.assertEqual(self.marker.read_text(),"xxx")

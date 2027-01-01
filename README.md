@@ -467,7 +467,12 @@ Native source-draw, contract, clone, study, sampling, pytest, microbatch,
 learning-safety and readiness results have separate exact receipts and
 timings; missing, changed or unqualified evidence runs fresh. A qualified
 production-only safety view retains all production/data inputs and excludes
-repository test Python only within that one confined command.
+repository test Python only within that one confined command. The mounted
+microbatch and pre-neural journey additionally qualify exact private-owner
+source isolation; the 35-case native study suite has its own required hosted
+job, while local pre-push still executes the complete native witness. The
+portable aggregate requires both native jobs whenever the existing expensive
+verification policy applies.
 
 The real mounted Atlas Factory microbatch checks use the packaged A01
 fixture and a disposable native accepted training parent. See the

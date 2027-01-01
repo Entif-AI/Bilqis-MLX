@@ -33,7 +33,8 @@ def _unittest(arguments) -> int:
 
 
 class _PytestWitness:
-    def __init__(self):
+    def __init__(self, top_level_report):
+        self.top_level_report = top_level_report
         self.passed_calls = 0
         self.ineligible = False
         self.selected = 0
@@ -45,7 +46,10 @@ class _PytestWitness:
     def pytest_runtest_logreport(self, report):
         if report.skipped or report.failed or hasattr(report, "wasxfail"):
             self.ineligible = True
-        if report.when == "call" and report.passed:
+        # Pytest 9 also emits SubtestReport instances for individual
+        # unittest subtests. They still disqualify on fail/skip/xfail above,
+        # but only the actual top-level selected item counts toward coverage.
+        if type(report) is self.top_level_report and report.when == "call" and report.passed:
             self.passed_calls += 1
 
     def pytest_deselected(self, items):
@@ -59,7 +63,7 @@ class _PytestWitness:
 def _pytest(arguments) -> int:
     import pytest
 
-    witness = _PytestWitness()
+    witness = _PytestWitness(pytest.TestReport)
     status = int(pytest.main(arguments, plugins=[witness]))
     if (status == 0 and not witness.ineligible and witness.selected > 0
             and witness.passed_calls == witness.selected):
