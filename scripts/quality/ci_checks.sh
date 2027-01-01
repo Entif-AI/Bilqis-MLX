@@ -134,6 +134,7 @@ case "${1:-}" in
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_c09_history \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_historical_feature_factory \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_rejection_history \
+      bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_perfect_skip_source \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_cadence_history \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_checkpoint_chain_stage \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.clone_advanced.test_c09_clone_reissue \

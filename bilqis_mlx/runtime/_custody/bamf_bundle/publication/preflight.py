@@ -54,7 +54,7 @@ def _evidence(preflight):
     }
 
 
-def _check_evidence(evidence, parent, manifest, *, allow_missing_historical_witness=False):
+def _checked_evidence_visit(evidence, parent, manifest):
     if not isinstance(evidence, dict):
         invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
     from bilqis_mlx.learning._atlas_candidate.identity_binding import (
@@ -99,6 +99,11 @@ def _check_evidence(evidence, parent, manifest, *, allow_missing_historical_witn
             or any(item["answer_sha256"] != item["gold_sha256"]
                    for item in cases)):
         invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
+    return identity
+
+
+def _check_evidence(evidence, parent, manifest, *, allow_missing_historical_witness=False):
+    identity = _checked_evidence_visit(evidence, parent, manifest)
     receipt = require_teacher_visit_receipt(
         identity, allow_missing=(allow_missing_historical_witness
                                  and isinstance(parent, HistoricalBamfBundle)))
@@ -159,8 +164,8 @@ def record_perfect_target_skip(run_dir, parent, preflight):
         return digest
 
 
-def authenticate_perfect_target_skip(event, parent, manifest, *,
-                                     allow_missing_historical_witness=False):
+def _perfect_skip_event_authority(event, parent, manifest):
+    """Validate the exact neutral event against its accepted parent identity."""
     from bilqis_mlx.runtime import checkpoint_outbox
     if event.get("event") != EVENT:
         invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
@@ -178,6 +183,12 @@ def authenticate_perfect_target_skip(event, parent, manifest, *,
             or not checkpoint_outbox.ordinary_outbox_lineage(
                 {"run_id": parent.run_id, "generation": parent.generation}, [event])):
         invalid("BAMF_C05_PROSPECTIVE_TARGET_INVALID")
+    return authority, raw, digest
+
+
+def authenticate_perfect_target_skip(event, parent, manifest, *,
+                                     allow_missing_historical_witness=False):
+    authority, raw, digest = _perfect_skip_event_authority(event, parent, manifest)
     plane = data_plane()
     try:
         stored = plane.get_object(digest)

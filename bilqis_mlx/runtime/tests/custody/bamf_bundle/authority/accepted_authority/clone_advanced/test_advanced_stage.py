@@ -190,7 +190,11 @@ class AdvancedStageTests(NativeRejectionFixture, TestCase):
 
     def test_native_exact_miss_private_cold_replay_matches_source(self):
         _, records = publish_exact_miss(self)
+        receipt = self._record_native_stop(status="DISK_RESERVE_REACHED", sufficient=False)
         source = self._capture()
+        stop, = (row for row in source.journal if row.family == NORMAL_STOP_OBSERVATION_FAMILY)
+        self.assertEqual(stop.receipt_sha256, receipt)
+        self.assertEqual(stop.accepted_checkpoint_sha256, self.tip.digest)
         original = (self.run / "events.jsonl").read_bytes()
         root = self.root / "exact-miss-arm"
         root.mkdir()
@@ -204,6 +208,7 @@ class AdvancedStageTests(NativeRejectionFixture, TestCase):
         self.assertEqual(expected[0].capability_id, CAPABILITY)
         self.assertEqual(expected[0].available_count, 1)
         self.assertEqual(result["witness"]["current_exact_miss_folds"], [asdict(fold) for fold in expected])
+        self.assertEqual(result["witness"]["source_profile_sha256"], source_profile_digest(source))
         self.assertEqual(result["witness"]["checkpoint_sha256"], self.tip.digest)
         self.assertEqual(result["retained_digest"], retained_digest(self.parent.retained_state))
         self.assertEqual((stage.run_dir / "events.jsonl").read_bytes(), original)

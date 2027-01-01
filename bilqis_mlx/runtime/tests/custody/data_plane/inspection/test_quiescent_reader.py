@@ -3,6 +3,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from bilqis_mlx.data_plane import DataPlane
 from bilqis_mlx._data_plane.inspection.quiescent import open_quiescent_data_plane
@@ -124,3 +125,105 @@ class QuiescentReaderTests(unittest.TestCase):
             finally:
                 if writer is not None:
                     writer.close()
+
+
+    def test_exact_object_bound_rejects_oversized_inline_before_payload_read(self):
+        from bilqis_mlx._data_plane.archive import _METADATA_COMPRESSED_ALLOWANCE_BYTES
+        from bilqis_mlx._data_plane.store import DataPlaneStoreMixin
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve(strict=True)
+            path = root / 'plane.sqlite3'
+            plane = DataPlane(path)
+            digest = sha256(b'x').hexdigest()
+            with plane.transaction():
+                plane._db.execute("INSERT INTO objects(sha256,payload,raw_bytes) VALUES(?,?,?)",
+                    (digest, b'x' * (_METADATA_COMPRESSED_ALLOWANCE_BYTES + 2), 1))
+            plane.close()
+            before = _fingerprint(root)
+            with open_quiescent_data_plane(path) as reader, patch.object(
+                    DataPlaneStoreMixin, 'get_object', side_effect=AssertionError('unbounded payload read')):
+                with self.assertRaisesRegex(ValueError, 'METADATA_OUT_OF_BOUNDS'):
+                    reader.get_object(digest, max_raw_bytes=1)
+            self.assertEqual(_fingerprint(root), before)
+
+    def test_archive_exact_bound_and_escaped_pack_refuse_without_reads(self):
+        from bilqis_mlx._data_plane.archive import DataPlaneArchiveMixin
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve(strict=True)
+            path = root / 'plane.sqlite3'
+            raw = b'owner-fixture'
+            digest = sha256(raw).hexdigest()
+            plane = DataPlane(path)
+            plane.put_object(digest, raw)
+            plane.close()
+            before = _fingerprint(root)
+            with open_quiescent_data_plane(path) as reader:
+                self.assertEqual(reader.get_object(digest, max_raw_bytes=len(raw)), raw)
+                with self.assertRaisesRegex(ValueError, 'METADATA_OUT_OF_BOUNDS'):
+                    reader.get_object(digest, max_raw_bytes=len(raw) - 1)
+            self.assertEqual(_fingerprint(root), before)
+            plane = DataPlane(path)
+            with plane.transaction():
+                plane._db.execute("UPDATE archived_objects SET pack_id=? WHERE sha256=?",
+                                  ('../unrelated', digest))
+            plane.close()
+            before = _fingerprint(root)
+            with open_quiescent_data_plane(path) as reader, patch.object(
+                    DataPlaneArchiveMixin, '_archive_read', side_effect=AssertionError('escaped archive read')):
+                with self.assertRaisesRegex(ValueError, 'ARCHIVE_METADATA_OUT_OF_BOUNDS'):
+                    reader.get_object(digest, max_raw_bytes=len(raw))
+            self.assertEqual(_fingerprint(root), before)
+
+
+    def test_selected_pack_replacement_between_original_reads_refuses(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve(strict=True)
+            path = root / 'plane.sqlite3'
+            plane = DataPlane(path)
+            first, second = b'first-original', b'second-original'
+            fd, sd = sha256(first).hexdigest(), sha256(second).hexdigest()
+            plane.put_object(fd, first)
+            with plane.transaction():
+                plane._db.execute("UPDATE meta SET value=? WHERE key='archive_pack_v1:objects'",
+                                  ('second',))
+            plane.put_object(sd, second)
+            first_pack = plane._db.execute(
+                "SELECT pack_id FROM archived_objects WHERE sha256=?", (fd,)).fetchone()[0]
+            plane.close()
+            pack = root / 'plane.sqlite3.archive' / 'objects' / (first_pack + '.pack')
+            before = None
+            with self.assertRaisesRegex(ValueError, 'SNAPSHOT_CHANGED'):
+                with open_quiescent_data_plane(path) as reader:
+                    self.assertEqual(reader.get_object(fd, max_raw_bytes=len(first)), first)
+                    replacement = pack.with_suffix('.replacement')
+                    replacement.write_bytes(pack.read_bytes())
+                    replacement.replace(pack)
+                    before = _fingerprint(root)
+                    reader.get_object(sd, max_raw_bytes=len(second))
+            self.assertIsNotNone(before)
+            self.assertEqual(_fingerprint(root), before)
+
+    def test_exact_object_bound_preserves_cumulative_study_budget(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve(strict=True)
+            path = root / 'plane.sqlite3'
+            raw = b'combined-owner-fixture'
+            digest = sha256(raw).hexdigest()
+            plane = DataPlane(path)
+            plane.put_object(digest, raw)
+            charge = max(plane._db.execute(
+                'SELECT raw_bytes,compressed_bytes FROM archived_objects WHERE sha256=?',
+                (digest,)).fetchone())
+            plane.close()
+            before = _fingerprint(root)
+            with open_quiescent_data_plane(path, max_total_metadata_bytes=charge) as reader:
+                with self.assertRaisesRegex(ValueError, 'METADATA_OUT_OF_BOUNDS'):
+                    reader.get_object(digest, max_raw_bytes=len(raw) - 1)
+                self.assertEqual(reader.charged_metadata_bytes, 0)
+                self.assertEqual(reader.get_object(digest, max_raw_bytes=len(raw)), raw)
+                self.assertEqual(reader.charged_metadata_bytes, charge)
+                with self.assertRaisesRegex(ValueError, 'METADATA_OUT_OF_BOUNDS'):
+                    reader.get_object(digest, max_raw_bytes=len(raw))
+            self.assertEqual(_fingerprint(root), before)
