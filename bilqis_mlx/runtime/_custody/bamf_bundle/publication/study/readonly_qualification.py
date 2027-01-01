@@ -5,8 +5,7 @@ import json
 import os
 
 from bilqis_mlx.data_plane import data_plane
-from bilqis_mlx.learning._atlas_candidate.identity import optimizer_snapshot_digest
-from bilqis_mlx.learning.atlas_acceptance import candidate_identity_digest
+from bilqis_mlx.learning._atlas_candidate.identity_binding import _candidate_and_optimizer_snapshot_digests
 from bilqis_mlx.runtime.disk import FILE_AND_DATABASE_WRITE_COPIES, assert_headroom
 
 from ...codec import load_bamf_bundle
@@ -83,10 +82,11 @@ def _accepted_seed_witness(student, source, tip, numerical):
             or parent_acceptance_anchor_from_manifest(numerical, tip.manifest_sha256) != tip.parent_acceptance_sha256):
         invalid("BAMF_STUDY_PARENT_ACCEPTANCE_ANCHOR_REQUIRED")
     state = student.retained_state
+    numerical_digest, raw_optimizer_digest = _candidate_and_optimizer_snapshot_digests(state)
     witness = NumericalStudyWitness(
         tip.run_id, student.run_identity.run_seed, tip.generation, tip.manifest_sha256,
         tip.parent_manifest_sha256, tip.acceptance_sha256, tip.digest, tip.run_identity_sha256,
-        candidate_identity_digest(state), optimizer_snapshot_digest(state.optimizer, state.optimizer_step),
+        numerical_digest, raw_optimizer_digest,
         state.identity_scheme, tip.optimizer_step, optimizer_hyperparameters_digest(student.optimizer_hyperparameters),
         tip.topology_sha256, tip.extents_sha256, tip.feature_receipt_sha256, tip.feature_artifact_sha256,
         tip.factory_release_sha256, tip.source_authority_registry_sha256,

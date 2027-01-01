@@ -105,6 +105,9 @@ case "${1:-}" in
       bilqis_mlx/semantics/frame_codec_parts/tests \
       bilqis_mlx/runtime/operator_session/tests \
       bilqis_mlx/compatibility/live_release_parts/tests/test_providers.py \
+      bilqis_mlx/semantics/tests/foundation/test_source_memo.py \
+      bilqis_mlx/factory/tests/curriculum/frontier/test_atlas_frontier_snapshot_state.py \
+      bilqis_mlx/curriculum/tests/test_grade_revision.py \
       bilqis_mlx/runtime/tests/teacher/test_teacher_observation_replay.py \
       bilqis_mlx/runtime/tests/operator/test_qualification.py \
       bilqis_mlx/runtime/tests/model/parity/test_model_topology.py \
