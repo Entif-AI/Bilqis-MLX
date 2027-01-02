@@ -209,12 +209,14 @@ def _microbatch_objective(
         generation, snapshot, rebind_execution, route_vectorized,
         preflight_executions, refinement_selections, route_kernel,
         salience_supervision, holder, source_loss_multipliers,
-        compiled_route=None, compact_learning_first=False):
+        compiled_route=None, compact_learning_first=False, return_row_losses=False):
     dispatch_timings = {key: 0.0 for key in _DISPATCH_CHILD_FIELDS} if profiling_enabled() else {}
     holder["dispatch_timings"] = dispatch_timings
 
     def objective(current):
         with defer_host_tensor_validation():
+            if return_row_losses and (compiled_route is not None or not route_vectorized or not compact_learning_first):
+                _invalid("B11_ROW_DIRECTION_ROUTE_UNSUPPORTED")
             started = diagnostic_clock()
             execution_binding = rebind_execution(current)
             record_phase(dispatch_timings, "b11_autodiff_dispatch_rebind_wall_seconds", started)
@@ -249,7 +251,8 @@ def _microbatch_objective(
                     current, refined, route_kernel, salience_hidden=salience_hidden,
                     refinement_routing_loss=refinement_routing_loss,
                     source_loss_multipliers=source_loss_multipliers,
-                    return_logits=not compact_learning_first)
+                    return_logits=not compact_learning_first,
+                    return_row_losses=return_row_losses)
                 if compact_learning_first:
                     mean_loss, trajectory = route_result
                     route_logits = ()

@@ -3,6 +3,7 @@ from functools import partial
 from pathlib import Path
 from types import SimpleNamespace as NS
 import os
+import math
 import json
 import sys
 from tempfile import TemporaryDirectory
@@ -24,6 +25,8 @@ from bilqis_mlx.runtime.factory_candidate_components import _resource_plan
 from bilqis_mlx.runtime.factory_candidate_microbatch import execute_factory_logical_batch
 from bilqis_mlx.runtime.learning_step_attribution.scope import Attribution
 from bilqis_mlx.runtime.learning_step_attribution.numerics import MAX_PROBE_SECONDS
+from bilqis_mlx.runtime.learning_step_attribution.row_direction import SUM_ABS_TOLERANCE, SUM_REL_TOLERANCE
+from bilqis_mlx.runtime.learning_step_attribution.refusal import RefusalReason, Unavailable
 from bilqis_mlx.runtime.tests.capability.factory.retention.diagnostics.attribution.clock_fixture import native_probe_clock
 from bilqis_mlx.learning._atlas_candidate.transaction import _begin_learning_first_candidate
 from bilqis_mlx.learning._atlas_candidate.step import learning_first_candidate_step
@@ -80,8 +83,11 @@ class NativeAttributionFixture(support.FactoryTrainingBridgeFixture):
                 probe = Attribution(NS(assessment=assessment, rows=rows, binding=binding,
                                     visit=NS(visit_id="fixture", accepted_manifest_sha256=cache.accepted_manifest_sha256,
                                              student_sha256=cache._candidate_identity_sha256)),
-                                    parent_margins, attempt.attribution_evaluation_routes)
+                                    parent_margins, attempt.attribution_evaluation_routes,
+                                    row_direction_requested=True)
                 attempt.attribution_evaluation_routes.clear()
+                if os.environ.get("BILQIS_TEST_ROW_DIRECTION_COMPILED") == "1":
+                    self._warm_actual_route(prepared, plan)
                 attempt.attribution = probe
                 diag.begin_supervision(prepared.training_batch, resource_plan=plan)
                 gradient, _, _ = execute_factory_logical_batch(self.candidate.retained_state.optimizer.parameters,
@@ -99,8 +105,11 @@ class NativeAttributionFixture(support.FactoryTrainingBridgeFixture):
                         self.candidate.optimizer_hyperparameters, primary_delivery=primary,
                         training_source_coordinates=coordinates, spec=self.candidate.topology,
                         extents=self.candidate.extents, max_norm=1.0)
+                capture = probe.row_capture
                 baseline, observed, clock_mode = self._observe_test_step(attempt, probe, update)
                 self.assertEqual(len(probe.result["rows"]), 6)
+                self._assert_native_row_direction(probe, prepared)
+                self._assert_row_source_refusal(capture, parent.optimizer, plan, attempt.pending_supervision.completed())
                 self.assertLess(probe.result["projection_materializations"],
                                 6 * probe.result["participating_parameter_count"])
                 self.assertEqual(observed.update_steps, baseline.update_steps)
@@ -113,6 +122,42 @@ class NativeAttributionFixture(support.FactoryTrainingBridgeFixture):
                 print(f"NATIVE_BNOT_ATTRIBUTION_WITNESS clock={clock_mode} budget_clock_elapsed={probe.result['wall_seconds']:.6f}s "
                       f"peak_footprint_samples={probe.result['physical_footprint_max_bytes']} "
                       f"reads={probe.result['projection_materializations']} partitions={probe.result['actual_evaluation_partition_count']}")
+
+    def _warm_actual_route(self, prepared, plan):
+        # One genuine native gradient-only first draw populates the ordinary
+        # stable compile owner; no optimizer update or attribution is made.
+        execute_factory_logical_batch(self.candidate.retained_state.optimizer.parameters,
+            prepared, self.context, prepared.semantic_context.snapshot, self.generation, None, plan)
+
+    def _assert_native_row_direction(self, probe, prepared):
+        row = probe.result["row_direction"]
+        self.assertEqual(row["status"], "observed", row)
+        fragile = min((item for item in probe.result["rows"] if item["parent_gold_signed_margin"] > 0),
+                       key=lambda item:item["parent_gold_signed_margin"])
+        self.assertEqual(row["case_id"], fragile["case_id"])
+        self.assertEqual(len(row["rows"]), len(probe.case_ids))
+        self.assertTrue(all(item[3] == "direct_reference" for item in row["rows"]))
+        self.assertEqual(row["actual_current_first_moment"], fragile["current_first_moment"])
+        self.assertEqual([item[0] for item in row["rows"]],
+                         [item.provenance.row_id for item in prepared.training_batch.rows])
+        self.assertTrue(math.isclose(row["row_share_sum"], fragile["current_first_moment"],
+                       rel_tol=SUM_REL_TOLERANCE, abs_tol=SUM_ABS_TOLERANCE), row)
+        if os.environ.get("BILQIS_TEST_ROW_DIRECTION_COMPILED") == "1":
+            self.assertIn(row["native_compile_state"], ("hit","miss"))
+        print(f"NATIVE_BNOT_ROW_DIRECTION_WITNESS compile={row['native_compile_state']} "
+              f"rows={len(row['rows'])} actual_current={row['actual_current_first_moment']:.9g} "
+              f"sum={row['row_share_sum']:.9g} residual={row['sum_residual']:.9g} "
+              f"elapsed={row['wall_seconds']:.6f}s")
+
+    def _assert_row_source_refusal(self, capture, parent, plan, supervision):
+        # A real native capture with a changed presentation ID cannot be
+        # interpreted as the actual source even when the row count is right.
+        route, facts, _clip = capture.require(parent, plan, supervision)
+        self.assertEqual(route.presented_ids, tuple(fact[1] for fact in facts))
+        forged = ((facts[0][0], "foreign-presented-id", *facts[0][2:]), *facts[1:])
+        with self.assertRaises(Unavailable) as refusal:
+            capture.require(parent, plan, (supervision[0], forged))
+        self.assertIs(refusal.exception.reason, RefusalReason.ROW_DIRECTION_AUTHORITY_DRIFT)
 
     def _observe_test_step(self, attempt, probe, update):
         attempt.attribution = None
@@ -150,9 +195,11 @@ class NativeAttributionFixture(support.FactoryTrainingBridgeFixture):
                                "requested":True, "kind":"reference", "reason":"reference", "capability":"B.NOT"},
                "context":{}, "decision":{"decision":"fixture"}, "attempted_steps":1,"retained_steps":0}
         diag.finish(how)
-        receipt_path, = (Path(self.training_root.name).parent / ".trainer-learning-diagnostics").glob("*.jsonl")
+        run = Path(self.training_root.name)
+        receipt_path, = (run.parent / ".trainer-learning-diagnostics").glob(f"{run.name}-{os.getpid()}-*.jsonl")
         receipt = json.loads(receipt_path.read_text())
         self.assertEqual(receipt["step_attribution"]["status"], "observed")
+        self.assertEqual(receipt["step_attribution"]["row_direction"]["status"], "observed")
         self.assertEqual(receipt["step_attribution"]["row_manifest_sha256"], receipt["supervision"]["steps"][0]["row_manifest_sha256"])
         self.assertEqual(receipt["step_attribution"]["case_ids"], [case.case_id for case in cases])
         self.assertNotEqual(receipt["step_attribution"]["training_execution_token"], receipt["step_attribution"]["parent_execution_generation"])

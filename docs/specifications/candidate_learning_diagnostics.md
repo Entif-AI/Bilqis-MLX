@@ -241,3 +241,76 @@ BILQIS_TEST_NATIVE_ATTRIBUTION_REAL_CLOCK=1 python3 -B -m pytest -q -s -p no:cac
 
 This environment variable is read only by the test fixture, not by the
 production trainer. Actual wall timings never extend the production budget.
+
+
+### One fragile case: native current-loss row-direction discriminator (#1829)
+
+The first native B.NOT attribution can distinguish current mixed-loss and
+historical AdamW interference, but its aggregate current contribution alone
+does not identify the current rows causing harm. An additional opt-in flag,
+`BILQIS_BNOT_ROW_DIRECTION=1`, requires the existing two diagnostic flags.
+The minimum eligible observation is the first completed ordinary B.NOT visit
+with a taught-reference panel, not a separate training run:
+
+```sh
+BILQIS_LEARNING_DIAGNOSTICS=1 BILQIS_BNOT_STEP_ATTRIBUTION=1 BILQIS_BNOT_ROW_DIRECTION=1 npm run student:resume -- STUDENT --minutes 5
+```
+
+Choose the minimum strictly positive gold-signed parent C05 margin (canonical
+case order breaks ties). Admit only the same actual, complete vectorized
+C08/B11 logical group, no scalar fallbacks, strict/distributed/study modes,
+salience or coupled Boolean-contrast objective. Capture the finalized native
+loss owner, original ordered row IDs, actual gradient-presentation IDs and
+positive/masked/unmeasured supervision/source multipliers. The actual
+compiled-route cache owner supplies the exact compiled kernel on a cache hit
+or miss; the cold/disabled branch supplies the exact kernel used. The
+diagnostic vector is the same native, source-weighted per-row loss before
+its existing mean, with exact source and route. No default compilation or
+training policy is changed.
+
+For the chosen C05 gold-signed Jacobian J, hold the admitted global clipping
+factor, B12 parent's moment/count state, actual clipped gradient and shared
+AdamW denominator fixed. The tangent is the actual current-moment
+preconditioner times J; inactive entries and nonparticipating leaves are
+zero, native selected rows are gathered and scattered. Apply the weighted-row
+loss Jacobian to this tangent, divided by actual logical row count. Native
+forward-mode MLX 0.31.1 rejected addmm on the real model route; the equivalent
+native transposed VJP evaluates the JVP as the cotangent derivative of
+the dot product of the weighted loss VJP with the tangent. The model
+parameters are not updated, and no optimizer-state derivative or alternate
+loss is introduced. Require the weighted-row mean to match the actual
+native mean and row-share sum to match the already-observed current first
+moment (FP32 reduction tolerances: absolute 2e−6, relative 2e−4; native
+primal comparison absolute/relative 2e−5). Report the signed residual and
+actual clipping factor, not a fitted normalization.
+
+Emit nested `row_direction` schema `bilqis.trainer.bnot-row-current-direction/v1`
+with observed/unavailable status, chosen case, actual compile state, actual
+current term, replayed weighted mean, row-share sum/residual, wall time and
+headroom, and compact row columns comprising original/presentation IDs,
+capability, role, gold, supervision, multiplier and signed current-moment
+share. Distinguish the fragile case's own reference contribution from other
+rows; a positive share favors the gold-signed margin. An observed row
+decomposition is a first-order local measurement, not an independently
+retained learning outcome, optimizer reset counterfactual or permission to
+change C05. If owner/source, scope, finite primal/sum, memory or deadline
+checks fail, the row result is unavailable, not zero. Coupled objectives
+remain unsupported rather than misattribute a pair loss to one source row.
+
+Only one additional exact C05 reverse and one vector-loss JVP are admitted,
+using one current tangent and external native memory governor, additional
+conservative training activation/tangent headroom, and the **same** existing
+30-second cooperative diagnostic deadline. The existing six-case
+attribution is retained even if the narrower optional witness is refused.
+The narrower row receipt is degraded before removing the original six-case
+receipt on byte-budget overflow. Both default-off flags leave ordinary
+learning, optimizer state, source selection and acceptance unchanged.
+
+The mounted native parity fixture verifies the exact actual C05/B11/C08
+gradient and AdamW state, row contribution sum and actual ordinary receipt.
+Local additional real-clock qualification of the actual compiled route
+can be selected by adding the test-only
+`BILQIS_TEST_ROW_DIRECTION_COMPILED=1` to the real-clock fixture command
+above. This warms the existing native route with a real gradient-only
+fixture draw (no extra optimizer step), then measures the actual compiled
+owner. It is not an operator training flag.

@@ -28,7 +28,8 @@ class Reference:
 class Attribution:
     """Only ephemeral native input references and bounded scalar output."""
 
-    def __init__(self, preflight, parent_margins, evaluation_routes, *, target=PROFILE.capability_id):
+    def __init__(self, preflight, parent_margins, evaluation_routes, *, target=PROFILE.capability_id,
+                 row_direction_requested=False):
         self.target = target
         cohort = preflight.assessment.cohort
         self.generation = preflight.assessment.generation_digest
@@ -64,6 +65,10 @@ class Attribution:
         self.reason = RefusalReason.LOCAL_STEP_UNAVAILABLE.value
         self.computed = False
         self.completed = False
+        self.row_capture = None
+        if row_direction_requested:
+            from .row_capture import RowDirectionCapture
+            self.row_capture = RowDirectionCapture()
 
     def begin(self, training_batch, plan, *, enabled, previous_steps):
         if previous_steps != 0:
@@ -153,7 +158,8 @@ class Attribution:
                 observed = project_margins(None, expected, self.plan, before, after,
                                            gradients, masks, hp, decay, authority,
                                            evaluation_activation_bytes=self.evaluation_activation_bytes,
-                                           partitions=partitions)
+                                           partitions=partitions, row_capture=self.row_capture,
+                                           supervision=supervision, case_ids=self.case_ids)
             except Unavailable as error:
                 self.reason = error.reason.value
                 return
@@ -168,6 +174,7 @@ class Attribution:
                                     for ref, values in zip(self.references, rows, strict=True)]}
         finally:
             self.routes, self.parameters, self.metadata = (), None, None
+            self.row_capture = None
 
     def complete(self, *, previous_steps, completed_steps, rate):
         if previous_steps == 0 and completed_steps == 1:

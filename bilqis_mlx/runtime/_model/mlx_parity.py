@@ -96,6 +96,11 @@ def forward(mx, tensors, ids, lengths, *, heads: int, layers: int, answer_ids):
     return np.asarray(logits)
 
 
+def gradient_clip_factor(mx, norm, *, max_norm: float):
+    """The native FP32 factor shared by global clip and opt-in attribution."""
+    return mx.minimum(mx.array(1.0, dtype=norm.dtype), max_norm / (norm + 1e-6))
+
+
 def clip_gradients(mx, gradients, *, max_norm: float):
     """Global L2 clipping matching PyTorch's native max-norm boundary."""
     from mlx.utils import tree_flatten, tree_map
@@ -107,8 +112,7 @@ def clip_gradients(mx, gradients, *, max_norm: float):
         raise ValueError("MLX_EMPTY_GRADIENT_TREE")
     norms = mx.stack([mx.sum(array * array) for array in leaves])
     total = mx.sqrt(mx.sum(norms))
-    factor = mx.minimum(mx.array(1.0, dtype=total.dtype),
-                        max_norm / (total + 1e-6))
+    factor = gradient_clip_factor(mx, total, max_norm=max_norm)
     return tree_map(lambda array: array * factor, gradients), total
 
 

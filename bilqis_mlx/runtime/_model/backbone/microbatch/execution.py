@@ -115,14 +115,14 @@ def _learning_first_microbatch_value_and_grad_impl(
     refinement_selections = (None,) * len(row_batches)
     route_kernel = prepare_route_microbatch_kernel(
         row_batches, answer_plans, targets, masks, None, salience_labels)
-    compiled_route = None
+    compiled_route, compile_state = None, "uncompiled"
     if salience_supervision is None:
         from dataclasses import replace
         from .boolean_contrast import boolean_pairs
         pairs = boolean_pairs(row_batches, answer_plans, targets)
         if pairs:
             route_kernel = replace(route_kernel, boolean_pairs=pairs)
-        compiled_route, _compile_state = learning_first_compiled_route(
+        compiled_route, compile_state = learning_first_compiled_route(
             backend, row_batches, answer_plans, targets, masks, route_kernel)
     holder = {}
     objective = _microbatch_objective(
@@ -145,6 +145,11 @@ def _learning_first_microbatch_value_and_grad_impl(
         backend, batch, row_batches, None, executions, mean_loss, gradients,
         answer_plans=answer_plans, route_trajectory=route_trajectory,
         learning_first=True, numerical_finite_attested=True)
+    from .row_direction_capture import capture_native_loss_route
+    capture_native_loss_route(backend, params, result, batch, row_batches, answer_plans,
+                              targets, masks, generation, snapshot, rebind_execution, route_kernel,
+                              refinement_selections, salience_supervision, source_loss_multipliers,
+                              compiled_route, compile_state)
     return attach_performance_observation(result, _timings)
 
 

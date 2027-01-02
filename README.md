@@ -137,6 +137,7 @@ BILQIS_REDUCED_LEARNING_RATE=0 BILQIS_FRAME_FACTOR_MEMO=0 BILQIS_PARENT_QUESTION
 | `BILQIS_MLX_COMPILE_STABLE_KERNEL` | 1 | 1 | Use the compiled MLX route for eligible stable kernels. Set to 0 to disable compilation on that route. |
 | `BILQIS_LEARNING_DIAGNOSTICS` | 0 | 0 | Record bounded applied rates, actual role/gold supervision weights, and signed Boolean target margins from existing ordinary learning execution. Disabled in strict mode. |
 | `BILQIS_BNOT_STEP_ATTRIBUTION` | 0 | 0 | With learning diagnostics enabled, observe one eligible ordinary local B.NOT first-step C05 margin derivative against the actual clipped gradient and AdamW displacement. Additional bounded derivative work; no extra update or acceptance change. |
+| `BILQIS_BNOT_ROW_DIRECTION` | 0 | 0 | With both learning diagnostics and first-step attribution enabled, attribute the fragile correct B.NOT reference’s actual current-moment direction to the exact native weighted lesson rows. One bounded diagnostic only; no optimizer or acceptance change. |
 
 For bounded learning diagnosis, prefix `BILQIS_LEARNING_DIAGNOSTICS=1` to
 `npm run student:resume -- ascendant --minutes 5`. See
@@ -144,7 +145,7 @@ For bounded learning diagnosis, prefix `BILQIS_LEARNING_DIAGNOSTICS=1` to
 for the private receipt location, bounds, and interpretation. No additional
 inference or assessment is requested by that flag alone. For a one-visit B.NOT
 interference diagnosis, also set `BILQIS_BNOT_STEP_ATTRIBUTION=1`; see the same
-specification for the eligibility, resource limit and scalar attribution receipt. It also documents the real-clock native diagnostic verification command.
+specification for the eligibility, resource limit and scalar attribution receipt. It also documents the optional row-direction discriminator and real-clock native diagnostic verification command.
 
 The first two switches use repeatable step seeds in ordinary training. Strict
 mode, assessment and recall retain canonical presentation. Reference rehearsal,

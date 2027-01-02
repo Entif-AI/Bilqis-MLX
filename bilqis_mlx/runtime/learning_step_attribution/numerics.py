@@ -32,7 +32,7 @@ def _expand(value, parameter):
     return value.reshape((-1,) + (1,) * (parameter.ndim - 1)) if value.ndim else value
 
 
-def _terms(p, m, v, count, gradient, mask, actual, hp, decay):
+def current_moment_coefficients(p, v, count, gradient, mask, hp):
     """Same pre-scatter denominator/count and casts as native AdamW."""
     b1, b2 = hp.betas
     next_count = count + mask.astype(mx.uint64)
@@ -43,6 +43,12 @@ def _terms(p, m, v, count, gradient, mask, actual, hp, decay):
     c2 = mx.rsqrt(1 - b2**step).astype(gradient.dtype)
     next_second = b2 * v + (1 - b2) * mx.square(gradient)
     den = mx.sqrt(next_second) * c2 + hp.eps
+    return mask, lr, c1, den
+
+
+def _terms(p, m, v, count, gradient, mask, actual, hp, decay):
+    b1 = hp.betas[0]
+    mask, lr, c1, den = current_moment_coefficients(p, v, count, gradient, mask, hp)
     current = -(c1 * ((1 - b1) * gradient)) / den
     history = -(c1 * (b1 * m)) / den
     decayed = p * (1 - lr * (hp.weight_decay if decay else 0.0)) - p
@@ -124,7 +130,7 @@ def _partitions(function, count, partitions):
     return partitions
 
 
-def _headroom(plan, parameter_bytes, evaluation_activation_bytes):
+def _headroom(plan, parameter_bytes, evaluation_activation_bytes, *, additional_bytes=0):
     # One reverse trace at a time, one parameter gradient tree, conservative
     # scratch for native dot/row gather, and twice the existing activation
     # envelope. The normal external memory governor remains authoritative.
@@ -139,8 +145,9 @@ def _headroom(plan, parameter_bytes, evaluation_activation_bytes):
     # Additional bounded lazy leaf graph scratch; large singleton leaf keeps
     # the original single-leaf reservation. Do not change the external ceiling.
     batch_scratch = PROJECTION_BATCH_SCRATCH_COPIES * min(parameter_bytes, PROJECTION_BATCH_LEAF_BYTES)
-    extra = 3 * parameter_bytes + batch_scratch + 2 * max(2 * evaluation_activation_bytes,
+    extra = (3 * parameter_bytes + batch_scratch + 2 * max(2 * evaluation_activation_bytes,
                                                             plan.estimated_peak_bytes - plan.resident_bytes)
+             + additional_bytes)
     if max(process.physical_footprint_bytes, active) + extra > policy.warning_bytes:
         raise Unavailable(RefusalReason.INSUFFICIENT_HEADROOM)
     return {"physical_footprint_bytes": process.physical_footprint_bytes,
@@ -171,7 +178,8 @@ def _reverse_project(partition, expected, local_index, primals, names, frozen, s
 
 
 def project_margins(function, expected, plan, before, after, gradients, masks, hp, decay, authority, *,
-                    evaluation_activation_bytes=0, partitions=None):
+                    evaluation_activation_bytes=0, partitions=None, row_capture=None,
+                    supervision=None, case_ids=None):
     """One actual C05 chunk reverse tree at a time, bounded scalar projections.
 
     The actual inference partitions are independent. Differentiate each case
@@ -211,7 +219,7 @@ def project_margins(function, expected, plan, before, after, gradients, masks, h
             _require_deadline(started)
     memory.append(_headroom(plan, parameter_bytes, evaluation_activation_bytes))
     _require_deadline(started)
-    return {"rows": rows, "wall_seconds": time.monotonic() - started,
+    result = {"rows": rows, "wall_seconds": time.monotonic() - started,
             "reverse_wall_seconds": reverse_seconds, "projection_wall_seconds": projection_seconds,
             "projection_materializations": materializations, "projection_leaf_batch_bytes": PROJECTION_BATCH_LEAF_BYTES,
             "actual_evaluation_partition_count": len(groups),
@@ -221,3 +229,10 @@ def project_margins(function, expected, plan, before, after, gradients, masks, h
             "memory_warning_bytes": memory[0]["warning_bytes"],
             "parameter_bytes": parameter_bytes, "evaluation_activation_bytes": evaluation_activation_bytes,
             "participating_parameter_count": len(names)}
+    if row_capture is not None:
+        from .row_direction import optional_observation
+        result["row_direction"] = optional_observation(
+            row_capture, supervision, case_ids, groups, expected, rows, plan,
+            primals, names, frozen, before, gradients, masks, hp, authority,
+            parameter_bytes, evaluation_activation_bytes, started)
+    return result

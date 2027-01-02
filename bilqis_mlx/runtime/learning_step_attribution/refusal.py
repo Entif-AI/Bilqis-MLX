@@ -36,6 +36,15 @@ class RefusalReason(str, Enum):
     RECEIPT_SCOPE_UNAVAILABLE = "receipt_scope_unavailable"
     REFERENCE_PREFLIGHT_UNAVAILABLE = "native_reference_preflight_unavailable"
     OMITTED_RECEIPT_BOUND = "omitted_receipt_bound"
+    ROW_DIRECTION_ROUTE_UNAVAILABLE = "row_direction_native_loss_route_unavailable"
+    ROW_DIRECTION_AUTHORITY_DRIFT = "row_direction_native_loss_authority_drift"
+    ROW_DIRECTION_UNSUPPORTED_OBJECTIVE = "row_direction_unsupported_objective"
+    ROW_DIRECTION_UNSUPPORTED_GEOMETRY = "row_direction_unsupported_geometry"
+    ROW_DIRECTION_CLIP_UNAVAILABLE = "row_direction_native_clip_unavailable"
+    ROW_DIRECTION_PRIMAL_DRIFT = "row_direction_native_mean_loss_drift"
+    ROW_DIRECTION_SUM_DRIFT = "row_direction_native_current_moment_drift"
+    ROW_DIRECTION_NATIVE_UNAVAILABLE = "row_direction_native_jvp_unavailable"
+    ROW_DIRECTION_NO_FRAGILE_CORRECT = "row_direction_no_fragile_correct_case"
 
 
 class Unavailable(ValueError):
