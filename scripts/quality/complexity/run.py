@@ -1,10 +1,8 @@
 """Required deterministic trainer-work contracts; no trainer sampling or updates."""
 from __future__ import annotations
-
 import os
 
-
-_ROUTE_ADMISSION = "bilqis_mlx/runtime/tests/model/execution/test_compiled_route_admission.py"
+_ROUTE_ADMISSION = "bilqis_mlx/runtime/tests/model/execution/microbatch/test_compiled_route_admission.py"
 _ROUTE_NUMERICS = "bilqis_mlx/runtime/tests/model/execution/test_atlas_model_compile.py"
 _BASELINE_REUSE = (
     "bilqis_mlx/runtime/tests/capability/factory/owner/comparable_baseline/"
@@ -16,6 +14,7 @@ _HOW = f"{_TEACHER}/outcomes/test_incremental_replay.py"
 _REJECTION = f"{_TEACHER}/priority/rejection_projection/test_priority_rejection_projection_state.py"
 _CADENCE = f"{_TEACHER}/priority/cadence/test_active_grade_cadence_projection_store.py"
 _EVENT_COUNT = "bilqis_mlx/runtime/tests/custody/data_plane/test_event_index_count.py"
+_ROUTE_DEPENDENCY = ("bilqis_mlx/runtime/tests/model/execution/microbatch/test_route_dependency_index.py")
 _BASELINE_COVERAGE = (
     "bilqis_mlx/runtime/tests/capability/factory/owner/comparable_baseline/"
     "test_baseline_coverage_lookup_work.py"
@@ -23,6 +22,14 @@ _BASELINE_COVERAGE = (
 
 # Explicit node IDs make removal, accidental deselection, and omitted scales fail.
 REQUIRED = (
+    *(f"{_ROUTE_DEPENDENCY}::test_dependency_identity_and_edge_reads_are_linear_at_native_scales[{n}]"
+      for n in (16, 32, 64)),
+    *(f"{_ROUTE_DEPENDENCY}::test_route_evidence_order_reads_each_identity_once[{n}]"
+      for n in (16, 32, 64)),
+    *(f"{_ROUTE_DEPENDENCY}::test_invalid_causal_dependency_fails_closed[{kind}]"
+      for kind in ("missing", "self", "future")),
+    f"{_ROUTE_DEPENDENCY}::test_duplicate_causal_positions_fail_closed",
+    f"{_ROUTE_DEPENDENCY}::test_indexed_causal_masks_preserve_native_trajectory_loss_and_gradients",
     *(f"{_ROUTE_ADMISSION}::test_unique_cold_key_metadata_is_bounded_independently_of_history[{n}]"
       for n in (128, 256, 512)),
     f"{_ROUTE_ADMISSION}::test_recent_admission_and_compiled_cache_have_independent_lru_lifecycles",
@@ -46,7 +53,6 @@ REQUIRED = (
     *(f"{_BASELINE_COVERAGE}::test_baseline_coverage_identity_work_is_linear_in_history[{n}]"
       for n in (32, 128, 512)),
 )
-
 
 class RequiredContracts:
     """Require every named case to execute and pass, without skip/xfail credit."""

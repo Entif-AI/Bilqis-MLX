@@ -108,19 +108,30 @@ def _candidate_bank_groups(decisions, plans, width):
     return tuple(groups)
 
 
-def _dependency_mask(ordered, decisions, index):
-    rows = []
-    for items, decision in zip(ordered, decisions):
-        dependencies = () if decision is None else decision.depends_on
-        positions = {
-            item.decision_id: position
-            for position, item in enumerate(items[:index])
-        }
-        if any(key not in positions for key in dependencies):
-            _invalid("B11_MICROBATCH_ROUTE_DEPENDENCY_INVALID")
-        rows.append(tuple(position in {positions[key] for key in dependencies}
-                          for position in range(index)))
-    return mx.array(tuple(rows), dtype=mx.bool_)
+def _invalid_dependency():
+    _invalid("B11_MICROBATCH_ROUTE_DEPENDENCY_INVALID")
+
+
+def _dependency_masks(ordered):
+    """Index route decisions once; retain the exact dense causal-mask geometry."""
+    positions = tuple({item.decision_id: index for index, item in enumerate(items)}
+                      for items in ordered)
+    if any(len(lookup) != len(items) for lookup, items in zip(positions, ordered)):
+        _invalid_dependency()
+    masks = []
+    for index in range(max(map(len, ordered))):
+        rows = []
+        for items, lookup in zip(ordered, positions):
+            flags = [False] * index
+            dependencies = items[index].depends_on if index < len(items) else ()
+            for key in dependencies:
+                position = lookup.get(key)
+                if position is None or position >= index:
+                    _invalid_dependency()
+                flags[position] = True
+            rows.append(tuple(flags))
+        masks.append(mx.array(tuple(rows), dtype=mx.bool_))
+    return tuple(masks)
 
 
 def prepare_route_microbatch_kernel(
@@ -134,7 +145,8 @@ def prepare_route_microbatch_kernel(
         {item.decision_id: item.value for item in row_targets}
         for row_targets in targets)
     steps = max(len(items) for items in ordered)
-    operator_masks, operand_masks, dependency_masks = [], [], []
+    operator_masks, operand_masks = [], []
+    dependency_masks = _dependency_masks(ordered)
     occurrences, feedback, candidates, candidate_masks, target_indices = [], [], [], [], []
     bank_groups = []
     for index in range(steps):
@@ -149,7 +161,6 @@ def prepare_route_microbatch_kernel(
         occurrences.append(mx.stack(tuple(
             (mx.zeros((_WIDTH,), dtype=mx.float32) if item is None
              else occurrence_vector(item.occurrence)) for item in decisions)))
-        dependency_masks.append(_dependency_mask(ordered, decisions, index))
         feedback.append(mx.zeros((len(row_batches), _WIDTH), dtype=mx.float32))
         vectors, candidate_mask = _padded_candidates(decisions)
         candidates.append(vectors)
@@ -179,7 +190,7 @@ def prepare_route_microbatch_kernel(
         mx.array(tuple(sum(item.kind is DecisionKind.OPERAND for item in items)
                        for items in ordered), dtype=mx.int32),
         tuple(salience_targets), has_salience, row_batches[0].compiled.features,
-        row_batches[0].compiled.extents, tuple(dependency_masks), tuple(bank_groups))
+        row_batches[0].compiled.extents, dependency_masks, tuple(bank_groups))
 
 
 def prepare_route_microbatch_inference_kernel(row_batches, answer_plans):

@@ -243,6 +243,8 @@ the explicitly isolated native owner-live C05 fixture invocation.
 
 Stable MLX route compilation retains at most eight compiled routes and 128 recent admission keys. A forgotten key follows the ordinary uncompiled path until repeated. The existing `BILQIS_MLX_COMPILE_STABLE_KERNEL=0` override remains available; no new flags are needed. See [stable route admission](docs/architecture/STABLE_ROUTE_ADMISSION.md).
 
+Native causal route preparation indexes each plan's decision identities once and resolves only declared predecessors; the existing dense numerical feedback, training and launch settings remain unchanged. See [route dependency indexing](docs/architecture/ROUTE_DEPENDENCY_INDEX.md) for the bounded work and parity contract.
+
 ## Requirements
 
 For the current native operator environment:

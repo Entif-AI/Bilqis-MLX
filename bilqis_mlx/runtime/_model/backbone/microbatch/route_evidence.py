@@ -19,6 +19,11 @@ from .forward_preflight import (
 _ROUTE_TRAJECTORY_NDIM = 2
 
 
+def _ordered_route_decisions(plan):
+    lookup = {item.decision_id: item for item in plan.decisions}
+    return tuple(lookup[key] for key in plan.execution_order)
+
+
 def _route_output_from_materialized_logits(plan, row_index, trajectory_indices, route_logits):
     from bilqis_mlx.learning.atlas_readout.decisions import (
         DecodeStatus, DecisionOutput, commit_decisions, ready_decisions, start_decoding,
@@ -27,9 +32,7 @@ def _route_output_from_materialized_logits(plan, row_index, trajectory_indices, 
         DecisionLogits, ExecutionMode, ModelOutput, _issue_output,
     )
 
-    ordered = tuple(
-        {item.decision_id: item for item in plan.decisions}[key]
-        for key in plan.execution_order)
+    ordered = _ordered_route_decisions(plan)
     if (trajectory_indices.ndim != _ROUTE_TRAJECTORY_NDIM
             or trajectory_indices.shape[0] != len(route_logits)
             or trajectory_indices.shape[0] < len(ordered)
@@ -142,9 +145,7 @@ def microbatch_participation_from_route(
     executions = []
     for index, (row_batch, plan, row_targets, mask, refinement) in enumerate(zip(
             row_batches, answer_plans, targets, masks, refinement_selections)):
-        ordered = tuple(
-            {item.decision_id: item for item in plan.decisions}[key]
-            for key in plan.execution_order)
+        ordered = _ordered_route_decisions(plan)
         if (trajectory_indices.shape[0] < len(ordered)
                 or index >= trajectory_indices.shape[1]):
             _invalid("B11_MICROBATCH_ROUTE_EVIDENCE_MISSING")
