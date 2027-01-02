@@ -214,3 +214,30 @@ If optional bytes would exceed the existing receipt bound, attribution is
 omitted/degraded before dropping existing supervision evidence. No extra
 output is written when this flag is off. All original retention and learner
 behavior is unchanged; the opt-in diagnostic adds bounded numerical work.
+
+### Native verification and deadline policy
+
+The real 30-second cooperative budget and all production diagnostic admission
+and refusal rules remain unchanged. On a hosted runner, elapsed scheduling and
+accelerator time can vary even for identical numerical source. The full native
+six-case C05/C08/AdamW/receipt integration fixture therefore uses a
+fixture-local logical clock for the diagnostic budget only, with the actual
+external memory governor, actual MLX gradients and exact native optimizer and
+receipt comparisons. Actual wall, reverse and projection times are measured
+separately and logged with the clock mode. The controlled-clock witness is a
+numerical and custody proof, not a production latency guarantee.
+
+Independent deadline regressions preserve actual native projection operations
+and establish refusal before work at the limit, success immediately below it,
+refusal after materialization at or beyond the limit, and no partial result
+or repeated diagnostic after expiration. The identical mounted native
+integration witness can be run under the real production clock for a local
+measurement on a qualified Apple Silicon host:
+
+```sh
+BILQIS_TEST_NATIVE_ATTRIBUTION_REAL_CLOCK=1 python3 -B -m pytest -q -s -p no:cacheprovider \
+  bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/attribution/test_native_attribution.py
+```
+
+This environment variable is read only by the test fixture, not by the
+production trainer. Actual wall timings never extend the production budget.

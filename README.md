@@ -144,7 +144,7 @@ For bounded learning diagnosis, prefix `BILQIS_LEARNING_DIAGNOSTICS=1` to
 for the private receipt location, bounds, and interpretation. No additional
 inference or assessment is requested by that flag alone. For a one-visit B.NOT
 interference diagnosis, also set `BILQIS_BNOT_STEP_ATTRIBUTION=1`; see the same
-specification for the eligibility, resource limit and scalar attribution receipt.
+specification for the eligibility, resource limit and scalar attribution receipt. It also documents the real-clock native diagnostic verification command.
 
 The first two switches use repeatable step seeds in ordinary training. Strict
 mode, assessment and recall retain canonical presentation. Reference rehearsal,

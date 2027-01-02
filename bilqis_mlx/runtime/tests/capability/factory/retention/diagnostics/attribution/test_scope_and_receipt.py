@@ -87,3 +87,23 @@ def test_flag_and_unissued_prospective_target_are_refused_once(monkeypatch,tmp_p
     with diag.session(tmp_path/"student",enabled=True),diag.candidate():
         diag.observe_reference_preflight(real_type)
         assert not diag._SESSION.get().attribution_used
+
+
+def test_expired_diagnostic_emits_only_unavailable_and_releases_native_routes(monkeypatch):
+    from bilqis_mlx.runtime.learning_step_attribution import numerics
+    from bilqis_mlx.runtime.learning_step_attribution.refusal import RefusalReason, Unavailable
+
+    probe, how, pair, supervision, *_ = fixture()
+    probe.plan = NS()
+    monkeypatch.setattr(probe, "_require_step", lambda *_: NS())
+    project = Mock(side_effect=Unavailable(RefusalReason.DIAGNOSTIC_TIME_BUDGET))
+    monkeypatch.setattr(numerics, "project_margins", project)
+    probe.observe_optimizer(None, None, None, None, None, None, None, supervision)
+    probe.complete(previous_steps=0, completed_steps=1, rate=.01)
+    receipt = probe.finish(how, pair, supervision)
+    assert receipt["status"] == "unavailable"
+    assert receipt["reason"] == "diagnostic_time_budget"
+    assert "rows" not in receipt and probe.result is None
+    assert probe.computed and probe.routes == () and probe.parameters is None and probe.metadata is None
+    probe.observe_optimizer(None, None, None, None, None, None, None, supervision)
+    project.assert_called_once()

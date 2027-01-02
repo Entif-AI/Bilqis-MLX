@@ -179,7 +179,7 @@ case "${1:-}" in
     if [[ "$1" == native-witness ]]; then
       native_study
     fi
-    native_original native-pytest -m pytest -q -p no:cacheprovider \
+    native_original native-pytest -m pytest -q -p no:cacheprovider --capture=tee-sys \
       bilqis_mlx/runtime/tests/custody/bamf_bundle/contracts/genesis/test_foundation_initialization.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_candidate_learning_diagnostics.py \
