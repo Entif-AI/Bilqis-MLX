@@ -475,6 +475,9 @@ Full native MLX verification requires Apple Silicon. See [CONTRIBUTING.md](CONTR
 Hosted native readiness and the mounted microbatch witness use exact,
 trusted-main [incremental verification receipts](docs/evidence/development/INCREMENTAL_CI_VERIFICATION.md);
 local pre-push runs the canonical checks fresh. No tracked hash ledger is required.
+The hosted receipt wrapper isolates the qualified per-step GitHub artifact
+command paths from its tested child and identity; all unqualified or semantic
+environment inputs remain bound. The runner's own publication remains separate.
 Native source-draw, contract, clone, study, sampling, pytest, microbatch,
 learning-safety and readiness results have separate exact receipts and
 timings; missing, changed or unqualified evidence runs fresh. A qualified

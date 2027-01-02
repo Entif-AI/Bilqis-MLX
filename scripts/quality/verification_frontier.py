@@ -1,6 +1,7 @@
 """Git-native input identities for reusable CI command results."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 import hashlib
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import platform
 import shutil
 import subprocess
 import sys
+from uuid import UUID
 
 from .verification_ledger import fingerprint
 from .verification_environment import installed_identity
@@ -25,9 +27,10 @@ def frontier_digest(root: Path, check: str) -> str:
     return fingerprint(check, _git(root, "rev-parse", "HEAD^{tree}").decode().strip())
 
 
-def hosted_runner() -> bool:
-    return (os.environ.get("GITHUB_ACTIONS") == "true"
-            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted")
+def hosted_runner(environment: Mapping[str, str] | None = None) -> bool:
+    values = os.environ if environment is None else environment
+    return (values.get("GITHUB_ACTIONS") == "true"
+            and values.get("RUNNER_ENVIRONMENT") == "github-hosted")
 
 
 def trusted_producer() -> bool:
@@ -59,7 +62,49 @@ def clean_tracked_tree(root: Path, *, command: list[str], on_refusal=None) -> bo
     return True
 
 
-def _configuration() -> dict[str, str]:
+_ARTIFACT_CHANNELS = ("GITHUB_ARTIFACTS", "GITHUB_ARTIFACTS_LIST")
+_RUNNER_FILE_UUID_VERSION = 4
+_ARTIFACT_CHANNEL_BOUNDARY = "runner-artifact-channels-isolated/v1"
+
+
+def _provider_artifact_channels(environment: Mapping[str, str]) -> bool:
+    """Recognize the paired per-step file-command paths, not arbitrary values."""
+    if not hosted_runner(environment):
+        return False
+    temporary = environment.get("RUNNER_TEMP", "")
+    root = Path(temporary)
+    if not root.is_absolute() or str(root) != temporary or ".." in root.parts:
+        return False
+    directory = root / "_runner_file_commands"
+    prefix = "set_env_"
+    name = Path(environment.get("GITHUB_ENV", "")).name
+    if not name.startswith(prefix):
+        return False
+    suffix = name.removeprefix(prefix)
+    try:
+        nonce = UUID(suffix)
+    except ValueError:
+        return False
+    if nonce.version != _RUNNER_FILE_UUID_VERSION or str(nonce) != suffix:
+        return False
+    prefixes = {"GITHUB_ENV": prefix, "GITHUB_OUTPUT": "set_output_",
+                "GITHUB_ARTIFACTS": "artifacts_",
+                "GITHUB_ARTIFACTS_LIST": "artifacts_list_"}
+    return all(environment.get(key) == str(directory / (file_prefix + suffix))
+               for key, file_prefix in prefixes.items())
+
+
+def receipt_command_environment(environment: Mapping[str, str]) -> tuple[dict[str, str], bool]:
+    """Remove only the qualified provider artifact channels from the child input."""
+    result = dict(environment)
+    isolated = _provider_artifact_channels(environment)
+    if isolated:
+        for key in _ARTIFACT_CHANNELS:
+            result.pop(key)
+    return result, isolated
+
+
+def _configuration(environment: Mapping[str, str]) -> dict[str, str]:
     # Runner correlation/temporary file identities do not alter these commands.
     # Bind all other environment, including npm, shell, loader and import config.
     volatile = {
@@ -77,7 +122,7 @@ def _configuration() -> dict[str, str]:
         "BILQIS_VERIFICATION_TRUSTED_LEDGER", "BILQIS_VERIFICATION_TRUSTED_SHA256",
         "BILQIS_VERIFICATION_TRUSTED_DESTINATION",
     }
-    return {key: value for key, value in os.environ.items() if key not in volatile}
+    return {key: value for key, value in environment.items() if key not in volatile}
 
 
 def _editable_metadata(root: Path) -> tuple[tuple[str, str], ...]:
@@ -96,6 +141,7 @@ def report_identity_unavailable(check: str, reason: str) -> None:
 
 
 def execution_identity(root: Path, check: str, command: list[str], *,
+                       command_environment: Mapping[str, str], artifact_channels_isolated: bool,
                        execution_root: Path | None = None, projected_digest: str | None = None,
                        components=None, source_profile=READINESS_PROFILE
                        ) -> tuple[str, str] | None:
@@ -104,22 +150,25 @@ def execution_identity(root: Path, check: str, command: list[str], *,
         projected_digest or validate_projection(root, source, profile=source_profile))
     if frontier is None:
         return report_identity_unavailable(check, "source-frontier-unavailable")
-    if not hosted_runner() or not os.environ.get("ImageVersion") or not os.environ.get("ImageOS"):
+    if (not hosted_runner(command_environment) or not command_environment.get("ImageVersion")
+            or not command_environment.get("ImageOS")):
         return report_identity_unavailable(check, "hosted-image-unavailable")
     if not clean_tracked_tree(
             root, command=command,
             on_refusal=lambda reason: report_identity_unavailable(check, reason)):
         return None
-    if command[0] == "npm" or os.environ.get("PYTHONPATH") or os.environ.get("PYTHONHOME"):
+    if (command[0] == "npm" or command_environment.get("PYTHONPATH")
+            or command_environment.get("PYTHONHOME")):
         return report_identity_unavailable(check, "unsupported-import-configuration")
-    executable = shutil.which(command[0])
-    git = shutil.which("git")
+    search_path = command_environment.get("PATH", os.defpath)
+    executable = shutil.which(command[0], path=search_path)
+    git = shutil.which("git", path=search_path)
     if executable is None or git is None:
         return report_identity_unavailable(check, "tool-unavailable")
     installed_components = {}
     tools = (Path(executable), Path(sys.executable), Path(git))
     if source_profile in OWNER_PROFILES:
-        ps = shutil.which("ps")
+        ps = shutil.which("ps", path=search_path)
         if ps != "/bin/ps" or not Path("/usr/bin/hdiutil").is_file():
             return report_identity_unavailable(check, "owner-resource-tool-unavailable")
         tools = (*tools, Path(ps), Path("/usr/bin/hdiutil"))
@@ -130,15 +179,23 @@ def execution_identity(root: Path, check: str, command: list[str], *,
     if packages is None:
         return report_identity_unavailable(check, "installed-environment-unavailable")
     head = _git(root, "rev-parse", "HEAD").decode().strip()
-    if os.environ.get("GITHUB_SHA") != head:
+    if command_environment.get("GITHUB_SHA") != head:
         return report_identity_unavailable(check, "head-mismatch")
     platform_values = (
         sys.implementation.name, sys.version, platform.platform(), platform.machine(),
-        os.environ["ImageOS"], os.environ["ImageVersion"],
-        os.environ.get("RUNNER_OS"), os.environ.get("RUNNER_ARCH"),
+        command_environment["ImageOS"], command_environment["ImageVersion"],
+        command_environment.get("RUNNER_OS"), command_environment.get("RUNNER_ARCH"),
     )
     editable = _editable_metadata(source)
-    environment = fingerprint(*platform_values, packages, _configuration(), editable)
+    configuration = _configuration(command_environment)
+    environment_inputs = (*platform_values, packages, configuration, editable)
+    if artifact_channels_isolated:
+        # A receipt from an older or nonqualified environment cannot be
+        # promoted across this actual command-input boundary.
+        environment_inputs = (*environment_inputs, _ARTIFACT_CHANNEL_BOUNDARY)
+    environment = fingerprint(*environment_inputs)
+    print(f"VERIFICATION_ARTIFACT_CHANNELS check={check} "
+          f"mode={'isolated' if artifact_channels_isolated else 'bound'}", flush=True)
     if components is not None and installed_components:
         components.update(source_mode="full" if source == root else source_profile,
                           source=frontier, command=fingerprint(command),
