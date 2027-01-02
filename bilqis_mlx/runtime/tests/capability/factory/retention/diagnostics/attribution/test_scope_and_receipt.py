@@ -107,3 +107,14 @@ def test_expired_diagnostic_emits_only_unavailable_and_releases_native_routes(mo
     assert probe.computed and probe.routes == () and probe.parameters is None and probe.metadata is None
     probe.observe_optimizer(None, None, None, None, None, None, None, supervision)
     project.assert_called_once()
+
+
+def test_optional_row_direction_trims_before_original_six_case_receipt(monkeypatch):
+    monkeypatch.setattr(diag,"MAX_RECORD_BYTES",512)
+    ordinary={"schema":"ordinary","step_attribution":{"status":"observed","rows":[["case",1.0]],
+        "row_direction":{"status":"observed","rows":["x"*4096]}}}
+    line=diag._bounded_line(ordinary)
+    assert line is not None and len(line)<=512
+    result=json.loads(line)["step_attribution"]
+    assert result["status"]=="observed" and result["rows"]==[["case",1.0]]
+    assert result["row_direction"]["reason"]=="omitted_receipt_bound"

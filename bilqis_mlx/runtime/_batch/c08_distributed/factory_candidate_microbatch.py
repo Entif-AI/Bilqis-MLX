@@ -258,6 +258,9 @@ def execute_factory_logical_batch(
 
     gradient = accumulate_logical_batch_gradients(
         resource_plan, execute_row, execute_group=execute_group)
+    if learning_diagnostics.attribution_pending():
+        from bilqis_mlx.runtime.learning_step_attribution.row_capture_hooks import confirm_group
+        confirm_group(gradient, resource_plan, prepared)
     if strict:
         _attach_logical_batch_observation(
             gradient, row_execution_inputs_wall_seconds, learning_first_cache,

@@ -15,7 +15,7 @@ from bilqis_mlx.runtime.model_topology_v2 import ModelTopologySpecV2
 from bilqis_mlx.runtime.atlas_model_microbatch import _materialize_gradient
 from bilqis_mlx.runtime.microbatch.compiled_route import (
     compile_stable_kernel_enabled,
-    compiled_route_cache_stats,
+    compiled_route_cache_stats, exact_compiled_route_kernel,
     _reset_compiled_route_cache_for_tests,
     learning_first_compiled_route,
     stable_route_compile_key,
@@ -162,6 +162,22 @@ def test_compile_cache_reuses_same_stable_key_and_rebuilds_on_route_change():
         "cold", "miss", "hit", "cold", "miss")
     assert compile_route.call_count == 2
     assert compiled_route_cache_stats() == {"entries": 2, "hits": 1, "misses": 4}
+
+
+def test_directional_loss_replay_resolves_actual_cached_kernel_not_new_candidate():
+    _reset_compiled_route_cache_for_tests()
+    first, compiled_input, hit_input = _fixtures(), _fixtures(), _fixtures()
+    sentinel = object()
+    with patch.dict("os.environ", {"BILQIS_MLX_COMPILE_STABLE_KERNEL": "1"}), patch(
+            "bilqis_mlx.runtime.microbatch.compiled_route._compile_route", return_value=sentinel):
+        assert learning_first_compiled_route(*first) == (None, "cold")
+        assert learning_first_compiled_route(*compiled_input) == (sentinel, "miss")
+        assert learning_first_compiled_route(*hit_input) == (sentinel, "hit")
+        assert exact_compiled_route_kernel(sentinel) is compiled_input[-1]
+        assert exact_compiled_route_kernel(sentinel) is not hit_input[-1]
+        assert exact_compiled_route_kernel(object()) is None
+    _reset_compiled_route_cache_for_tests()
+    assert exact_compiled_route_kernel(sentinel) is None
 
 
 def test_compilation_toggle_is_enabled_by_default_and_can_be_disabled():

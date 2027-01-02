@@ -74,12 +74,13 @@ def _model_feedback(previous, dependency_mask, rows):
 def route_microbatch_loss_and_trajectory(
         params, hidden, kernel: RouteMicrobatchKernel, *, salience_hidden=None,
         refinement_routing_loss=None, return_logits=False,
-        source_loss_multipliers=None):
+        source_loss_multipliers=None, return_row_losses=False):
     """Compute supervised loss while deriving causal route choices on device."""
     if not kernel.dependency_masks:
         result = (route_microbatch_mean_loss(
             params, hidden, kernel, salience_hidden=salience_hidden,
-            source_loss_multipliers=source_loss_multipliers), ())
+            source_loss_multipliers=source_loss_multipliers,
+            return_row_losses=return_row_losses), ())
         return (*result, ()) if return_logits else result
     trajectory, route_logits = route_microbatch_trajectory(params, hidden, kernel)
     operator = mx.zeros((hidden.shape[0],), dtype=mx.float32)
@@ -117,7 +118,7 @@ def route_microbatch_loss_and_trajectory(
         if weights.shape != row_loss.shape:
             _invalid("B11_MICROBATCH_SOURCE_LOSS_MULTIPLIER_SHAPE_INVALID")
         row_loss = row_loss * weights
-    result = (mx.mean(row_loss), trajectory)
+    result = (row_loss if return_row_losses else mx.mean(row_loss), trajectory)
     return (*result, route_logits) if return_logits else result
 
 
@@ -167,8 +168,8 @@ def _salience_loss(params, hidden, kernel):
 
 def route_microbatch_mean_loss(
         params, hidden, kernel: RouteMicrobatchKernel, *, salience_hidden=None,
-        source_loss_multipliers=None):
-    """Return the exact row-mean route loss with row math batched on device."""
+        source_loss_multipliers=None, return_row_losses=False):
+    """Return the exact row-mean (or its underlying weighted row vector)."""
     position_mask = mx.arange(hidden.shape[1])[None, :] < kernel.lengths[:, None]
     rows = mx.arange(hidden.shape[0])
     anchors = hidden[rows, kernel.lengths - 1]
@@ -210,7 +211,7 @@ def route_microbatch_mean_loss(
         if weights.shape != row_loss.shape:
             _invalid("B11_MICROBATCH_SOURCE_LOSS_MULTIPLIER_SHAPE_INVALID")
         row_loss = row_loss * weights
-    return mx.mean(row_loss)
+    return row_loss if return_row_losses else mx.mean(row_loss)
 
 
 __all__ = (

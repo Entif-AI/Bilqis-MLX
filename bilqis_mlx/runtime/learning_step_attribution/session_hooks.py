@@ -9,6 +9,7 @@ def reference_preflight(owner, attempt, preflight, paired_margin, binary):
             or owner.attribution_used or attempt.attribution is not None):
         return
     try:
+        import os
         from bilqis_mlx.runtime.retention.local_preflight import ProspectiveTarget
         if (type(preflight) is not ProspectiveTarget or preflight.visit.capability_id != owner.attribution_profile.capability_id
                 or not preflight.teaches_reference or preflight.skip):
@@ -22,7 +23,8 @@ def reference_preflight(owner, attempt, preflight, paired_margin, binary):
                         for case, result in zip(assessment.cohort.cases, assessment.results, strict=True))
         from .scope import Attribution
         attempt.attribution = Attribution(preflight, margins, attempt.attribution_evaluation_routes,
-                                          target=owner.attribution_profile.capability_id)
+                                          target=owner.attribution_profile.capability_id,
+                                          row_direction_requested=os.environ.get("BILQIS_BNOT_ROW_DIRECTION") == "1")
         attempt.attribution_evaluation_routes.clear()
     except Exception:
         attempt.attribution = None
@@ -81,3 +83,18 @@ def finish(attempt, how, pair, supervision):
     else:
         return {}
     return {"step_attribution": {"schema": PROFILE.schema, "status": "unavailable", "reason": reason}}
+
+
+def trim_optional_row_direction(attribution):
+    """Drop narrower evidence before losing the original six-case attribution."""
+    item = attribution.get("row_direction")
+    if item is None:
+        return False
+    if item.get("reason") == RefusalReason.OMITTED_RECEIPT_BOUND.value:
+        attribution.pop("row_direction")
+    else:
+        attribution["row_direction"] = {"status": "unavailable",
+                                        "reason": RefusalReason.OMITTED_RECEIPT_BOUND.value}
+        if "schema" in item:
+            attribution["row_direction"]["schema"] = item["schema"]
+    return True

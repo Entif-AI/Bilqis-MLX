@@ -83,9 +83,14 @@ def _learning_first_update_admission(
         return None, any_participation
     finite_norm = None
     if max_norm is not None:
+        raw_gradients = gradients
         gradients, norm = _masked_clipped_gradients_unchecked(
             parent, gradients, participation, max_norm=max_norm)
         finite_norm = mx.isfinite(norm)
+        from bilqis_mlx.runtime import learning_diagnostics
+        if learning_diagnostics.attribution_pending():
+            from bilqis_mlx.runtime.learning_step_attribution.row_capture_hooks import capture_clip
+            capture_clip(raw_gradients, norm, max_norm)
     runtime_checks = tuple(count_checks) + (() if finite_norm is None else (finite_norm,))
     if runtime_checks:
         runtime_valid = mx.all(mx.stack(runtime_checks))

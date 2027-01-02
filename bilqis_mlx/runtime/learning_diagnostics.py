@@ -92,6 +92,7 @@ def _bounded_line(record):
             return line
         attribution = record.get("step_attribution")
         if attribution is not None:
+            if attribution_hooks.trim_optional_row_direction(attribution): continue
             if attribution.get("reason") == RefusalReason.OMITTED_RECEIPT_BOUND.value:
                 record.pop("step_attribution")
             else:

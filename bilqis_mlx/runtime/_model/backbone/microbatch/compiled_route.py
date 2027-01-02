@@ -130,21 +130,29 @@ def learning_first_compiled_route(
     key = stable_route_compile_key(
         backend, row_batches, answer_plans, targets, masks, kernel)
     seen = _remember_route_key(key)
-    compiled = _CACHE.get(key)
-    if compiled is not None:
+    entry = _CACHE.get(key)
+    if entry is not None:
         _HITS += 1
         _CACHE.move_to_end(key)
-        return compiled, "hit"
+        return entry[0], "hit"
     if not seen:
         _MISSES += 1
         return None, "cold"
     compiled = _compile_route(kernel)
     _MISSES += 1
-    _CACHE[key] = compiled
+    # Record the exact kernel already closed over by the compiled function.
+    # Optional directional diagnostics can use its native row-loss seam.
+    _CACHE[key] = (compiled, kernel)
     _CACHE.move_to_end(key)
     while len(_CACHE) > _CACHE_LIMIT:
         _CACHE.popitem(last=False)
     return compiled, "miss"
+
+
+def exact_compiled_route_kernel(compiled):
+    """Resolve only the kernel owned by this actual cached compiled callable."""
+    matches = tuple(kernel for actual, kernel in _CACHE.values() if actual is compiled)
+    return matches[0] if len(matches) == 1 else None
 
 
 def compiled_route_cache_size() -> int:
