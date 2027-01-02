@@ -2,7 +2,9 @@
 from dataclasses import dataclass, replace
 import os
 from weakref import WeakKeyDictionary
-from bilqis_mlx.runtime.learning_diagnostics import target as diagnostic_target
+from bilqis_mlx.runtime.learning_diagnostics import (
+    target as diagnostic_target, observe_reference_preflight,
+)
 
 from bilqis_mlx.runtime._factory_retention_support import (
     C05_PROBE_EACH, _cohort, _instruments,
@@ -183,6 +185,7 @@ def prepare_factory_target_preflight(
         release.release_sha256, plan.digest, source_each, teaches_reference, reference_authority,
         fallback_panel, reason, requested)
     _ISSUED[issued] = (_fingerprint(issued), instruments)
+    observe_reference_preflight(issued)
     return issued
 
 

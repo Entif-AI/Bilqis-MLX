@@ -202,6 +202,22 @@ def _validate_chunk(items):
         _invalid("BAMF_C05_BATCH_CHUNK_OVER_BUDGET")
 
 
+def _source_evaluation_hidden(parameters, combined, items, execution_binding, *, trace):
+    first = items[0].batch
+    banks = semantic_bank_views(parameters, combined.extents, combined.features.semantic_release,
+                                first.active_semantic_rows.active_indices)
+    producer = start_source_backbone_producer(
+        combined, parameters, tuple(item.batch.sources[0] for item in items),
+        first.feature_schema, banks, first.atlas_feature_artifact_owner,
+        execution_binding=execution_binding, trace=trace, snapshot=items[0].plan.snapshot)
+    return producer, finalize_source_backbone_hidden(producer)
+
+
+def _inference_refined_hidden(parameters, items, producer, hidden, selections):
+    return batched_refine_hidden(parameters, tuple(item.batch for item in items),
+                                 producer, hidden, selections)
+
+
 def _execute_chunk(
     parameters,
     items: tuple[PreparedFactoryEvaluation, ...],
@@ -224,21 +240,7 @@ def _execute_chunk(
             spec=backend.topology, extents=combined.extents)
     numerical_scope = nullcontext() if strict else defer_host_tensor_validation()
     with numerical_scope:
-        banks = semantic_bank_views(
-            parameters, combined.extents, combined.features.semantic_release,
-            first.active_semantic_rows.active_indices)
-        producer = start_source_backbone_producer(
-            combined,
-            parameters,
-            tuple(item.batch.sources[0] for item in items),
-            first.feature_schema,
-            banks,
-            first.atlas_feature_artifact_owner,
-            execution_binding=execution_binding,
-            trace=not strict,
-            snapshot=items[0].plan.snapshot,
-        )
-        hidden = finalize_source_backbone_hidden(producer)
+        producer, hidden = _source_evaluation_hidden(parameters, combined, items, execution_binding, trace=not strict)
         vector_route = not strict
         if vector_route:
             refinement_selections = tuple(
@@ -248,9 +250,7 @@ def _execute_chunk(
                 )
                 for item in items
             )
-            hidden = batched_refine_hidden(
-                parameters, tuple(item.batch for item in items),
-                producer, hidden, refinement_selections)
+            hidden = _inference_refined_hidden(parameters, items, producer, hidden, refinement_selections)
             kernel = prepare_route_microbatch_inference_kernel(
                 tuple(item.batch for item in items),
                 tuple(item.plan for item in items),
@@ -283,6 +283,14 @@ def _execute_chunk(
             )
     if not _issued_outputs_valid(outputs, numerically_finite=route_finite):
         _invalid("BAMF_C05_BATCH_OUTPUT_ATTESTATION_FAILED")
+    if vector_route:
+        from bilqis_mlx.runtime import learning_diagnostics
+        if learning_diagnostics.attribution_evaluation_pending():
+            from bilqis_mlx.runtime.learning_step_attribution.evaluation import make_margin_function
+            learning_diagnostics.capture_attribution_evaluation(
+                parameters, items,
+                lambda selected: make_margin_function(parameters, items, combined, execution_binding,
+                    kernel, refinement_selections, _source_evaluation_hidden, _inference_refined_hidden, selected))
     return outputs
 
 

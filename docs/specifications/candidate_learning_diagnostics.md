@@ -121,3 +121,96 @@ teacher policy, exact target cases, source rows, optimizer moments, and
 single-variable learning-rate setting. A signed margin shift is diagnostic
 evidence; C05 target gains and protected-peer retention remain the actual
 acceptance rules.
+
+## First-step B.NOT directional attribution (#1790)
+
+When the ordinary taught reference panel regresses despite actual positive
+unmasked supervision, the aggregate loss and terminal signed margins cannot
+separate mixed-objective interference from AdamW history/preconditioning.
+Enable a separate, off-by-default diagnostic for one eligible first step:
+
+```sh
+BILQIS_LEARNING_DIAGNOSTICS=1 BILQIS_BNOT_STEP_ATTRIBUTION=1 npm run student:resume -- STUDENT --minutes 5
+```
+
+Keep the normal trainer and protected policy flags unchanged. Use the usual
+external resource governor. The earliest useful stopping point is the native
+completion of the first eligible B.NOT visit with a `step_attribution` receipt;
+there is no need to extend the run after an observed or explicit unavailable
+receipt. If no eligible B.NOT visit occurs, the diagnostic has no measurement.
+Never interrupt an in-flight native candidate publication just to stop this
+observation.
+
+The ordinary C05 parent must have an issued taught-reference preflight of
+exactly six B.NOT source cases with actual live two-logit Boolean margins. The
+diagnostic captures the actual parent inference batches, ragged partition,
+compiled input, feature/refinement/route geometry and execution binding that
+produced those scores. It differentiates that same inference route at the
+same accepted parameters, rather than substitute the training presentation
+(which can produce different logits for the same source row). The native
+learning-first step authority binds the separate ordinary training execution
+token, exact accepted run/generation/manifest/model/optimizer, first step,
+and source release. The same actual six source row/family/episode/content
+identities must be delivered and positively unmasked in its original native
+C08 batch (at most 32 rows). Additional direct, rehearsal and mentor inputs
+remain in the actual aggregate gradient; separate causal effects are not
+inferred from row counts. The exact logical batch and actual supervised row
+manifest are recorded. No learner data, weights, moments, per-leaf gradients,
+or raw tensors leave the process. The diagnostic must never be used as C05
+or publication authority.
+
+For each gold-signed margin `z = +1 × (TRUE−FALSE)` when gold is TRUE, and
+`z = −1 × (TRUE−FALSE)` otherwise, the nested
+`bilqis.trainer.bnot-first-step-attribution/v1` observation contains:
+
+- `parent_gold_signed_margin`: actual native C05 reference margin, also
+  verified against the derivative trace's primal result.
+- `clipped_descent`: directional derivative of `z` along the negative exact
+  participation-masked, globally clipped aggregate native gradient. It is not
+  scaled by the optimizer's learning rate.
+- `actual_displacement`: first-order response along the actual materialized
+  AdamW successor minus its parent, using only genuinely updated leaves and
+  rows.
+- `current_first_moment`, `historical_first_moment`, `weight_decay`, and
+  `arithmetic_residual`: additive directional contributions using the exact
+  native selected-row update counts, effective learning rate, betas, epsilon
+  and same bias-corrected second-moment denominator. Current and historical
+  terms are `(1−β1)g` and `β1m` under the common actual preconditioner, not
+  counterfactual moment-reset experiments. Decay is the native decoupled
+  contribution; residual includes finite native arithmetic/scatter rounding.
+  The components approximate the actual displacement's *local directional*
+  response, not exact finite nonlinear margin movement. The differentiated
+  native forward retains native stop-gradient semantics.
+
+The original HOW and `pair` still report the actual terminal candidate, which
+may involve multiple updates and therefore is not a same-step finite margin
+measurement. `step_attribution` is strictly observational; one helpful
+projected direction does not establish retention or generalization.
+
+Only one eligible first ordinary local B.NOT step is observed per process.
+A first-step retry invalidates a previously computed diagnostic; it does not
+repeat the extra derivatives. Cached/no-output, unsupported scalar or
+non-Boolean inference, absent source/case identity, failed/abandoned optimizer
+step, insufficient actual memory headroom, missing native governor or
+nonfinite/mismatched observation produce `unavailable` rather than synthetic
+zero. Strict/distributed learning does not run this diagnostic. At most six
+sequential reverse derivatives of the actual C05 parent route are evaluated.
+Each case differentiates its own original inference partition; separate
+chunks are never regrouped. The actual native per-leaf directional sums and
+canonical-order host summation are retained, while scalar readbacks are
+batched under both a 16-MiB full-leaf-byte charge and 32-leaf limit (a larger
+leaf is materialized alone). Extra bounded scratch is charged by the memory
+preflight. The scalar receipt distinguishes reverse and projection times and
+actual projection materializations; these are measured costs, not training
+time. No extra optimizer update, teacher visit, source draw, checkpoint, or
+protected assessment is created. A conservative allocation estimate from
+actual evaluation geometry, native training plan, parameter tree and live
+process/MLX memory must fit below the existing governor warning threshold.
+A cooperative 30-second diagnostic budget is checked around each reverse
+projection (individual native operations cannot be preempted); the external
+native memory governor remains authoritative. Scalar rows and the exact
+first-step supervision digest are emitted only after the actual ordinary HOW.
+If optional bytes would exceed the existing receipt bound, attribution is
+omitted/degraded before dropping existing supervision evidence. No extra
+output is written when this flag is off. All original retention and learner
+behavior is unchanged; the opt-in diagnostic adds bounded numerical work.

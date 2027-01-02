@@ -191,6 +191,10 @@ def _adamw_update(parent: AdamWStateTree, gradients: Mapping[str, mx.array],
         participation_authority)
     if learning_first:
         state = _issue_learning_first_state(parameters, first, second, counts)
+        from bilqis_mlx.runtime import learning_diagnostics
+        if learning_diagnostics.attribution_pending():
+            learning_diagnostics.observe_optimizer_attribution(
+                parent, state, gradients, participation, hyperparameters, decay, participation_authority)
         if type(numeric_observation) is _StudyNumericObservation:
             numeric_observation["applied_learning_rate"] = float(hyperparameters.learning_rate)
         return state
