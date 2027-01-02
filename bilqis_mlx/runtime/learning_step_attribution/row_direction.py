@@ -12,6 +12,7 @@ from .refusal import RefusalReason, Unavailable
 SUM_ABS_TOLERANCE = 2e-6
 SUM_REL_TOLERANCE = 2e-4
 PRIMAL_TOLERANCE = 2e-5
+MIN_NATIVE_VECTOR_ROWS = 2
 SCHEMA = "bilqis.trainer.bnot-row-current-direction/v1"
 
 
@@ -48,7 +49,7 @@ def project_current_rows(function, expected_mean, expected_current, count, names
     scale = float(clip_factor.item())
     if not math.isfinite(scale) or not 0.0 < scale <= 1.0:
         raise Unavailable(RefusalReason.ROW_DIRECTION_CLIP_UNAVAILABLE)
-    if not math.isfinite(expected_mean) or not math.isfinite(expected_current) or count < 2:
+    if not math.isfinite(expected_mean) or not math.isfinite(expected_current) or count < MIN_NATIVE_VECTOR_ROWS:
         raise Unavailable(RefusalReason.ROW_DIRECTION_AUTHORITY_DRIFT)
     _require_deadline(started)
     frozen = dict(before.parameters)
@@ -103,14 +104,18 @@ def _fragile_case(case_ids, expected, facts):
         raise Unavailable(RefusalReason.ROW_DIRECTION_NO_FRAGILE_CORRECT)
     _, index = min(correct)
     matches = tuple(row for row in facts if row[0] == case_ids[index])
-    if len(matches) != 1 or matches[0][6] != "direct_target" or matches[0][8] != "positive":
+    if len(matches) != 1:
+        raise Unavailable(RefusalReason.ROW_DIRECTION_AUTHORITY_DRIFT)
+    _, _, _, _, _, _, role, _, status, _ = matches[0]
+    if role != "direct_target" or status != "positive":
         raise Unavailable(RefusalReason.ROW_DIRECTION_AUTHORITY_DRIFT)
     return index
 
 
 def _row_share(fact, case_ids, share):
-    role = "direct_reference" if fact[6] == "direct_target" and fact[0] in case_ids else fact[6]
-    return [fact[0], fact[1], fact[2], role, fact[7], fact[8], fact[9], share]
+    identity, presentation, capability, _family, _episode, _content, native_role, label, status, multiplier = fact
+    role = "direct_reference" if native_role == "direct_target" and identity in case_ids else native_role
+    return [identity, presentation, capability, role, label, status, multiplier, share]
 
 
 def optional_observation(capture, supervision, case_ids, groups, expected, rows, plan,
