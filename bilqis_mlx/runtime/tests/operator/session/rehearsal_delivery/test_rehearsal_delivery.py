@@ -39,10 +39,10 @@ def test_preservation_selects_one_matching_row_from_balanced_source_draw():
     with patch(
             "bilqis_mlx.runtime.structural_weakness_capture._provider_for_context",
             return_value=(object(), object(), object())), patch(
-            "bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal."
+            "bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal_materialization."
             "WeaknessClassId.from_record",
             return_value=NS(class_sha256="wanted")), patch(
-            "bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal.classify_weakness",
+            "bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal_materialization.classify_weakness",
             side_effect=classify):
         rows = materialize_rehearsal_rows(context, plan, 3)
 
