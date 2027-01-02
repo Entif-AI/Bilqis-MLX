@@ -152,7 +152,9 @@ each weakness slot prefers a fresh match, then permits a previously taught match
 if the bounded search runs out. Rows already in the lesson remain excluded.
 
 Ordinary training reserves the first six primary questions and the taught
-panel. Support rows replace other primary rows. Weakness rehearsal rotates
+panel. Support rows replace other primary rows. A selected exact miss already
+present in the offer [remains in the fitted lesson](docs/specifications/exact_miss_lesson_fitting.md)
+without a duplicate or larger batch. Weakness rehearsal rotates
 through at most one quarter of the batch each step (eight at batch 32),
 subject to remaining space. Unavailable slots revert to primary questions.
 Use `BILQIS_REFERENCE_REHEARSAL=0 npm run student:resume -- ascendant` to

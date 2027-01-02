@@ -14,10 +14,14 @@ from bilqis_mlx.runtime.source_prefetch import (
 from bilqis_mlx.semantics.domains import contract_digest
 
 from .session_parts.fresh_support import FreshSupportSpecimen
-from .session_parts.rehearsal import materialize_rehearsal_rows
+from .session_parts.rehearsal import (
+    EXACT_REPLAY_ALREADY_IN_LESSON, materialize_rehearsal_rows,
+)
 
 
 REQUEST_SCHEMA = "bilqis.bamf.native-source-prefetch-request/v1"
+_EXACT_OVERLAP_WITNESS_FIELDS = 2  # source row ID and native content digest
+_EXACT_OVERLAP_OCCURRENCES = 1  # the existing row, not an added replay role
 _BASE_REQUEST_FIELDS = frozenset({
     "schema", "identity", "accepted_manifest_sha256", "generation_binding",
     "release_sha256", "capability", "source_seed", "source_each",
@@ -91,6 +95,31 @@ def _fresh_request_payload(fresh_support: FreshSupportSpecimen | None) -> dict:
     }
 
 
+def _replay_overlap(rehearsal, plan):
+    overlap = getattr(rehearsal, "exact_replay_overlap", None)
+    already = (getattr(rehearsal, "exact_replay_unavailable_reason", None)
+               == EXACT_REPLAY_ALREADY_IN_LESSON)
+    if already != (overlap is not None):
+        _invalid("BAMF_SOURCE_PREFETCH_EXACT_REPLAY_OVERLAP_DRIFT")
+    if overlap is not None:
+        miss = getattr(plan, "exact_miss", None)
+        if (type(overlap) is not tuple or len(overlap) != _EXACT_OVERLAP_WITNESS_FIELDS
+                or not isinstance(miss, dict) or overlap[0] != miss.get("case_id")
+                or rehearsal.exact_replay_selected_sha256 != miss.get("exact_miss_sha256")
+                or rehearsal.exact_replay):
+            _invalid("BAMF_SOURCE_PREFETCH_EXACT_REPLAY_OVERLAP_DRIFT")
+    return overlap
+
+
+def _require_replay_overlap(rows, enrichment, overlap):
+    if overlap is not None:
+        row_id, identity = overlap
+        matches = tuple(row for row in (*rows, *enrichment) if row["id"] == row_id)
+        if (len(matches) != _EXACT_OVERLAP_OCCURRENCES
+                or source_content_digest(matches) != identity):
+            _invalid("BAMF_SOURCE_PREFETCH_EXACT_REPLAY_OVERLAP_DRIFT")
+
+
 def priority_source_request(
         selection, source_context, parent, ordinal: int, *, enrichment_rows=None,
         rehearsal_plan=None, rehearsal=None,
@@ -112,13 +141,15 @@ def priority_source_request(
         offer.source_family_id
         if target_batch is None else authority.source_family_id)
     content_sha = authority.content_sha256
+    overlap = _replay_overlap(rehearsal, rehearsal_plan)
     if bounded:
         from .session_parts.lesson_budget import fit_primary
         extras = (sum(map(len, role_rows.values())) + len(enrichment)
                   + len(fresh.get("fresh_support_rows", ())))
         if source_content_digest(rows) != content_sha:
             _invalid("BAMF_SOURCE_PREFETCH_SOURCE_DRIFT")
-        rows = fit_primary(rows, rehearsal_plan, extras)
+        rows = fit_primary(
+            rows, rehearsal_plan, extras, preserve_row_id=overlap[0] if overlap else None)
         if len(rows) + extras != offer.source_each:
             _invalid("BAMF_SOURCE_PREFETCH_TARGET_SCOPE_DRIFT")
         content_sha = source_content_digest(rows)
@@ -131,6 +162,7 @@ def priority_source_request(
             Random(f"questions/v1:{selection.visit.identity.visit_id}:{ordinal}").shuffle(rows)
             rows = tuple(rows)
             content_sha = source_content_digest(rows)
+    _require_replay_overlap(rows, enrichment, overlap)
     content_binding = {
         "release_sha256": offer.release_sha256, "capability": offer.capability_id,
         "source_seed": seed, "source_each": len(rows),

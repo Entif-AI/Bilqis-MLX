@@ -46,11 +46,13 @@ def budget_plan(plan, rows, ordinal, enrichment, visit_id):
     return limited, enrichment[:free - len(records)], fresh
 
 
-def fit_primary(rows, plan, supplementary_count):
-    """Keep the fixed panel and original teaching prefix before presentation shuffle."""
+def fit_primary(rows, plan, supplementary_count, *, preserve_row_id=None):
+    """Keep the panel, teaching prefix, and verified exact overlap within budget."""
     if not supplementary_count:
         return rows
     required = primary_ids(rows, plan)
+    if preserve_row_id is not None and any(row["id"] == preserve_row_id for row in rows):
+        required.add(preserve_row_id)
     remaining = len(rows) - supplementary_count - len(required)
     if remaining < 0:
         return ()  # Caller rejects an inconsistent packet before dispatch.

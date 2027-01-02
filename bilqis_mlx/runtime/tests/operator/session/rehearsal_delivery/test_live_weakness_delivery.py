@@ -107,3 +107,44 @@ class LiveWeaknessDeliveryTests(TestCase):
                 {"outcome_sha256": "f" * 64}, learning_summary=None)
         self.assertEqual(records, ("strict",))
         self.assertIs(derive.call_args.args[3], receipt)
+
+
+    def test_exact_miss_overlap_survives_actual_budget_and_packet(self):
+        from bilqis_mlx.runtime.bamf_operator.session_parts.lesson_budget import budget_plan
+        from bilqis_mlx.runtime.bamf_operator.session_parts.rehearsal import (
+            RehearsalPlan, materialize_rehearsal_rows,
+        )
+        from bilqis_mlx.runtime.bamf_operator.source_prefetch import (
+            prepare_priority_source_packet, priority_source_request,
+        )
+        from bilqis_mlx.runtime.source_execution import source_content_digest
+        from bilqis_mlx.runtime.source_prefetch import thaw_source_packet
+        from bilqis_mlx.runtime.tests.operator.source_prefetch.test_bamf_source_prefetch import _fixture
+
+        selection, context, parent = _fixture("B.NOT")
+        offer = selection.offer
+        rows = tuple(_row(str(i)) for i in range(32))
+        offer.rows = lambda: rows
+        offer.source_each = len(rows)
+        offer.source_authority.content_sha256 = source_content_digest(rows)
+        miss = {"case_id": "25", "exact_miss_sha256": "e" * 64}
+        plan = RehearsalPlan("B.NOT", "B", (), (), (),
+                             "a" * 64, "b" * 64, "c" * 64, "d" * 64,
+                             exact_miss=miss, taught_reference=(0, 6, "", rows[-6:], None))
+        # The overlap is outside the usual fitted prefix when 12 supplements
+        # are delivered, even though the last six taught-panel rows are pinned.
+        supplements = tuple(_row("e" + str(i), "A.EDGE") for i in range(12))
+        limited, enrichment, _ = budget_plan(plan, rows, 1, supplements, "visit")
+        self.assertEqual(len(enrichment), 12)
+        with patch("bilqis_mlx.runtime.exact_miss_replay.materialize_exact_miss",
+                   return_value=(rows[25], NS(), {})):
+            rehearsal = materialize_rehearsal_rows(context, limited, 1, reserved_rows=rows)
+        self.assertEqual(rehearsal.exact_replay_unavailable_reason,
+                         "BAMF_EXACT_MISS_REPLAY_ALREADY_IN_LESSON")
+        request = priority_source_request(selection, context, parent, 1,
+            enrichment_rows=enrichment, rehearsal_plan=plan, rehearsal=rehearsal, bounded=True)
+        packet = thaw_source_packet(prepare_priority_source_packet(request))
+        self.assertEqual(len(packet["fresh"]) + len(packet["teaching_enrichment_rows"]), 32)
+        self.assertIn(rows[25], packet["fresh"])
+        self.assertEqual(packet["exact_replay"], [])
+        self.assertTrue(all(row in packet["fresh"] for row in rows[:6] + rows[-6:]))

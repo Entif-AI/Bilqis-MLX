@@ -87,3 +87,19 @@ def test_shuffled_composite_lane_bounds_the_delivered_packet(monkeypatch):
         assert all(r in lesson.direct for r in rows[:6] + rows[-8:])
         assert len(lesson.preservation) == 8
     assert not any(r in second.preservation for r in first.preservation)
+
+
+def test_verified_overlap_uses_reserved_exact_slot_without_displacing_panel():
+    rows = tuple({"id": str(i)} for i in range(32))
+    plan = Plan(exact_miss={"id": "miss"}, taught_reference=(0, 6, "", rows[-6:]))
+    limited, enrichment, fresh = budget_plan(plan, rows, 3, (), "visit")
+    assert limited.exact_miss is plan.exact_miss
+    actual = (len(limited.prior_capability_ids) + len(limited.retention_support_capability_ids)
+              + len(limited.weakness_records) + len(enrichment) + int(fresh)
+              + int(bool(limited.enrolled_support)))
+    direct = fit_primary(rows, plan, actual, preserve_row_id="24")
+    assert len(direct) + actual == 32
+    assert all(row in direct for row in (*rows[:6], rows[24], *rows[-6:]))
+    assert len({row["id"] for row in direct}) == len(direct)
+    assert fit_primary(rows, plan, actual, preserve_row_id="31") == fit_primary(rows, plan, actual)
+    assert fit_primary(rows, plan, actual, preserve_row_id="outside-primary") == fit_primary(rows, plan, actual)

@@ -227,6 +227,29 @@ def test_exact_replay_does_not_duplicate_a_reserved_primary_lesson_row():
     assert rows.exact_replay_unavailable_reason == (
         "BAMF_EXACT_MISS_REPLAY_ALREADY_IN_LESSON")
     assert rows.exact_replay_selected_sha256 == "e" * 64
+    assert rows.exact_replay_overlap == (row["id"], source_content_digest((row,)))
+
+
+@pytest.mark.parametrize("change", (
+    {"gold": False}, {"source_family_id": "other-family"},
+    {"episode_id": "other-episode"}, {"tokens": [2, 1]},
+))
+def test_exact_replay_same_id_is_not_already_in_lesson_when_source_differs(change):
+    plan = RehearsalPlan(
+        "Z.C2", "GENERATED-ZETA", (), (), (),
+        "a" * 64, "c" * 64, "d" * 64, "b" * 64,
+        exact_miss={"exact_miss_sha256": "e" * 64})
+    row = {"id": "same-row", "capability": "Z.C2", "gold": True,
+           "source_family_id": "family", "episode_id": "episode", "tokens": [1, 2]}
+    with patch(
+            "bilqis_mlx.runtime.exact_miss_replay.materialize_exact_miss",
+            return_value=(row, NS(), {"row_id": row["id"]})):
+        rows = materialize_rehearsal_rows(
+            _BoundSourceContext(), plan, 1, reserved_rows=({**row, **change},))
+    assert rows.exact_replay == ()
+    assert rows.exact_replay_unavailable_reason == "BAMF_EXACT_MISS_REPLAY_OVERLAP_DRIFT"
+    assert rows.exact_replay_overlap is None
+    assert rows.exact_replay_selected_sha256 == "e" * 64
 
 
 def test_active_support_rotates_source_rows_within_one_enrollment():
@@ -319,7 +342,7 @@ def test_reference_panel_does_not_expand_rehearsal():
 
 
 def test_unavailable_weakness_skips_only_that_optional_row(caplog):
-    from bilqis_mlx.runtime.bamf_operator.session_parts import rehearsal
+    from bilqis_mlx.runtime.bamf_operator.session_parts import rehearsal_materialization as rehearsal
     plan = RehearsalPlan(
         "B.COMPOSITE", "B", ("A.EDGE",), ("B.NOT",),
         ({"weakness_class": "rare"}, {"weakness_class": "available"}),
