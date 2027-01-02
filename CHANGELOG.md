@@ -2,6 +2,19 @@
 
 All new releases use [Semantic Versioning](https://semver.org/) and Conventional Commit subjects. Dates refer to the tagged source release, not to any claim that a neural student has qualified new capabilities.
 
+## [1.9.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.8.0...v1.9.0) (2027-01-02)
+
+
+### Features
+
+* **diagnostics:** attribute first native B.NOT optimizer step ([#1826](https://github.com/Entif-AI/Bilqis-MLX/issues/1826)) ([63d3ee7](https://github.com/Entif-AI/Bilqis-MLX/commit/63d3ee7b057daf314d1d3ef83a4fc1789789ce6f))
+
+
+### Bug Fixes
+
+* **rehearsal:** preserve selected exact misses through lesson fitting ([#1822](https://github.com/Entif-AI/Bilqis-MLX/issues/1822)) ([b5247cc](https://github.com/Entif-AI/Bilqis-MLX/commit/b5247cc30974ef21313d6a0f2982dd4a8c0c36f4))
+* **teacher:** preserve bespoke locality through checkpoint cooldown ([#1825](https://github.com/Entif-AI/Bilqis-MLX/issues/1825)) ([0b1d175](https://github.com/Entif-AI/Bilqis-MLX/commit/0b1d17506f9ca27e5443c03063ca8d93a69bee37))
+
 ## [1.8.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.7.0...v1.8.0) (2027-01-02)
 
 
