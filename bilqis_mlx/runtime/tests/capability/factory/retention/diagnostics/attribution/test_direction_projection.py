@@ -72,12 +72,51 @@ def test_refuses_before_autodiff_if_headroom_unavailable(monkeypatch):
             {"x": mx.array(True)}, AdamWHyperparameters(.001,(.9,.99),1e-8,0.), {"x":False}, {"x":(True,())})
 
 
-def test_projection_batch_preserves_deadline_after_materialization(monkeypatch):
-    times = iter((0.0, numerics.MAX_PROBE_SECONDS + 1.0))
-    monkeypatch.setattr(numerics.time, "monotonic", lambda: next(times))
-    row = mx.array([0.] * len(numerics.DIRECTIONS))
+def test_exact_deadline_refuses_before_native_materialization(monkeypatch):
+    assert numerics.MAX_PROBE_SECONDS == 30.0
+    monkeypatch.setattr(numerics, "time", NS(monotonic=lambda: 30.0))
+    monkeypatch.setattr(mx, "stack", lambda *_: pytest.fail("expired budget began native work"))
     with pytest.raises(numerics.Unavailable, match="diagnostic_time_budget"):
-        numerics._read_projection_batch([row], 0.0)
+        numerics._read_projection_batch([mx.array([0.])], 0.0)
+
+
+@pytest.mark.parametrize("after,allowed", [(29.999, True), (30.0, False), (30.001, False)])
+def test_projection_batch_preserves_deadline_after_materialization(monkeypatch, after, allowed):
+    times = iter((0.0, after))
+    monkeypatch.setattr(numerics, "time", NS(monotonic=lambda: next(times)))
+    row = mx.array([1.] * len(numerics.DIRECTIONS))
+    if allowed:
+        assert numerics._read_projection_batch([row], 0.0) == [[1.] * len(numerics.DIRECTIONS)]
+    else:
+        with pytest.raises(numerics.Unavailable, match="diagnostic_time_budget"):
+            numerics._read_projection_batch([row], 0.0)
+
+
+def test_native_reverse_expiry_does_not_return_partial_rows(monkeypatch):
+    monkeypatch.setattr(numerics, "_headroom", lambda *_: {"physical_footprint_bytes": 1, "mlx_active_bytes": 1,
+                         "estimated_extra_bytes": 1, "warning_bytes": 2})
+    clock = NS(now=0.0)
+    monkeypatch.setattr(numerics, "time", NS(monotonic=lambda: clock.now))
+    hp = AdamWHyperparameters(.01, (.9, .95), 1e-8, .03)
+    p, m, v = ({"x": mx.array([value])} for value in (1., .3, .2))
+    count = {"x": mx.array(2, dtype=mx.uint64)}
+    g, mask = {"x": mx.array([.1])}, {"x": mx.array(True)}
+    native = adamw_leaf_update(p["x"], m["x"], v["x"], count["x"], g["x"], mask["x"],
+                learning_rate=hp.learning_rate, betas=hp.betas, eps=hp.eps, weight_decay=hp.weight_decay)
+    before, after = NS(parameters=p, m=m, v=v, update_counts=count), NS(parameters={"x": native[0]})
+    calls = []
+    def first(tree):
+        calls.append("first")
+        return tree["x"]
+    def expires_during_reverse(tree):
+        calls.append("second")
+        clock.now = 30.0
+        return tree["x"] * 2
+    partitions = (numerics.ProjectionPartition((0,), first), numerics.ProjectionPartition((1,), expires_during_reverse))
+    with pytest.raises(numerics.Unavailable, match="diagnostic_time_budget"):
+        numerics.project_margins(None, [1., 2.], NS(estimated_peak_bytes=128, resident_bytes=64),
+                                  before, after, g, mask, hp, {"x":True}, {"x":(True,())}, partitions=partitions)
+    assert calls == ["first", "second"]
 
 
 def test_native_partition_cannot_duplicate_or_omit_case():

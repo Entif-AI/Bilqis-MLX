@@ -23,6 +23,8 @@ from bilqis_mlx.runtime.factory_complete_solver import factory_complete_solver, 
 from bilqis_mlx.runtime.factory_candidate_components import _resource_plan
 from bilqis_mlx.runtime.factory_candidate_microbatch import execute_factory_logical_batch
 from bilqis_mlx.runtime.learning_step_attribution.scope import Attribution
+from bilqis_mlx.runtime.learning_step_attribution.numerics import MAX_PROBE_SECONDS
+from bilqis_mlx.runtime.tests.capability.factory.retention.diagnostics.attribution.clock_fixture import native_probe_clock
 from bilqis_mlx.learning._atlas_candidate.transaction import _begin_learning_first_candidate
 from bilqis_mlx.learning._atlas_candidate.step import learning_first_candidate_step
 from bilqis_mlx.runtime.tests.batch.factory import factory_training_bridge_support as support
@@ -97,11 +99,7 @@ class NativeAttributionFixture(support.FactoryTrainingBridgeFixture):
                         self.candidate.optimizer_hyperparameters, primary_delivery=primary,
                         training_source_coordinates=coordinates, spec=self.candidate.topology,
                         extents=self.candidate.extents, max_norm=1.0)
-                attempt.attribution = None
-                started=time.monotonic(); baseline=update(); baseline_seconds=time.monotonic()-started
-                attempt.attribution = probe
-                started=time.monotonic(); observed=update(); actual_seconds=time.monotonic()-started
-                self.assertIsNotNone(probe.result, probe.reason)
+                baseline, observed, clock_mode = self._observe_test_step(attempt, probe, update)
                 self.assertEqual(len(probe.result["rows"]), 6)
                 self.assertLess(probe.result["projection_materializations"],
                                 6 * probe.result["participating_parameter_count"])
@@ -112,9 +110,28 @@ class NativeAttributionFixture(support.FactoryTrainingBridgeFixture):
                 self.assertEqual(probe.routes, ())
                 self.assertIsNone(probe.parameters)
                 self._assert_joined_receipt(cache, cases, cohort, instruments, assessment, observed)
-                print(f"NATIVE_BNOT_ATTRIBUTION_OVERHEAD baseline_step={baseline_seconds:.6f}s observed_step={actual_seconds:.6f}s probe={probe.result['wall_seconds']:.6f}s peak_footprint_samples={probe.result['physical_footprint_max_bytes']} "
-                      f"reverse={probe.result['reverse_wall_seconds']:.6f}s projection={probe.result['projection_wall_seconds']:.6f}s "
+                print(f"NATIVE_BNOT_ATTRIBUTION_WITNESS clock={clock_mode} budget_clock_elapsed={probe.result['wall_seconds']:.6f}s "
+                      f"peak_footprint_samples={probe.result['physical_footprint_max_bytes']} "
                       f"reads={probe.result['projection_materializations']} partitions={probe.result['actual_evaluation_partition_count']}")
+
+    def _observe_test_step(self, attempt, probe, update):
+        attempt.attribution = None
+        started=time.monotonic(); baseline=update(); baseline_seconds=time.monotonic()-started
+        attempt.attribution = probe
+        # Numerical parity is independent of host scheduling speed. The
+        # same full witness can additionally use the real production
+        # clock on a qualified local machine; no production flag.
+        real_clock = os.environ.get("BILQIS_TEST_NATIVE_ATTRIBUTION_REAL_CLOCK") == "1"
+        with native_probe_clock(real_clock=real_clock) as elapsed:
+            started=time.monotonic(); observed=update(); actual_seconds=time.monotonic()-started
+        clock_mode = "real" if real_clock else "controlled"
+        print(f"NATIVE_BNOT_ATTRIBUTION_TIMING clock={clock_mode} "
+              f"actual_probe={elapsed['probe']:.6f}s actual_reverse={elapsed['reverse']:.6f}s "
+              f"actual_projection={elapsed['projection']:.6f}s "
+              f"baseline_step={baseline_seconds:.6f}s observed_step={actual_seconds:.6f}s")
+        self.assertIsNotNone(probe.result, probe.reason)
+        self.assertLess(probe.result["wall_seconds"], MAX_PROBE_SECONDS)
+        return baseline, observed, clock_mode
 
     def _assert_joined_receipt(self, cache, cases, cohort, instruments, assessment, observed):
         # Actual native same-step candidate assessment, with no retained
