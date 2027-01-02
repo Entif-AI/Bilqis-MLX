@@ -24,6 +24,155 @@ All new releases use [Semantic Versioning](https://semver.org/) and Conventional
 * **ci:** reuse exact native source proofs ([#1806](https://github.com/Entif-AI/Bilqis-MLX/issues/1806)) ([#1814](https://github.com/Entif-AI/Bilqis-MLX/issues/1814)) ([f127155](https://github.com/Entif-AI/Bilqis-MLX/commit/f127155f1358a8fe76a6eb64fd6353f5ba6b4c7b))
 * **trainer:** index causal route dependencies once ([#1784](https://github.com/Entif-AI/Bilqis-MLX/issues/1784)) ([3e39f7f](https://github.com/Entif-AI/Bilqis-MLX/commit/3e39f7fb6283650445b2048156e5c3b69f1b27af))
 
+<!-- release-history:pr:1784:start -->
+### PR #1784 constituent commit inventory
+
+Release Please summarized PR #1784 as [`3e39f7f`](https://github.com/Entif-AI/Bilqis-MLX/commit/3e39f7fb6283650445b2048156e5c3b69f1b27af). This generated inventory preserves **4 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **2 source commits and 2 internal merge commits**.
+
+<details>
+<summary>2 source commits (newest-first PR order)</summary>
+
+- [`5406476d18`](https://github.com/Entif-AI/Bilqis-MLX/commit/5406476d18aa9586130031a1834891ebbdeeaef4) test(trainer): compartmentalize native microbatch proofs (#1704)
+- [`82e013d4de`](https://github.com/Entif-AI/Bilqis-MLX/commit/82e013d4dead01d8ccbb95820a11a3cc4d9be3e7) perf(trainer): index causal route dependencies once
+
+</details>
+
+<details>
+<summary>2 internal merge commits (newest-first PR order)</summary>
+
+- [`06955fdf05`](https://github.com/Entif-AI/Bilqis-MLX/commit/06955fdf059239fbfe95ead893666bdb4612b494) Merge branch 'main' into codex/sheba-1704-route-dependency-index-20261231
+- [`20e90c35eb`](https://github.com/Entif-AI/Bilqis-MLX/commit/20e90c35eb254e6132c40e0206d4d29edc526178) Merge branch 'main' into codex/sheba-1704-route-dependency-index-20261231
+
+</details>
+
+<!-- release-history:pr:1784:end -->
+
+<!-- release-history:pr:1801:start -->
+### PR #1801 constituent commit inventory
+
+Release Please summarized PR #1801 as [`b1004b6`](https://github.com/Entif-AI/Bilqis-MLX/commit/b1004b69af5d176e98ac9aae90fe2ee221fd7889). This generated inventory preserves **4 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **4 source commits**.
+
+<details>
+<summary>4 source commits (newest-first PR order)</summary>
+
+- [`51221cfec9`](https://github.com/Entif-AI/Bilqis-MLX/commit/51221cfec96081ed35ffe758108bb793e322608d) fix(custody): isolate protected-peer fixture authority (#1776)
+- [`f75afeca2c`](https://github.com/Entif-AI/Bilqis-MLX/commit/f75afeca2c0bf1cd3f47f3f280ee873b1eca040b) fix(custody): confine live study runtime to canonical target (#1776)
+- [`d4dd92451f`](https://github.com/Entif-AI/Bilqis-MLX/commit/d4dd92451f8ae6b90f3bfb3bd4061effd593e415) fix(research): bind study steps to owner-issued target scope (#1776)
+- [`362329fd0a`](https://github.com/Entif-AI/Bilqis-MLX/commit/362329fd0ab1b1a2c0ba43e3cb89a45aab2c8af7) feat(research): qualify reusable nonpublishing candidate study (#1776)
+
+</details>
+
+<!-- release-history:pr:1801:end -->
+
+<!-- release-history:pr:1804:start -->
+### PR #1804 constituent commit inventory
+
+Release Please summarized PR #1804 as [`764ead2`](https://github.com/Entif-AI/Bilqis-MLX/commit/764ead22966917c3d223bf0c7c17f28467a49810). This generated inventory preserves **8 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **8 source commits**.
+
+<details>
+<summary>8 source commits (newest-first PR order)</summary>
+
+- [`707ed4e813`](https://github.com/Entif-AI/Bilqis-MLX/commit/707ed4e813157d8bbae69515b1caa34cfddb62ed) test(custody): use typed fixture assertion for exact rate (#1776)
+- [`4981516a46`](https://github.com/Entif-AI/Bilqis-MLX/commit/4981516a46fe370f634e9a4ef4f434617ac01a12) fix(test): stabilize native protected-peer structural witness (#1776)
+- [`0f2e181842`](https://github.com/Entif-AI/Bilqis-MLX/commit/0f2e181842c6086e5b1d1eb34f24542ed00007d2) chore(custody): integrate original perfect-skip source profile (#1773)
+- [`50bd98337a`](https://github.com/Entif-AI/Bilqis-MLX/commit/50bd98337aa8810f213943d49a359509db39ce74) feat(custody): qualify original perfect-skip source receipts (#1773)
+- [`779a15e225`](https://github.com/Entif-AI/Bilqis-MLX/commit/779a15e225b646c30295539b00d185213bc0adda) chore(custody): integrate exact-miss source profile (#1773)
+- [`06e1f422d5`](https://github.com/Entif-AI/Bilqis-MLX/commit/06e1f422d5300a51966ebe81f666b6311486854e) feat(custody): qualify native exact-miss clone history (#1773)
+- [`ccedcb640f`](https://github.com/Entif-AI/Bilqis-MLX/commit/ccedcb640f38e0a8303f71203e6166afe15b1e28) chore(ci): reconcile normal-stop witness with current main (#1773)
+- [`fd81434fc0`](https://github.com/Entif-AI/Bilqis-MLX/commit/fd81434fc0b41bbaeb3555f6298fb96ce8adfa77) feat(custody): qualify native normal-stop clone observations (#1773)
+
+</details>
+
+<!-- release-history:pr:1804:end -->
+
+<!-- release-history:pr:1808:start -->
+### PR #1808 constituent commit inventory
+
+Release Please summarized PR #1808 as [`b566ac2`](https://github.com/Entif-AI/Bilqis-MLX/commit/b566ac20a7854d1da88f8307dd73f192587d117e). This generated inventory preserves **23 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **23 source commits**.
+
+<details>
+<summary>23 source commits (newest-first PR order)</summary>
+
+- [`7efcdee27c`](https://github.com/Entif-AI/Bilqis-MLX/commit/7efcdee27ca5d860e3c7f131ede29a2bbb74cf2f) chore(ci): reconcile integrated native source history (#1806)
+- [`e3b9799b2e`](https://github.com/Entif-AI/Bilqis-MLX/commit/e3b9799b2ee0cf1c24bbfae348a41019d363bdf1) docs(ci): record measured heavy owner receipt qualification (#1806)
+- [`4e33f52293`](https://github.com/Entif-AI/Bilqis-MLX/commit/4e33f52293111beb48014d12088b0073978e3334) feat(ci): run native study in one independent required job (#1806)
+- [`771e31ba6a`](https://github.com/Entif-AI/Bilqis-MLX/commit/771e31ba6a4575882df5875bebf898c70967f571) feat(ci): qualify guarded frontier builder and native timing diagnostics (#1806)
+- [`d0bcb23301`](https://github.com/Entif-AI/Bilqis-MLX/commit/d0bcb2330105c1a2dc5476a12974b1c438e8ef60) test(ci): distinguish historic broken links from omitted aliases (#1806)
+- [`a9db5d4d2f`](https://github.com/Entif-AI/Bilqis-MLX/commit/a9db5d4d2f165e8eeb3838dc4aefbbbbed108e67) fix(ci): preserve preexisting dangling source links in scoped views (#1806)
+- [`4bc0198480`](https://github.com/Entif-AI/Bilqis-MLX/commit/4bc0198480e349863c592a5890542d7c32365cd3) feat(ci): isolate mounted and journey verification owners (#1806)
+- [`36ae38edcf`](https://github.com/Entif-AI/Bilqis-MLX/commit/36ae38edcf13c3e70a18df026b7bb26891d0df72) feat(ci): define confined native owner source boundaries (#1806)
+- [`2335355c41`](https://github.com/Entif-AI/Bilqis-MLX/commit/2335355c419c9409f5716ad952ee11cecdbb144d) chore(ci): integrate clone-source verification targets (#1806)
+- [`707ed4e813`](https://github.com/Entif-AI/Bilqis-MLX/commit/707ed4e813157d8bbae69515b1caa34cfddb62ed) test(custody): use typed fixture assertion for exact rate (#1776)
+- [`4981516a46`](https://github.com/Entif-AI/Bilqis-MLX/commit/4981516a46fe370f634e9a4ef4f434617ac01a12) fix(test): stabilize native protected-peer structural witness (#1776)
+- [`0f2e181842`](https://github.com/Entif-AI/Bilqis-MLX/commit/0f2e181842c6086e5b1d1eb34f24542ed00007d2) chore(custody): integrate original perfect-skip source profile (#1773)
+- [`50bd98337a`](https://github.com/Entif-AI/Bilqis-MLX/commit/50bd98337aa8810f213943d49a359509db39ce74) feat(custody): qualify original perfect-skip source receipts (#1773)
+- [`779a15e225`](https://github.com/Entif-AI/Bilqis-MLX/commit/779a15e225b646c30295539b00d185213bc0adda) chore(custody): integrate exact-miss source profile (#1773)
+- [`06e1f422d5`](https://github.com/Entif-AI/Bilqis-MLX/commit/06e1f422d5300a51966ebe81f666b6311486854e) feat(custody): qualify native exact-miss clone history (#1773)
+- [`ccedcb640f`](https://github.com/Entif-AI/Bilqis-MLX/commit/ccedcb640f38e0a8303f71203e6166afe15b1e28) chore(ci): reconcile normal-stop witness with current main (#1773)
+- [`fd81434fc0`](https://github.com/Entif-AI/Bilqis-MLX/commit/fd81434fc0b41bbaeb3555f6298fb96ce8adfa77) feat(custody): qualify native normal-stop clone observations (#1773)
+- [`39ad88d8b6`](https://github.com/Entif-AI/Bilqis-MLX/commit/39ad88d8b6924b7b521a476781275b6c1c27466b) test(ci): prove safety fallback and measured local reuse (#1806)
+- [`3d63964f42`](https://github.com/Entif-AI/Bilqis-MLX/commit/3d63964f4221544369050b42d967c7775988ad02) fix(ci): allow exact editable metadata lookup within safety scope (#1806)
+- [`024751f5a1`](https://github.com/Entif-AI/Bilqis-MLX/commit/024751f5a1e547ff65215b99c96a8c38aaa49d37) fix(ci): refuse default-path discovery and identify scope violations (#1806)
+- [`6cbdebee43`](https://github.com/Entif-AI/Bilqis-MLX/commit/6cbdebee4320db075dd01d70abc15dc46e1fb467) fix(ci): qualify directory-descriptor discovery in safety scope (#1806)
+- [`b6aaa797ee`](https://github.com/Entif-AI/Bilqis-MLX/commit/b6aaa797ee269d751abdf9fdc5ddee178c4545e9) fix(ci): harden native source and result receipt boundaries (#1806)
+- [`889ccd01a7`](https://github.com/Entif-AI/Bilqis-MLX/commit/889ccd01a748972e8e0d0c476fa22978a30a0ff7) feat(ci): qualify independent native verification receipts (#1806)
+
+</details>
+
+<!-- release-history:pr:1808:end -->
+
+<!-- release-history:pr:1814:start -->
+### PR #1814 constituent commit inventory
+
+Release Please summarized PR #1814 as [`f127155`](https://github.com/Entif-AI/Bilqis-MLX/commit/f127155f1358a8fe76a6eb64fd6353f5ba6b4c7b). This generated inventory preserves **6 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **6 source commits**.
+
+<details>
+<summary>6 source commits (newest-first PR order)</summary>
+
+- [`dae6203487`](https://github.com/Entif-AI/Bilqis-MLX/commit/dae62034871ec5ca71ac04fe5b8f2f951c1307ec) test(atlas): preserve native replay for real journey sources (#1813)
+- [`b8377eb00f`](https://github.com/Entif-AI/Bilqis-MLX/commit/b8377eb00fa9f08b6710dc1c21d6eb572acaafec) test(atlas): preserve fixture assertion contract (#1810)
+- [`53b326ba9b`](https://github.com/Entif-AI/Bilqis-MLX/commit/53b326ba9b066f72d3dd7492c30b84a19fae156a) perf(atlas): reuse exact projection-local source proof (#1813)
+- [`f56aacc3c6`](https://github.com/Entif-AI/Bilqis-MLX/commit/f56aacc3c639653cff139c94a17fa0c81984f241) perf(ci): omit unused detached C08 fixture setup (#1812)
+- [`7617e59698`](https://github.com/Entif-AI/Bilqis-MLX/commit/7617e59698f0d2f52af39bb49bb95c968bf0f985) perf(atlas): reuse exact A06 owner snapshot (#1810)
+- [`0b56c63685`](https://github.com/Entif-AI/Bilqis-MLX/commit/0b56c63685fe1b3b5c4263e03b2d77f7126b6d47) perf(study): retain exact live numerical source proof (#1809)
+
+</details>
+
+<!-- release-history:pr:1814:end -->
+
+<!-- release-history:pr:1818:start -->
+### PR #1818 constituent commit inventory
+
+Release Please summarized PR #1818 as [`c54b8be`](https://github.com/Entif-AI/Bilqis-MLX/commit/c54b8be427a686a73ec248f6b0760e7b465a69c0). This generated inventory preserves **3 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **3 source commits**.
+
+<details>
+<summary>3 source commits (newest-first PR order)</summary>
+
+- [`2b68fd0e1b`](https://github.com/Entif-AI/Bilqis-MLX/commit/2b68fd0e1b3c565e04538a447d8864d344e325eb) fix(semantics): retain one canonical mapping error owner (#1816)
+- [`fa12f0b417`](https://github.com/Entif-AI/Bilqis-MLX/commit/fa12f0b41782d7c7f82297512931be5bd6bfa27a) perf(ci): reduce repeated canonical and study fixture work (#1816)
+- [`14d357575a`](https://github.com/Entif-AI/Bilqis-MLX/commit/14d357575a89b84e1dee7e2ca2a98b31f079ef3b) perf(study): derive exact dual raw-v2 identity once (#1815)
+
+</details>
+
+<!-- release-history:pr:1818:end -->
+
+<!-- release-history:pr:1820:start -->
+### PR #1820 constituent commit inventory
+
+Release Please summarized PR #1820 as [`6b4225a`](https://github.com/Entif-AI/Bilqis-MLX/commit/6b4225acc72e3cfe63c577ee16db0e1e1a26d0c2). This generated inventory preserves **5 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **5 source commits**.
+
+<details>
+<summary>5 source commits (newest-first PR order)</summary>
+
+- [`be339b22b7`](https://github.com/Entif-AI/Bilqis-MLX/commit/be339b22b705b6f71bf6f575bd44ee1fa120dc6a) chore(custody): integrate accepted native verification proof optimizations (#1819)
+- [`7735458fc4`](https://github.com/Entif-AI/Bilqis-MLX/commit/7735458fc43990da139b85d85c65ccc594965561) test(custody): use canonical fixture source paths (#1819)
+- [`0fa45a4a39`](https://github.com/Entif-AI/Bilqis-MLX/commit/0fa45a4a3907049450d7cb95f3e195ceabba56ee) fix(custody): name original cadence path bounds (#1819)
+- [`b4eb4d1c13`](https://github.com/Entif-AI/Bilqis-MLX/commit/b4eb4d1c13fdcb3095e8c2cd78357afd7af1c5c8) docs(custody): isolate original cadence source guidance
+- [`be933a5713`](https://github.com/Entif-AI/Bilqis-MLX/commit/be933a5713d0f447e72aabfc673dc4d7d39a3d25) feat(custody): authenticate original genesis cadence source (#1819)
+
+</details>
+
+<!-- release-history:pr:1820:end -->
 ## [1.7.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.3...v1.7.0) (2027-01-01)
 
 
