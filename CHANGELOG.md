@@ -2,6 +2,34 @@
 
 All new releases use [Semantic Versioning](https://semver.org/) and Conventional Commit subjects. Dates refer to the tagged source release, not to any claim that a neural student has qualified new capabilities.
 
+## [1.9.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.8.0...v1.9.0) (2027-01-02)
+
+
+### Features
+
+* **diagnostics:** attribute first native B.NOT optimizer step ([#1826](https://github.com/Entif-AI/Bilqis-MLX/issues/1826)) ([63d3ee7](https://github.com/Entif-AI/Bilqis-MLX/commit/63d3ee7b057daf314d1d3ef83a4fc1789789ce6f))
+
+
+### Bug Fixes
+
+* **rehearsal:** preserve selected exact misses through lesson fitting ([#1822](https://github.com/Entif-AI/Bilqis-MLX/issues/1822)) ([b5247cc](https://github.com/Entif-AI/Bilqis-MLX/commit/b5247cc30974ef21313d6a0f2982dd4a8c0c36f4))
+* **teacher:** preserve bespoke locality through checkpoint cooldown ([#1825](https://github.com/Entif-AI/Bilqis-MLX/issues/1825)) ([0b1d175](https://github.com/Entif-AI/Bilqis-MLX/commit/0b1d17506f9ca27e5443c03063ca8d93a69bee37))
+
+<!-- release-history:pr:1826:start -->
+### PR #1826 constituent commit inventory
+
+Release Please summarized PR #1826 as [`63d3ee7`](https://github.com/Entif-AI/Bilqis-MLX/commit/63d3ee7b057daf314d1d3ef83a4fc1789789ce6f). This generated inventory preserves **3 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **3 source commits**.
+
+<details>
+<summary>3 source commits (newest-first PR order)</summary>
+
+- [`774f7c4b19`](https://github.com/Entif-AI/Bilqis-MLX/commit/774f7c4b192e0f1cfe69d71b471863e4770e8607) fix(diagnostics): batch native attribution projections
+- [`b3a5b9e8df`](https://github.com/Entif-AI/Bilqis-MLX/commit/b3a5b9e8df3234cf7d6c3ceb97d9c050b4e4e7d7) fix(diagnostics): type attribution refusal contracts
+- [`0e762b304a`](https://github.com/Entif-AI/Bilqis-MLX/commit/0e762b304a00235f10717d419cbbb3f1f028bcf0) feat(diagnostics): attribute first native B.NOT optimizer step
+
+</details>
+
+<!-- release-history:pr:1826:end -->
 ## [1.8.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.7.0...v1.8.0) (2027-01-02)
 
 
