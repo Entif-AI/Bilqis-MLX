@@ -2,6 +2,28 @@
 
 All new releases use [Semantic Versioning](https://semver.org/) and Conventional Commit subjects. Dates refer to the tagged source release, not to any claim that a neural student has qualified new capabilities.
 
+## [1.8.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.7.0...v1.8.0) (2027-01-02)
+
+
+### Features
+
+* **custody:** authenticate original genesis cadence source ([#1820](https://github.com/Entif-AI/Bilqis-MLX/issues/1820)) ([6b4225a](https://github.com/Entif-AI/Bilqis-MLX/commit/6b4225acc72e3cfe63c577ee16db0e1e1a26d0c2))
+* **custody:** integrate native clone source history profiles ([#1773](https://github.com/Entif-AI/Bilqis-MLX/issues/1773)) ([#1804](https://github.com/Entif-AI/Bilqis-MLX/issues/1804)) ([764ead2](https://github.com/Entif-AI/Bilqis-MLX/commit/764ead22966917c3d223bf0c7c17f28467a49810))
+* **research:** qualify reusable nonpublishing candidate study ([#1776](https://github.com/Entif-AI/Bilqis-MLX/issues/1776)) ([#1801](https://github.com/Entif-AI/Bilqis-MLX/issues/1801)) ([b1004b6](https://github.com/Entif-AI/Bilqis-MLX/commit/b1004b69af5d176e98ac9aae90fe2ee221fd7889))
+
+
+### Bug Fixes
+
+* **ci:** isolate independent cold semantic workflow runs ([#1798](https://github.com/Entif-AI/Bilqis-MLX/issues/1798)) ([#1800](https://github.com/Entif-AI/Bilqis-MLX/issues/1800)) ([55ac418](https://github.com/Entif-AI/Bilqis-MLX/commit/55ac4187e16d0880f18aadbe82b701c26e85bd79))
+
+
+### Performance Improvements
+
+* **ci:** isolate heavy native verification owners ([#1806](https://github.com/Entif-AI/Bilqis-MLX/issues/1806)) ([#1808](https://github.com/Entif-AI/Bilqis-MLX/issues/1808)) ([b566ac2](https://github.com/Entif-AI/Bilqis-MLX/commit/b566ac20a7854d1da88f8307dd73f192587d117e))
+* **ci:** reduce repeated native canonical and fixture work ([#1818](https://github.com/Entif-AI/Bilqis-MLX/issues/1818)) ([c54b8be](https://github.com/Entif-AI/Bilqis-MLX/commit/c54b8be427a686a73ec248f6b0760e7b465a69c0))
+* **ci:** reuse exact native source proofs ([#1806](https://github.com/Entif-AI/Bilqis-MLX/issues/1806)) ([#1814](https://github.com/Entif-AI/Bilqis-MLX/issues/1814)) ([f127155](https://github.com/Entif-AI/Bilqis-MLX/commit/f127155f1358a8fe76a6eb64fd6353f5ba6b4c7b))
+* **trainer:** index causal route dependencies once ([#1784](https://github.com/Entif-AI/Bilqis-MLX/issues/1784)) ([3e39f7f](https://github.com/Entif-AI/Bilqis-MLX/commit/3e39f7fb6283650445b2048156e5c3b69f1b27af))
+
 ## [1.7.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.6.3...v1.7.0) (2027-01-01)
 
 
