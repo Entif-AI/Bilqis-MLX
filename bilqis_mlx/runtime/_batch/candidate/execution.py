@@ -148,7 +148,8 @@ def _execute_training_and_admission(
     if learning_diagnostics.active():
         learning_diagnostics.begin_supervision(
             prepared.training_batch, resource_plan=resource_plan,
-            enabled=not strict and distributed_profile is None)
+            enabled=not strict and distributed_profile is None,
+            previous_steps=0 if candidate is None else candidate.update_steps)
     if len(prepared.compiled_rows) == 1:
         gradient, authority, targets = execute_factory_training_row(
             parameters, prepared.compiled_rows[0], source_context,

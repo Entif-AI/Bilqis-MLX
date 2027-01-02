@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from bilqis_mlx.runtime.operator_session import MAX_CANDIDATE_HORIZON
 from bilqis_mlx.runtime import learning_supervision_diagnostics as supervision
+from bilqis_mlx.runtime.learning_step_attribution import PROFILE as _ATTRIBUTION_PROFILE, session_hooks as attribution_hooks
 
 MAX_VISITS = 64
 MAX_CASES = 64
@@ -37,6 +38,8 @@ class _Session:
     visits: int = 0
     stream: object = None
     failed: bool = False
+    attribution_profile: object = None
+    attribution_used: bool = False
 
     def write(self, record):
         if self.failed or self.visits >= MAX_VISITS:
@@ -70,6 +73,9 @@ class _Attempt:
     pending_supervision: object = None
     supervision_steps: dict = field(default_factory=dict)
     finished: bool = False
+    attribution: object = None
+    attribution_unavailable: bool = False
+    attribution_evaluation_routes: list = field(default_factory=list)
 
 
 def _encoded(value):
@@ -83,6 +89,14 @@ def _bounded_line(record):
         line = _encoded({**record, "receipt_sha256": sha256(raw).hexdigest()}) + b"\n"
         if len(line) <= MAX_RECORD_BYTES:
             return line
+        attribution = record.get("step_attribution")
+        if attribution is not None:
+            if attribution.get("reason") == "omitted_receipt_bound":
+                record.pop("step_attribution")
+            else:
+                record["step_attribution"] = {"schema": _ATTRIBUTION_PROFILE.schema,
+                                              "status": "unavailable", "reason": "omitted_receipt_bound"}
+            continue
         details = record.get("supervision")
         if details is None:
             return None
@@ -108,7 +122,9 @@ def _bounded_line(record):
 @contextmanager
 def session(run_dir, *, enabled):
     """Own a separate process-session receipt file; disabled does no I/O."""
-    owner = _Session(Path(run_dir).expanduser().absolute()) if enabled else None
+    owner = (_Session(Path(run_dir).expanduser().absolute(),
+                      attribution_profile=(_ATTRIBUTION_PROFILE if os.environ.get(_ATTRIBUTION_PROFILE.flag) == "1" else None))
+             if enabled else None)
     token = _SESSION.set(owner)
     try:
         yield
@@ -136,11 +152,12 @@ def active():
     return _ATTEMPT.get() is not None
 
 
-def begin_supervision(training_batch, *, resource_plan=None, enabled=True):
+def begin_supervision(training_batch, *, resource_plan=None, enabled=True, previous_steps=0):
     """Reset pending facts for each native dispatch, including capacity retries."""
     attempt = _ATTEMPT.get()
     if attempt is not None:
         attempt.pending_supervision = None
+        attribution_hooks.begin(attempt, training_batch, resource_plan, enabled=enabled, previous_steps=previous_steps)
         if enabled:
             try:
                 attempt.pending_supervision = supervision.BatchObservation(training_batch, resource_plan)
@@ -169,6 +186,8 @@ def observe_applied_rate(rate, previous_steps, completed_steps):
         pending = attempt.pending_supervision
         attempt.pending_supervision = None
         attempt.supervision_steps[completed_steps] = None if pending is None else pending.completed()
+        if attempt.attribution is not None:
+            attempt.attribution.complete(previous_steps=previous_steps, completed_steps=completed_steps, rate=rate)
 
 
 @contextmanager
@@ -281,6 +300,26 @@ def observe_target_pair(parent, candidate_assessment):
         attempt.pair = None
 
 
+def observe_reference_preflight(preflight):
+    attribution_hooks.reference_preflight(_SESSION.get(), _ATTEMPT.get(), preflight, _paired_margin, _binary)
+
+
+def attribution_pending():
+    return attribution_hooks.pending(_ATTEMPT.get())
+
+
+def attribution_evaluation_pending():
+    return attribution_hooks.evaluation_pending(_SESSION.get(), _ATTEMPT.get(), _TARGET.get())
+
+
+def capture_attribution_evaluation(parameters, items, make):
+    attribution_hooks.capture_evaluation(_SESSION.get(), _ATTEMPT.get(), _TARGET.get(), parameters, items, make)
+
+
+def observe_optimizer_attribution(*args):
+    attribution_hooks.observe_optimizer(_ATTEMPT.get(), *args)
+
+
 def finish(how):
     """Only a completed native candidate HOW can anchor a diagnostic receipt."""
     attempt, owner = _ATTEMPT.get(), _SESSION.get()
@@ -299,7 +338,11 @@ def finish(how):
                 panel is None or pair["case_ids"] != panel.get("case_ids")
                 or pair["cohort_sha256"] != panel.get("cohort_sha256")):
             pair = None
+        completed_supervision = supervision.summary(attempt.supervision_steps, panel,
+                                                    attempted_steps=how["attempted_steps"])
+        attribution = attribution_hooks.finish(attempt, how, pair, completed_supervision)
         owner.write({
+            **attribution,
             "schema": "bilqis.trainer.candidate-learning-diagnostics/v1",
             "outcome_sha256": how["outcome_sha256"], "attempt_id": how["attempt_id"],
             "teacher_visit": how["teacher_visit"], "retention_decision": decision,
@@ -307,8 +350,7 @@ def finish(how):
             "attempted_steps": how["attempted_steps"], "retained_steps": how["retained_steps"],
             "applied_rates": [item for item in sorted(attempt.rates, key=lambda item: item["step"])
                               if item["step"] <= how["attempted_steps"]], "pair": pair,
-            "supervision": supervision.summary(attempt.supervision_steps, panel,
-                                                attempted_steps=how["attempted_steps"]),
+            "supervision": completed_supervision,
             "margin_semantics": "direct_select_boolean_true_logit_minus_false_logit",
         })
     except _ERRORS:

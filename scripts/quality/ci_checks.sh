@@ -182,6 +182,7 @@ case "${1:-}" in
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_boolean_collapse.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_candidate_learning_diagnostics.py \
       bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/test_candidate_supervision_diagnostics.py \
+      bilqis_mlx/runtime/tests/capability/factory/retention/diagnostics/attribution \
       scripts/tests/tooling/native_verification/native_pytest_receipt_witness.py
     if [[ "${BILQIS_LOCAL_CI:-0}" == 1 ]]; then
       test_python -m bilqis_mlx.runtime.tests.batch.factory.training.native_microbatch_witness

@@ -1,0 +1,143 @@
+"""Bounded directional derivative of the actual native loss/AdamW step."""
+from __future__ import annotations
+
+import math
+import os
+import time
+
+import mlx.core as mx
+
+from bilqis_mlx.runtime.memory_safety import TrainerMemoryPolicy, process_memory_snapshot
+
+DIRECTIONS = ("clipped_descent", "actual_displacement", "current_first_moment",
+              "historical_first_moment", "weight_decay", "arithmetic_residual")
+MAX_PROBE_SECONDS = 30.0
+
+
+class Unavailable(ValueError):
+    """An optional numeric observation cannot meet its bounded contract."""
+
+
+def _expand(value, parameter):
+    return value.reshape((-1,) + (1,) * (parameter.ndim - 1)) if value.ndim else value
+
+
+def _terms(p, m, v, count, gradient, mask, actual, hp, decay):
+    """Same pre-scatter denominator/count and casts as native AdamW."""
+    b1, b2 = hp.betas
+    next_count = count + mask.astype(mx.uint64)
+    step = _expand(mx.where(mask, next_count, mx.ones_like(next_count)), p)
+    mask = _expand(mask, p)
+    lr = mx.array(hp.learning_rate, dtype=gradient.dtype)
+    c1 = (lr / (1 - b1**step)).astype(gradient.dtype)
+    c2 = mx.rsqrt(1 - b2**step).astype(gradient.dtype)
+    next_second = b2 * v + (1 - b2) * mx.square(gradient)
+    den = mx.sqrt(next_second) * c2 + hp.eps
+    current = -(c1 * ((1 - b1) * gradient)) / den
+    history = -(c1 * (b1 * m)) / den
+    decayed = p * (1 - lr * (hp.weight_decay if decay else 0.0)) - p
+    current, history, decayed = (mx.where(mask, item, 0.0) for item in (current, history, decayed))
+    actual = actual - p
+    return (mx.where(mask, -gradient, 0.0), actual, current, history, decayed,
+            actual - current - history - decayed)
+
+
+def _project_leaf(jacobian, name, before, after, gradients, masks, hp, decay, authority):
+    p, m, v = before.parameters[name], before.m[name], before.v[name]
+    count, gradient, mask = before.update_counts[name], gradients[name], masks[name]
+    successor = after.parameters[name]
+    whole, selected = authority[name]
+    if selected:
+        # Exactly the native selected-row dispatch, including actual scatter roundoff.
+        indices = mx.array(selected, dtype=mx.uint32)
+        p, m, v, count, gradient, mask, successor, jacobian = (
+            item[indices] for item in (p, m, v, count, gradient, mask, successor, jacobian))
+    elif not whole:
+        raise Unavailable("optimizer_participation_drift")
+    directions = _terms(p, m, v, count, gradient, mask, successor, hp, decay[name])
+    scalars = mx.stack(tuple(mx.sum(jacobian * value) for value in directions))
+    values = scalars.tolist()
+    if len(values) != len(DIRECTIONS) or any(not math.isfinite(value) for value in values):
+        raise Unavailable("nonfinite_projection")
+    return values
+
+
+def _headroom(plan, parameter_bytes, evaluation_activation_bytes):
+    # One reverse trace at a time, one parameter gradient tree, conservative
+    # scratch for native dot/row gather, and twice the existing activation
+    # envelope. The normal external memory governor remains authoritative.
+    from bilqis_mlx.runtime.trainer_resource_governor import governor_active
+    if not governor_active():
+        raise Unavailable("native_memory_governor_required")
+    policy = TrainerMemoryPolicy.from_environment()
+    process = process_memory_snapshot(os.getpid())
+    if process is None:
+        raise Unavailable("process_memory_unavailable")
+    active = int(mx.get_active_memory())
+    extra = 3 * parameter_bytes + 2 * max(2 * evaluation_activation_bytes,
+                                            plan.estimated_peak_bytes - plan.resident_bytes)
+    if max(process.physical_footprint_bytes, active) + extra > policy.warning_bytes:
+        raise Unavailable("insufficient_diagnostic_headroom")
+    return {"physical_footprint_bytes": process.physical_footprint_bytes,
+            "mlx_active_bytes": active, "estimated_extra_bytes": extra,
+            "warning_bytes": policy.warning_bytes}
+
+
+def project_margins(function, expected, plan, before, after, gradients, masks, hp, decay, authority, *,
+                    evaluation_activation_bytes=0):
+    """Use the actual pre-update trace and optimizer's existing materialized successor.
+
+    No new optimizer operation. Only one reverse derivative tree is retained
+    at a time. The returned values are first-order projections, not a
+    counterfactual optimizer or a finite post-update C05 margin.
+    """
+    if not 1 <= len(expected) <= 6 or authority is None:
+        raise Unavailable("unsupported_projection_scope")
+    names = tuple(name for name in before.parameters if name in authority
+                  and (authority[name][0] or authority[name][1]))
+    if not names or any(name not in gradients or name not in masks for name in names):
+        raise Unavailable("optimizer_participation_drift")
+    if any(after.parameters[name] is not before.parameters[name] for name in before.parameters if name not in names):
+        raise Unavailable("unexpected_inactive_parameter_displacement")
+    frozen = dict(before.parameters)
+    primals = [frozen[name] for name in names]
+    parameter_bytes = sum(int(item.nbytes) for item in frozen.values())
+    started = time.monotonic()
+    memory, rows = [], []
+
+    def margins(*params):
+        current = dict(frozen)
+        current.update(zip(names, params, strict=True))
+        return function(current)
+
+    for index in range(len(expected)):
+        if time.monotonic() - started >= MAX_PROBE_SECONDS:
+            raise Unavailable("diagnostic_time_budget")
+        memory.append(_headroom(plan, parameter_bytes, evaluation_activation_bytes))
+        cotangent = (mx.arange(len(expected)) == index).astype(mx.float32)
+        outputs, derivative = mx.vjp(margins, primals, [cotangent])
+        if len(outputs) != 1 or len(derivative) != len(names):
+            raise Unavailable("native_derivative_shape")
+        observed = outputs[0].tolist()
+        if (len(observed) != len(expected) or any(not math.isfinite(value) for value in observed)
+                or any(not math.isclose(value, match, abs_tol=2e-5, rel_tol=2e-5)
+                       for value, match in zip(observed, expected, strict=True))):
+            raise Unavailable("native_taught_margin_drift")
+        mx.eval(*derivative)
+        pieces = tuple(_project_leaf(jac, name, before, after, gradients, masks, hp, decay, authority)
+                       for name, jac in zip(names, derivative, strict=True))
+        direction = dict(zip(DIRECTIONS, (math.fsum(items) for items in zip(*pieces, strict=True)), strict=True))
+        rows.append({"parent_gold_signed_margin": observed[index], **direction})
+        del derivative, outputs, pieces
+        if time.monotonic() - started >= MAX_PROBE_SECONDS:
+            raise Unavailable("diagnostic_time_budget")
+    memory.append(_headroom(plan, parameter_bytes, evaluation_activation_bytes))
+    if time.monotonic() - started >= MAX_PROBE_SECONDS:
+        raise Unavailable("diagnostic_time_budget")
+    return {"rows": rows, "wall_seconds": time.monotonic() - started,
+            "physical_footprint_max_bytes": max(item["physical_footprint_bytes"] for item in memory),
+            "mlx_active_max_bytes": max(item["mlx_active_bytes"] for item in memory),
+            "estimated_extra_bytes": memory[0]["estimated_extra_bytes"],
+            "memory_warning_bytes": memory[0]["warning_bytes"],
+            "parameter_bytes": parameter_bytes, "evaluation_activation_bytes": evaluation_activation_bytes,
+            "participating_parameter_count": len(names)}

@@ -5,7 +5,7 @@ from dataclasses import asdict
 
 from ..model_topology_v2 import ModelTopologySpecV2
 from .contracts import (
-    FP32_BYTES, MICROBATCH_SIZES, BatchPlan, MemoryBudget, ResourceRow,
+    FP32_BYTES, MICROBATCH_SIZES, BatchPlan, FrameStats, MemoryBudget, ResourceRow,
     _digest, _invalid,
 )
 
@@ -32,8 +32,15 @@ def estimate_row_activation_bytes(
     if (not isinstance(row, ResourceRow)
             or type(topology) is not ModelTopologySpecV2):
         _invalid("BAMF_C08_ACTIVATION_ARGUMENT_INVALID")
-    stats = row.frame_stats
-    if stats.compiled_positions + row.target_decisions > topology.context:
+    return estimate_frame_activation_bytes(row.frame_stats, row.target_decisions, topology)
+
+
+def estimate_frame_activation_bytes(stats: FrameStats, target_decisions: int, topology: ModelTopologySpecV2) -> int:
+    """Same pure estimate for measured, non-training evaluation geometry."""
+    if (type(stats) is not FrameStats or type(target_decisions) is not int or target_decisions < 1
+            or type(topology) is not ModelTopologySpecV2):
+        _invalid("BAMF_C08_ACTIVATION_ARGUMENT_INVALID")
+    if stats.compiled_positions + target_decisions > topology.context:
         _invalid("BAMF_C08_COMPILED_CONTEXT_EXCEEDED")
     per_position = (
         4 * topology.width
@@ -49,7 +56,7 @@ def estimate_row_activation_bytes(
         stats.constituent_expansions * topology.width * 2)
     depth_elements = (
         stats.depth_summaries * topology.width * topology.depth_groups)
-    target_elements = row.target_decisions * topology.width
+    target_elements = target_decisions * topology.width
     return FP32_BYTES * (
         layer_elements + frame_elements + constituent_elements
         + depth_elements + target_elements)
