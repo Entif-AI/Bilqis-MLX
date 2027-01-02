@@ -178,6 +178,63 @@ therefore any nonempty cadence requires that additional owner authority before
 import. Recovery, boundary, grade/context switches and other terminal families
 are refused. No source pointer healing or projection writes occur.
 
+### Original generation-zero cadence bootstrap source (#1819)
+
+`publication.clone.cadence.initial_source.inspect_quiescent_initial_cadence_source`
+is an observational inspector of the original MAIN root, not a clone, import,
+learner execution, or acceptance capability. It takes the requested current
+manifest and acceptance, explicit source database location and bounded
+checkpoint, metadata, detached-current-file and cadence-state limits. The
+existing quiescent source owner requires existing operator/pointer locks, a
+closed read-only database, current protected B13 tip and authenticated
+checkpoint chain. The inspector independently reopens the original genesis
+metadata and exact acceptance and node lineage, checks the immutable run
+identity and current host registry, and rechecks the source database, file
+stamps, directory memberships and current tip before return. No old or current
+numerical file content is opened. Current pointer and all existing cadence
+state records must form a bounded, unique linear canonical **structural** chain;
+no later recovery, context, grade, terminal or phase transition is authorized
+by that structural observation.
+
+The unique revision-zero, epoch-zero MAIN state selects the original generated
+grade activation, definition, publication commit and initial bootstrap proposal.
+All original records, including their strict canonical bytes, are required;
+there is no current-pointer repair, recreation of a missing original or use of
+historical mutable projection. The native owner verifies exact BOOTSTRAP,
+genesis manifest/acceptance, immutable Factory release and semantic catalog,
+proposal, original A09 snapshot/closure commitments, definition, policy and
+learner-foot derivation. The bootstrap checkpoint is the manifest-bound native
+run identity's initial *numerical* candidate identity, deliberately distinct
+from the B13 generation-zero acceptance's authority candidate digest. The
+source owner recompiles the current native plan against the exact historical
+accepted executable release and reconstructs the original empty evidence ledger.
+The original deterministic zero-event autonomy snapshot file must exist with
+exact native plan/ledger/content bindings, and competing zero-event records for
+that release are refused. An unrelated release is not an observed selected
+dependency. The native active-member projection and cadence policy independently
+reproduce the ordered member census, deficit evidence and initial phase digest.
+No lawful frontier is minted and original A09 historical readiness remains a
+separate proof. The witness lists root/structural metadata observations, not a
+complete protected B13 export payload or authorization to clone them.
+
+The exact real synthetic native generation-zero staged bootstrap and selected
+cadence source pass positive inspection with no numerical read and unchanged
+whole-fixture stamps. Native negative controls include wrong tip or byte/count
+budget, missing, tampered or noncanonical original commit, altered original
+plan, fully rehashed Boolean phase-round, mismatched original A09 and fully
+rehashed substitution of the distinct B13 candidate identity for the initial
+numerical identity, source-record symlink and exact per-refusal source stamps.
+This one new required native-clone test remains outside the independent
+confined microbatch and pre-neural journey; neither previous test set nor source
+scope is weakened. The actual stopped source's existing genesis metadata was
+also reproduced by the pure native owner calculations: original six Grade A
+members and one deficit each, current recompiled original zero-event plan,
+member census, deficit and phase all exact. That metadata-only observation does
+not qualify the protected closed external donor; the native source-only fixture
+qualification is generation zero. Nonempty cadence destination admission
+remains refused until independent historical phase/terminal and full source and
+destination authority is established. No learner continuation command is added.
+
 Journal order, identities, bytes and authority are rechecked; one cumulative
 byte bound includes selected history, journal, rejection CAS dependencies and
 cadence files. Missing, duplicate, noncanonical, out-of-order or unsupported
@@ -303,8 +360,8 @@ operator allocation and export right before any writes, a qualified exact
 source and stable destination, and supported final publication/launch admission.
 Incremental accepted history and signed correction source witnesses have the
 limited scope above, including private path-bound correction reissue. Remaining
-C09/event families, cadence initial owner root/context, bootstrap and additional teacher/rejection
-dependencies, external source/Factory adoption and explicit
+C09/event families, full cadence historical context and phase owner replay beyond the
+source-only original generation-zero bootstrap, additional teacher/rejection dependencies, external source/Factory adoption and explicit
 shared reference selection still need canonical owner proof. A source beyond the qualified
 first profile is refused, not truncated to genesis or an incomplete dependency
 graph. Issue #1773 remains open for the advanced accepted-current-tip path; this
