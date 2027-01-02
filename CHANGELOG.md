@@ -2,6 +2,18 @@
 
 All new releases use [Semantic Versioning](https://semver.org/) and Conventional Commit subjects. Dates refer to the tagged source release, not to any claim that a neural student has qualified new capabilities.
 
+## [1.10.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.9.0...v1.10.0) (2027-01-02)
+
+
+### Features
+
+* **diagnostics:** attribute native B.NOT current loss by row ([#1830](https://github.com/Entif-AI/Bilqis-MLX/issues/1830)) ([e8abb18](https://github.com/Entif-AI/Bilqis-MLX/commit/e8abb182f8a76362ec5395ea1f807939a6962966))
+
+
+### Bug Fixes
+
+* **ci:** isolate native attribution budget verification ([#1828](https://github.com/Entif-AI/Bilqis-MLX/issues/1828)) ([117aa9c](https://github.com/Entif-AI/Bilqis-MLX/commit/117aa9caa2e63a72ca8455e2daeeb1233fca1326))
+
 ## [1.9.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.8.0...v1.9.0) (2027-01-02)
 
 
