@@ -144,18 +144,16 @@ class Attribution:
             except Unavailable as error:
                 self.reason = error.reason.value
                 return
-            from .numerics import project_margins
-            import mlx.core as mx
-            index = {identity: (group, row) for group, route in enumerate(self.routes)
-                     for row, (identity, *_rest) in enumerate(route.rows)}
-            def margin(current):
-                outputs = tuple(route.function(current) for route in self.routes)
-                return mx.stack(tuple(outputs[index[ref.identity][0]][index[ref.identity][1]] for ref in self.references))
+            from .numerics import project_margins, ProjectionPartition
+            index = {ref.identity: ordinal for ordinal, ref in enumerate(self.references)}
+            partitions = tuple(ProjectionPartition(tuple(index[identity] for identity, *_rest in route.rows),
+                                                   route.function) for route in self.routes)
             expected = tuple(ref.margin * (1.0 if ref.gold == "TRUE" else -1.0) for ref in self.references)
             try:
-                observed = project_margins(margin, expected, self.plan, before, after,
+                observed = project_margins(None, expected, self.plan, before, after,
                                            gradients, masks, hp, decay, authority,
-                                           evaluation_activation_bytes=self.evaluation_activation_bytes)
+                                           evaluation_activation_bytes=self.evaluation_activation_bytes,
+                                           partitions=partitions)
             except Unavailable as error:
                 self.reason = error.reason.value
                 return

@@ -42,6 +42,24 @@ def test_real_native_dense_and_selected_moment_direction_projection(monkeypatch)
     assert nonlinear["actual_displacement"] != pytest.approx(margin(after.parameters).tolist()[1]-parents[1], abs=1e-6)
     # Actual local derivative is not counterfactual finite displacement.
     assert result["parameter_bytes"] == 24
+    assert result["projection_materializations"] == 2  # per case, both small native leaves together
+    # Force small resource batches and reverse the exact independent case
+    # partition order. Per-leaf native sums and canonical case order must be
+    # identical, including the selected-row and arithmetic-residual values.
+    monkeypatch.setattr(numerics, "PROJECTION_BATCH_LEAF_BYTES", 8)
+    partitions = (numerics.ProjectionPartition((1,), lambda tree: margin(tree)[1:]),
+                  numerics.ProjectionPartition((0,), lambda tree: margin(tree)[:1]))
+    bounded = numerics.project_margins(None, parents, NS(estimated_peak_bytes=128, resident_bytes=64),
+                 before, after, g, mask, hp, {name:True for name in p}, auth, partitions=partitions)
+    assert bounded["rows"] == result["rows"]
+    assert bounded["projection_materializations"] == 4
+    assert bounded["actual_evaluation_partition_count"] == 2
+    monkeypatch.setattr(numerics, "PROJECTION_BATCH_LEAF_BYTES", 1024)
+    monkeypatch.setattr(numerics, "PROJECTION_BATCH_MAX_LEAVES", 1)
+    count_bounded = numerics.project_margins(margin, parents, NS(estimated_peak_bytes=128, resident_bytes=64),
+                 before, after, g, mask, hp, {name:True for name in p}, auth)
+    assert count_bounded["rows"] == result["rows"]
+    assert count_bounded["projection_materializations"] == 4
 
 
 def test_refuses_before_autodiff_if_headroom_unavailable(monkeypatch):
@@ -52,3 +70,19 @@ def test_refuses_before_autodiff_if_headroom_unavailable(monkeypatch):
         numerics.project_margins(lambda _p: pytest.fail("unexpected numerical work"), [1.],
             NS(estimated_peak_bytes=16, resident_bytes=4), parent, NS(parameters=parent.parameters), {"x": mx.array([1.])},
             {"x": mx.array(True)}, AdamWHyperparameters(.001,(.9,.99),1e-8,0.), {"x":False}, {"x":(True,())})
+
+
+def test_projection_batch_preserves_deadline_after_materialization(monkeypatch):
+    times = iter((0.0, numerics.MAX_PROBE_SECONDS + 1.0))
+    monkeypatch.setattr(numerics.time, "monotonic", lambda: next(times))
+    row = mx.array([0.] * len(numerics.DIRECTIONS))
+    with pytest.raises(numerics.Unavailable, match="diagnostic_time_budget"):
+        numerics._read_projection_batch([row], 0.0)
+
+
+def test_native_partition_cannot_duplicate_or_omit_case():
+    route = lambda _: mx.array([0.])
+    for partitions in ((numerics.ProjectionPartition((0,), route),),
+                       (numerics.ProjectionPartition((0,), route), numerics.ProjectionPartition((0,), route))):
+        with pytest.raises(numerics.Unavailable, match="unsupported_projection_scope"):
+            numerics._partitions(None, 2, partitions)

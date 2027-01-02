@@ -194,8 +194,15 @@ non-Boolean inference, absent source/case identity, failed/abandoned optimizer
 step, insufficient actual memory headroom, missing native governor or
 nonfinite/mismatched observation produce `unavailable` rather than synthetic
 zero. Strict/distributed learning does not run this diagnostic. At most six
-sequential reverse derivatives of the actual C05 parent route are evaluated;
-no extra optimizer update, teacher visit, source draw, checkpoint, or
+sequential reverse derivatives of the actual C05 parent route are evaluated.
+Each case differentiates its own original inference partition; separate
+chunks are never regrouped. The actual native per-leaf directional sums and
+canonical-order host summation are retained, while scalar readbacks are
+batched under both a 16-MiB full-leaf-byte charge and 32-leaf limit (a larger
+leaf is materialized alone). Extra bounded scratch is charged by the memory
+preflight. The scalar receipt distinguishes reverse and projection times and
+actual projection materializations; these are measured costs, not training
+time. No extra optimizer update, teacher visit, source draw, checkpoint, or
 protected assessment is created. A conservative allocation estimate from
 actual evaluation geometry, native training plan, parameter tree and live
 process/MLX memory must fit below the existing governor warning threshold.

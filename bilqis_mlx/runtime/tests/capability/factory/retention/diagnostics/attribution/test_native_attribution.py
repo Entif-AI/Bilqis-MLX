@@ -103,6 +103,8 @@ class NativeAttributionFixture(support.FactoryTrainingBridgeFixture):
                 started=time.monotonic(); observed=update(); actual_seconds=time.monotonic()-started
                 self.assertIsNotNone(probe.result, probe.reason)
                 self.assertEqual(len(probe.result["rows"]), 6)
+                self.assertLess(probe.result["projection_materializations"],
+                                6 * probe.result["participating_parameter_count"])
                 self.assertEqual(observed.update_steps, baseline.update_steps)
                 for field in ("parameters", "m", "v", "update_counts"):
                     before_mapping, after_mapping = getattr(baseline.optimizer,field), getattr(observed.optimizer,field)
@@ -110,7 +112,9 @@ class NativeAttributionFixture(support.FactoryTrainingBridgeFixture):
                 self.assertEqual(probe.routes, ())
                 self.assertIsNone(probe.parameters)
                 self._assert_joined_receipt(cache, cases, cohort, instruments, assessment, observed)
-                print(f"NATIVE_BNOT_ATTRIBUTION_OVERHEAD baseline_step={baseline_seconds:.6f}s observed_step={actual_seconds:.6f}s probe={probe.result['wall_seconds']:.6f}s peak_footprint_samples={probe.result['physical_footprint_max_bytes']}")
+                print(f"NATIVE_BNOT_ATTRIBUTION_OVERHEAD baseline_step={baseline_seconds:.6f}s observed_step={actual_seconds:.6f}s probe={probe.result['wall_seconds']:.6f}s peak_footprint_samples={probe.result['physical_footprint_max_bytes']} "
+                      f"reverse={probe.result['reverse_wall_seconds']:.6f}s projection={probe.result['projection_wall_seconds']:.6f}s "
+                      f"reads={probe.result['projection_materializations']} partitions={probe.result['actual_evaluation_partition_count']}")
 
     def _assert_joined_receipt(self, cache, cases, cohort, instruments, assessment, observed):
         # Actual native same-step candidate assessment, with no retained
