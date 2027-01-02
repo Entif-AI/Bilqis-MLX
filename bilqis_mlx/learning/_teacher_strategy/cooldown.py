@@ -1,6 +1,8 @@
 """Checkpoint-local and durable teacher policy cooldown state."""
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from bilqis_mlx.learning.teacher_feedback import LearningExperimentError
 
 from .population import (
@@ -212,7 +214,8 @@ def checkpoint_active_effective_strategy_keys(
         context_key: str, active_effective: tuple[str, ...],
         inventory: dict[str, list[str]],
         student_checkpoint_sha256: str | None, *,
-        checkpoint_retirement_policy: str = TARGET_FAILURE_CHECKPOINT_RETIREMENT_POLICY
+        checkpoint_retirement_policy: str = TARGET_FAILURE_CHECKPOINT_RETIREMENT_POLICY,
+        replacement_population: Callable[[set[str]], tuple[str, ...]] | None = None,
         ) -> tuple[tuple[str, ...], set[str]]:
     checkpoint_failures, checkpoint_failure_limit = _checkpoint_policy_failure_streaks(
         channel, context_key, student_checkpoint_sha256, checkpoint_retirement_policy)
@@ -241,9 +244,11 @@ def checkpoint_active_effective_strategy_keys(
         return active_effective, retired
     evidence = effective_context_scope(teacher, scope) if scope else {}
     eligible = [key for key in active_effective if key not in retired]
-    replacements = [
-        key for key in inventory if key not in retired and key not in eligible
-    ]
+    # Historical replay uses the original unscoped inventory. Current selection
+    # supplies the birth/locality owner for the nonretired replacement subset.
+    candidates = (inventory if replacement_population is None else
+                  replacement_population(retired))
+    replacements = [key for key in candidates if key not in retired and key not in eligible]
 
     def replacement_rank(key):
         record = evidence.get(key) or {}
@@ -259,6 +264,10 @@ def checkpoint_active_effective_strategy_keys(
     replacements.sort(key=replacement_rank)
     eligible.extend(replacements[:max(0, len(active_effective) - len(eligible))])
     if not eligible:
+        fallback = (inventory if replacement_population is None else
+                    replacement_population(set()))
+        if not fallback:
+            raise ValueError(LearningExperimentError.POLICY_INVALID.value)
         eligible = [min(
-            inventory, key=lambda key: (checkpoint_failures.get(key, 0), key))]
+            fallback, key=lambda key: (checkpoint_failures.get(key, 0), key))]
     return tuple(eligible), retired

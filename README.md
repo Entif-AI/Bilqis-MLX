@@ -335,6 +335,8 @@ Its separate perfect-target-skip source witness requires original native C05/C03
 
 Event-ledger indexing persists exact distinct event cardinality with its durable byte frontier; ordinary unchanged and append refreshes do not recount prior event rows. Existing data-plane databases upgrade automatically at open, with one-time count hydration per legacy frontier. No launch flags or learner checkpoint changes are required. See [event ledger index cardinality](docs/architecture/EVENT_LEDGER_CARDINALITY.md).
 
+Teacher checkpoint cooldown preserves the [native bespoke capability/scope locality contract](docs/specifications/teacher_checkpoint_locality.md). The current selector and canary refill only from eligible live or compatible recovery policies; existing compact rejection receipts retain their exact historical replay rule. No launch switch or checkpoint migration is required.
+
 The native terminal's `H(RET)` and `HIST` teacher health fields describe unqualified historical policy evidence. `REGIME G/R` shows positive measured target gains relative to measured pairs and actual retentions relative to terminal visits within the same recorded readout/source/policy context. Unknown older readout provenance is `N/M`. See [readout-regime teacher evidence](docs/architecture/READOUT_REGIME_TEACHER_EVIDENCE.md); no new launch option or model update is required by this reporting change.
 
 ## Launch Bilqis Model Forensics (BAMF)
