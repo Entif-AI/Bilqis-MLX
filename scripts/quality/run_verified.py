@@ -11,7 +11,7 @@ import subprocess
 import time
 
 from .verification_frontier import (
-    execution_identity, report_identity_unavailable, trusted_producer,
+    execution_identity, receipt_command_environment, report_identity_unavailable, trusted_producer,
 )
 from .verification_ledger import VerificationLedger, full_requested, ledger_path
 from .verification_projection import READINESS_PROFILE, SAFETY_PROFILE, SOURCE_PROFILES, validate_projection
@@ -87,6 +87,7 @@ class _Execution:
     editable_source: Path | None
     source_profile: str
     command_env: dict[str, str]
+    artifact_channels_isolated: bool
 
     @property
     def scoped(self):
@@ -106,14 +107,15 @@ class _Execution:
         return False
 
     def run(self):
-        environment = self.command_env if self.source == self.root else dict(
-            self.command_env, GIT_DIR=str(self.source / ".unavailable-git"),
+        original_environment = dict(self.command_env, GIT_NO_REPLACE_OBJECTS="1")
+        environment = original_environment if self.source == self.root else dict(
+            original_environment, GIT_DIR=str(self.source / ".unavailable-git"),
             GIT_WORK_TREE=str(self.source))
         result, witness = invoke(self.check, self.command, self.source, environment)
         if result and self.source != self.root and not self.scoped:
             print(f"VERIFICATION_PROJECTION_REJECTED check={self.check}; executing original full source",
                   flush=True)
-            return subprocess.run(self.command, cwd=self.root, env=self.command_env).returncode, False, None
+            return subprocess.run(self.command, cwd=self.root, env=original_environment).returncode, False, None
         return result, True, witness
 
 
@@ -131,13 +133,18 @@ def _resolve_execution(root, check, command, full, full_source, source_profile):
                 # An editable installation may point into this invalid view.
                 # Never attest a whole-tree identity for it.
                 rejected = True
+    command_env, isolated = receipt_command_environment(os.environ)
     return _Execution(root, check, command, source, projected, rejected,
                       candidate if candidate != root else None, source_profile,
-                      dict(os.environ, GIT_NO_REPLACE_OBJECTS="1"))
+                      command_env, isolated)
 
 
 def _capture_identity(execution, *, post=False):
     components = {}
+    current_env, isolated = receipt_command_environment(os.environ)
+    if current_env != execution.command_env or isolated != execution.artifact_channels_isolated:
+        report_identity_unavailable(execution.check, "command-environment-drift")
+        return None, components
     if execution.rejected:
         report_identity_unavailable(execution.check, "projection-rejected")
         return None, components
@@ -148,6 +155,8 @@ def _capture_identity(execution, *, post=False):
     try:
         identity = execution_identity(
             execution.root, execution.check, execution.command, execution_root=execution.source,
+            command_environment=execution.command_env,
+            artifact_channels_isolated=execution.artifact_channels_isolated,
             projected_digest=None if post else execution.projected, components=components,
             source_profile=execution.source_profile)
         components["schema"] = 1

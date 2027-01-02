@@ -469,3 +469,55 @@ owner site; it does not alter acceptance, traversal or identity bytes. The
 four-minute hosted objective remains open; verify actual natural hosted warm
 results and complete cold time after owner integration, with queue time
 reported independently.
+
+## Exact hosted artifact-command input boundary (issue #1832)
+
+[The #1830 PR run](https://github.com/Entif-AI/Bilqis-MLX/actions/runs/53316060348)
+and its signed exact same-tree
+[main run](https://github.com/Entif-AI/Bilqis-MLX/actions/runs/53317595001)
+reported identical source, canonical command, platform image, installed tools,
+distribution bytes and editable metadata for all ten native receipt groups.
+Their environment digest was different for every group. The successful main
+run published the trusted readiness, study and core ledgers (artifacts
+18475340532, 18474137334 and 18473253111).
+
+Both ran GitHub Actions runner 2.338.2. The pinned runner's
+[file command manager](https://github.com/actions/runner/blob/d1eb12d4b115c301201de27d667284e1a80f2ab5/src/Runner.Worker/FileCommandManager.cs#L42-L74)
+uses a new GUID for every step, including the registered artifact-declaration
+and read-only artifact-list commands. These path identities are exported as
+`GITHUB_ARTIFACTS` and `GITHUB_ARTIFACTS_LIST`, which were not in the
+existing correlation exclusion. No native predicate or quality workflow
+consumes either channel. Retaining them in identity consequently invalidates
+a receipt even when all real executable inputs match.
+
+The receipt wrapper qualifies the two paths only together, on a hosted
+GitHub runner, with exact canonical prefixes and the same lowercase version-4
+GUID as the current `GITHUB_ENV` and `GITHUB_OUTPUT`, all in the current
+`RUNNER_TEMP/_runner_file_commands` namespace. The qualified pair is
+removed from the actual tested child environment, and the resulting exact
+execution identity binds a distinct versioned isolation boundary. A missing
+or malformed pair, mismatched suffix, foreign parent, or nonhosted runner
+retains the environment unchanged; this cannot be promoted to the isolated
+boundary. The wrapper binds the same captured environment and isolation mode
+used by the child, rechecking the live snapshot before and after execution.
+A mode or effective-environment mismatch refuses receipt identity. It
+preserves all other inputs, including arbitrary configuration, and does not
+read or publish the artifact files, alter the parent environment, or change
+the separate provider artifact upload.
+It reports only the fixed disposition `VERIFICATION_ARTIFACT_CHANNELS`
+(`isolated` or `bound`), never the paths or environment values.
+
+An executable local native result fixture exercises a real Git checkout,
+native unittest PASS witness, SQLite receipt producer and restored consumer.
+Changing only the qualified GUID pair previously ran the child again; the
+corrected wrapper reuses the actual passing receipt without executing the
+child. In the matched local fixture the receipt wrapper took 0.218 s fresh
+and 0.094 s warm; the actually avoided test command took 0.047 s.
+This small proof is a receipt-behavior measurement, not a hosted latency
+estimate. The child itself records absence of the two isolated variables
+and presence of the ordinary workflow channels. Changed semantic configuration,
+changed tracked source, partial/malformed pair, absent pair, and retry
+remain fresh. A prior unqualified receipt is not promoted. Hosted reuse
+requires the next successful trusted main publication and an exact matching
+consumer; this change neither alters latest-main failure supersession
+nor permits a retry, scheduled or manual run to bypass fresh coverage.
