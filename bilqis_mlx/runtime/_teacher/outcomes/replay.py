@@ -60,12 +60,12 @@ def _recorded_diagnostic_context(selected, observation):
     return channel, key
 
 
-def _recover_mutated_selected_teacher(run_dir, teacher, observation, *, weighted=True):
+def _recover_mutated_selected_teacher(run_dir, teacher, observation, *, weighted=True,
+                                      legacy_unscoped_replacements=True):
     """Replay one recorded fresh teacher mutation and require its exact hash."""
     from bilqis_mlx.compatibility import historical_teacher_policy
     from bilqis_mlx.learning import _learning_experiment_policy as experiment
     import bilqis_mlx.learning.teacher_breeding as breeding
-    import bilqis_mlx.learning.teacher_strategy_population as population
 
     selected = deepcopy(teacher)
     channel, diagnostic_key = _recorded_diagnostic_context(
@@ -86,7 +86,8 @@ def _recover_mutated_selected_teacher(run_dir, teacher, observation, *, weighted
         context_key=context_key,
         student_checkpoint_sha256=visit["student_sha256"],
         total_capabilities=total_capabilities,
-        checkpoint_retirement_policy=checkpoint_retirement_policy)
+        checkpoint_retirement_policy=checkpoint_retirement_policy,
+        legacy_unscoped_replacements=legacy_unscoped_replacements)
     active_set = set(active)
     effective_scope = {
         key: record
@@ -120,16 +121,13 @@ def _recover_mutated_selected_teacher(run_dir, teacher, observation, *, weighted
     # Mirror the state-mutating population pass performed by
     # runtime.teacher_policy_selection after contextual selection.
     scope = channel.get("contexts", {}).get(context_key, {})
-    active, inventory = population.active_effective_strategy_keys(
-        selected, grade, scope, total_capabilities=total_capabilities)
-    active = breeding.filter_active_effective(
-        selected, grade=grade, capability=capability,
-        curriculum_scope=scope_name, active_effective=active,
-        inventory=inventory)
-    population.checkpoint_active_effective_strategy_keys(
-        selected, grade, scope, channel, context_key, active, inventory,
-        visit["student_sha256"],
-        checkpoint_retirement_policy=checkpoint_retirement_policy)
+    breeding.selection_population(
+        selected, grade=grade, capability=capability, curriculum_scope=scope_name,
+        scope=scope, channel=channel, context_key=context_key,
+        student_checkpoint_sha256=visit["student_sha256"],
+        total_capabilities=total_capabilities,
+        checkpoint_retirement_policy=checkpoint_retirement_policy,
+        legacy_unscoped_replacements=legacy_unscoped_replacements)
 
     if (key != visit["policy_key"]
             or policy != observation["selected_policy"]
@@ -139,10 +137,10 @@ def _recover_mutated_selected_teacher(run_dir, teacher, observation, *, weighted
     return selected
 
 
-def _recover_checkpointed_selected_teacher(run_dir, teacher, observation):
+def _recover_checkpointed_selected_teacher(run_dir, teacher, observation, *,
+                                           legacy_unscoped_replacements=True):
     """Replay deterministic active-population checkpointing from policy selection."""
     import bilqis_mlx.learning.teacher_breeding as breeding
-    import bilqis_mlx.learning.teacher_strategy_population as population
 
     selected = deepcopy(teacher)
     context, visit = observation["context"], observation["teacher_visit"]
@@ -155,16 +153,13 @@ def _recover_checkpointed_selected_teacher(run_dir, teacher, observation):
     context_key = capability + "|" + context["phase"] + "|" + scope_name
     scope = channel.get("contexts", {}).get(context_key, {})
     total_capabilities = _selection_capability_count(run_dir, observation)
-    active, inventory = population.active_effective_strategy_keys(
-        selected, grade, scope, total_capabilities=total_capabilities)
-    active = breeding.filter_active_effective(
-        selected, grade=grade, capability=capability,
-        curriculum_scope=scope_name, active_effective=active,
-        inventory=inventory)
-    population.checkpoint_active_effective_strategy_keys(
-        selected, grade, scope, channel, context_key, active, inventory,
-        visit["student_sha256"],
-        checkpoint_retirement_policy=checkpoint_retirement_policy)
+    breeding.selection_population(
+        selected, grade=grade, capability=capability, curriculum_scope=scope_name,
+        scope=scope, channel=channel, context_key=context_key,
+        student_checkpoint_sha256=visit["student_sha256"],
+        total_capabilities=total_capabilities,
+        checkpoint_retirement_policy=checkpoint_retirement_policy,
+        legacy_unscoped_replacements=legacy_unscoped_replacements)
     if (_fingerprint(selected) == observation.get("selected_teacher_sha256")
             and selected.get("strategies", {}).get(visit["policy_key"])
             == observation.get("selected_policy")):
@@ -172,25 +167,37 @@ def _recover_checkpointed_selected_teacher(run_dir, teacher, observation):
     return None
 
 
+def _replay_variants(version):
+    from bilqis_mlx.learning._teacher_breeding.mutation import (
+        LOCALITY_WEIGHTED_CHALLENGER_REPLAY_POLICY, WEIGHTED_CHALLENGER_REPLAY_POLICY,
+    )
+    # (weighted pressure, original unscoped cooldown replacement)
+    if version == LOCALITY_WEIGHTED_CHALLENGER_REPLAY_POLICY:
+        return ((True, False),)
+    if version == WEIGHTED_CHALLENGER_REPLAY_POLICY:
+        return ((True, True),)
+    # Older untagged receipts predate both the weighted and locality rules.
+    # Only the recorded full selected-teacher digest may admit either replay.
+    return ((True, True), (False, True)) if version is None else ()
+
+
 def _recover_selected_teacher(run_dir, teacher, observation):
     """Reconstruct only selections that differ from the compact replay state."""
+    version = observation["context"].get("challenger_replay_policy")
+    variants = _replay_variants(version)
+    if not variants:
+        raise UnreplayableTeacherSelection()
     key = observation["teacher_visit"]["policy_key"]
     # Population checkpointing cannot introduce a new strategy.
     if teacher.get("strategies", {}).get(key) == observation["selected_policy"]:
         checkpointed = _recover_checkpointed_selected_teacher(
-            run_dir, teacher, observation)
+            run_dir, teacher, observation, legacy_unscoped_replacements=variants[0][1])
         if checkpointed is not None:
             return checkpointed
-    from bilqis_mlx.learning._teacher_breeding.mutation import WEIGHTED_CHALLENGER_REPLAY_POLICY
-
-    version = observation["context"].get("challenger_replay_policy")
-    # Untagged receipts include both pre-1738 and first weighted-policy visits.
-    # Try both deterministic rules; only the recorded full digest can admit credit.
-    variants = ((True,) if version == WEIGHTED_CHALLENGER_REPLAY_POLICY else
-                (True, False) if version is None else ())
-    for weighted in variants:
+    for weighted, legacy_unscoped in variants:
         recovered = _recover_mutated_selected_teacher(
-            run_dir, teacher, observation, weighted=weighted)
+            run_dir, teacher, observation, weighted=weighted,
+            legacy_unscoped_replacements=legacy_unscoped)
         if recovered is not None:
             return recovered
     raise UnreplayableTeacherSelection()

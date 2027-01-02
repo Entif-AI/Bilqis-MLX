@@ -100,6 +100,7 @@ case "${1:-}" in
   portable-custody)
     test_python scripts/run_tests.py \
       bilqis_mlx/learning/_teaching/tests/test_teacher_observations.py \
+      bilqis_mlx/learning/tests/teacher_breeding/test_checkpoint_locality.py \
       bilqis_mlx/runtime/tests/teacher/test_teacher_observation_capture.py \
       bilqis_mlx/runtime/tests/teacher/test_capture_identity.py \
       bilqis_mlx/semantics/frame_codec_parts/tests \
@@ -154,6 +155,7 @@ case "${1:-}" in
       bilqis_mlx.runtime.tests.capability.factory.owner.test_factory_source_draw_adversarial
     native_original native-contracts -m unittest scripts.tests.bamf.test_checked_witness \
       scripts.tests.bamf.learning.test_safety_authority \
+      bilqis_mlx.runtime.tests.teacher.outcomes.test_cooldown_locality_replay \
       bilqis_mlx.runtime.tests.model.parity.test_mlx_memory \
       bilqis_mlx.runtime.tests.model.optimization.test_optimizer_materialization.OptimizerMaterializationTests.test_private_study_rate_observation_does_not_change_ordinary_cost \
       bilqis_mlx.runtime.tests.custody.bamf_bundle.authority.accepted_authority.test_accepted_hydration_reuse.AcceptedHydrationReuseTests.test_baseline_snapshot_is_owned_by_exact_hydrated_parent_and_retires \

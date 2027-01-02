@@ -115,18 +115,28 @@ def selection_population(teacher: dict, *, grade: str, capability: str,
                          curriculum_scope: str, scope: dict, channel: dict,
                          context_key: str, student_checkpoint_sha256: str | None,
                          total_capabilities: int | None,
-                         checkpoint_retirement_policy: str | None = None):
+                         checkpoint_retirement_policy: str | None = None,
+                         legacy_unscoped_replacements: bool = False):
     active, inventory = active_effective_strategy_keys(
         teacher, grade, scope, total_capabilities=total_capabilities)
-    active = filter_active_effective(
+    filter_eligible = _locality_filter(
         teacher, grade=grade, capability=capability,
-        curriculum_scope=curriculum_scope, active_effective=active,
-        inventory=inventory)
+        curriculum_scope=curriculum_scope, inventory=inventory)
+    active = filter_eligible(active, inventory)
     checkpoint_kwargs = ({"checkpoint_retirement_policy": checkpoint_retirement_policy}
                          if checkpoint_retirement_policy is not None else {})
+    def scoped_replacements(excluded):
+        # Apply the same birth, live and compatible-archive rules to every
+        # remaining candidate, including the all-cooled recovery population.
+        remaining = {key: members for key, members in inventory.items()
+                     if key not in excluded}
+        return filter_eligible(tuple(remaining), remaining)
+
     active, retired = checkpoint_active_effective_strategy_keys(
         teacher, grade, scope, channel, context_key, active, inventory,
-        student_checkpoint_sha256, **checkpoint_kwargs)
+        student_checkpoint_sha256, replacement_population=(
+            None if legacy_unscoped_replacements else scoped_replacements),
+        **checkpoint_kwargs)
     return active, inventory, retired
 
 
@@ -166,10 +176,8 @@ def selection_metadata(teacher: dict, *, channel: dict, inventory: dict,
     return result
 
 
-def filter_active_effective(teacher: dict, *, grade: str, capability: str,
-                            curriculum_scope: str, active_effective,
-                            inventory):
-    """Keep newborn bespoke policies local until retention proves them."""
+def _locality_filter(teacher, *, grade, capability, curriculum_scope, inventory):
+    """Bind one selection's birth and live eligibility, shared across cooldown."""
     births = teacher.get("causal_experiment", {}).get("strategy_births", {})
     local_unproven = sorted(
         ((int(birth.get("birth_event", 0)), key)
@@ -195,21 +203,34 @@ def filter_active_effective(teacher: dict, *, grade: str, capability: str,
 
     live = set(teacher.get("causal_experiment", {}).get(
         "live_effective_strategies", inventory))
-    eligible = [key for key in active_effective if key in live and allowed(key)]
-    for key in sorted(live):
-        if len(eligible) >= len(active_effective):
-            break
-        if key in inventory and key not in eligible and allowed(key):
-            eligible.append(key)
-    if not eligible:
-        def recovery_rank(key):
-            birth = births.get(key)
-            if isinstance(birth, dict) and birth.get("proven_retained"):
-                return (0, key)
-            return (1 if not isinstance(birth, dict) else 2, key)
+    ordered_live = tuple(sorted(live))
 
-        archived = sorted(
-            (key for key in inventory if key not in live and allowed(key)),
-            key=recovery_rank)
-        eligible.extend(archived[:max(1, len(active_effective))])
-    return tuple(eligible)
+    def filter_eligible(active_effective, inventory):
+        eligible = [key for key in active_effective if key in live and allowed(key)]
+        eligible_set = set(eligible)
+        for key in ordered_live:
+            if len(eligible) >= len(active_effective):
+                break
+            if key in inventory and key not in eligible_set and allowed(key):
+                eligible.append(key)
+                eligible_set.add(key)
+        if not eligible:
+            def recovery_rank(key):
+                birth = births.get(key)
+                if isinstance(birth, dict) and birth.get("proven_retained"):
+                    return (0, key)
+                return (1 if not isinstance(birth, dict) else 2, key)
+
+            archived = sorted(
+                (key for key in inventory if key not in live and allowed(key)),
+                key=recovery_rank)
+            eligible.extend(archived[:max(1, len(active_effective))])
+        return tuple(eligible)
+    return filter_eligible
+
+
+def filter_active_effective(teacher: dict, *, grade: str, capability: str,
+                            curriculum_scope: str, active_effective, inventory):
+    """Keep newborn bespoke policies local until retention proves them."""
+    return _locality_filter(teacher, grade=grade, capability=capability,
+        curriculum_scope=curriculum_scope, inventory=inventory)(active_effective, inventory)

@@ -7,6 +7,7 @@ from ..teacher_strategy_population import effective_policy_key
 from .ancestry import _retained_parent_candidates
 
 WEIGHTED_CHALLENGER_REPLAY_POLICY = "weighted-teaching-mix/v1"
+LOCALITY_WEIGHTED_CHALLENGER_REPLAY_POLICY = "weighted-teaching-mix/locality-v2"
 
 _INEFFECTIVE_MUTATION_FIELDS = frozenset({"preview"})
 _ADAPTIVE_NUMERIC_FIELDS = ("old", "lr", "distill")
