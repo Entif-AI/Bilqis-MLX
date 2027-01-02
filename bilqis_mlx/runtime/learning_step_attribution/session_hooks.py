@@ -1,5 +1,6 @@
 """Lifecycle for one optional profile, independent of the base diagnostics."""
 from . import PROFILE
+from .refusal import RefusalReason
 
 
 def reference_preflight(owner, attempt, preflight, paired_margin, binary):
@@ -34,7 +35,7 @@ def begin(attempt, training_batch, resource_plan, *, enabled, previous_steps):
         try:
             attempt.attribution.begin(training_batch, resource_plan, enabled=enabled, previous_steps=previous_steps)
         except Exception:
-            attempt.attribution.reason = "native_batch_observation_unavailable"
+            attempt.attribution.reason = RefusalReason.NATIVE_BATCH_OBSERVATION_UNAVAILABLE.value
 
 
 def pending(attempt):
@@ -66,7 +67,7 @@ def observe_optimizer(attempt, *args):
             source = attempt.pending_supervision
             attempt.attribution.observe_optimizer(*args, None if source is None else source.completed())
         except Exception:
-            attempt.attribution.reason = "native_derivative_unavailable"
+            attempt.attribution.reason = RefusalReason.NATIVE_DERIVATIVE_UNAVAILABLE.value
 
 
 def finish(attempt, how, pair, supervision):
@@ -74,9 +75,9 @@ def finish(attempt, how, pair, supervision):
         try:
             return {"step_attribution": attempt.attribution.finish(how, pair, supervision)}
         except Exception:
-            reason = "receipt_scope_unavailable"
+            reason = RefusalReason.RECEIPT_SCOPE_UNAVAILABLE.value
     elif attempt.attribution_unavailable:
-        reason = "native_reference_preflight_unavailable"
+        reason = RefusalReason.REFERENCE_PREFLIGHT_UNAVAILABLE.value
     else:
         return {}
     return {"step_attribution": {"schema": PROFILE.schema, "status": "unavailable", "reason": reason}}

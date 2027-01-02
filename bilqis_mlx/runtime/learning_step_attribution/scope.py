@@ -8,6 +8,7 @@ from bilqis_mlx.runtime.learning_supervision_diagnostics import _native_role
 from bilqis_mlx.runtime.source_execution import source_content_digest
 
 from . import PROFILE
+from .refusal import RefusalReason, Unavailable
 
 SCHEMA = PROFILE.schema
 MAX_CASES = PROFILE.case_count
@@ -46,7 +47,7 @@ class Attribution:
                        or type(case.gold.value) is not bool or case.gold.value != (row["gold"] == "TRUE")
                        or not math.isfinite(ref.margin)
                        for case, row, ref in zip(cohort.cases, preflight.rows, self.references, strict=True))):
-            raise ValueError("reference_panel_unavailable")
+            raise Unavailable(RefusalReason.REFERENCE_PANEL_UNAVAILABLE)
         self.case_ids = tuple(ref.identity for ref in self.references)
         self.plan = self.metadata = self.parameters = None
         self.routes = tuple(evaluation_routes)
@@ -55,12 +56,12 @@ class Attribution:
         if (len(coordinates) != len(expected) or set(coordinates) != set(expected)
                 or any(route.cohort != self.cohort or route.generation != self.generation for route in self.routes)
                 or any(route.parameters is not self.routes[0].parameters for route in self.routes)):
-            raise ValueError("native_parent_evaluation_geometry_unavailable")
+            raise Unavailable(RefusalReason.PARENT_EVALUATION_GEOMETRY_UNAVAILABLE)
         self.parameters = self.routes[0].parameters
         self.evaluation_activation_bytes = sum(item.activation_bytes for item in self.routes)
         self.evaluation_groups = [list(row[0] for row in item.rows) for item in self.routes]
         self.result = None
-        self.reason = "native_local_step_unavailable"
+        self.reason = RefusalReason.LOCAL_STEP_UNAVAILABLE.value
         self.computed = False
         self.completed = False
 
@@ -72,57 +73,62 @@ class Attribution:
             # reuse observed scalars from it or run a second attribution.
             self.result = None
             self.completed = False
-            self.reason = "first_step_retried"
+            self.reason = RefusalReason.FIRST_STEP_RETRIED.value
             return
         self.plan = self.metadata = None
         if not enabled or training_batch.delivery_capability != self.target or plan is None:
-            self.reason = "ordinary_local_batch_required"
+            self.reason = RefusalReason.ORDINARY_LOCAL_BATCH_REQUIRED.value
             return
         metadata = tuple(row.provenance for row in training_batch.rows)
         if (not MAX_CASES <= len(metadata) <= MAX_ROWS
                 or tuple(row.row_id for row in metadata) != plan.logical_row_ids
                 or tuple(index for group in plan.groups for index in group) != tuple(range(len(metadata)))
                 or training_batch.generation_binding != plan.generation_binding):
-            self.reason = "exact_logical_batch_required"
+            self.reason = RefusalReason.EXACT_LOGICAL_BATCH_REQUIRED.value
             return
         from bilqis_mlx.runtime.atlas_training_contracts import BamfLearningRowMetadata
         if any(type(meta) is not BamfLearningRowMetadata for meta in metadata):
-            self.reason = "native_row_metadata_required"
+            self.reason = RefusalReason.ROW_METADATA_REQUIRED.value
             return
         for ref in self.references:
             meta = next((meta for meta in metadata if meta.row_id == ref.identity), None)
             if (meta is None or meta.capability_id != self.target or meta.source_family_id != ref.family
                     or meta.episode_id != ref.episode or meta.source_row_content_sha256 != ref.content
                     or _native_role(meta, self.target) != "direct_target"):
-                self.reason = "taught_reference_native_row_drift"
+                self.reason = RefusalReason.TAUGHT_REFERENCE_ROW_DRIFT.value
                 return
         self.plan, self.metadata = plan, metadata
 
     def _require_step(self, before, supervision):
         if self.plan is None or self.parameters is not before.parameters:
-            raise ValueError("native_parent_identity_drift")
+            raise Unavailable(RefusalReason.PARENT_IDENTITY_DRIFT)
         from bilqis_mlx.runtime.candidate.step_authority import require_learning_first_step_authority
-        authority = require_learning_first_step_authority(self.plan.generation_binding, parameters=before.parameters)
+        from bilqis_mlx.errors import BilqisError
+        try:
+            authority = require_learning_first_step_authority(self.plan.generation_binding, parameters=before.parameters)
+        except BilqisError as error:
+            raise Unavailable(RefusalReason.FIRST_STEP_AUTHORITY_UNAVAILABLE) from error
+        run_id, generation, optimizer_step, manifest, accepted_binding, release, *_ = self.binding
         # Evaluation generation and ordinary training execution token are
         # deliberately different domains. The native owner binds them here.
         if (authority.speculative or authority.candidate_step != 0 or authority.optimizer is not before
                 or (authority.accepted_run_id, authority.accepted_generation, authority.optimizer_step,
                     authority.accepted_manifest_sha256, authority.accepted_generation_binding,
-                    authority.release_sha256) != self.binding[:6]
+                    authority.release_sha256) != (run_id, generation, optimizer_step, manifest, accepted_binding, release)
                 or authority.accepted_manifest_sha256 != self.manifest
                 or authority.accepted_candidate_identity_sha256 != self.student):
-            raise ValueError("native_first_step_authority_drift")
+            raise Unavailable(RefusalReason.FIRST_STEP_AUTHORITY_DRIFT)
         if supervision is None or supervision[0] != self.target:
-            raise ValueError("native_supervision_unavailable")
+            raise Unavailable(RefusalReason.SUPERVISION_UNAVAILABLE)
         rows = supervision[1]
         if tuple(row[0] for row in rows) != self.plan.logical_row_ids:
-            raise ValueError("native_supervision_row_drift")
+            raise Unavailable(RefusalReason.SUPERVISION_ROW_DRIFT)
         by_id = {row[0]: row for row in rows}
         for ref in self.references:
-            native = by_id[ref.identity]
-            if (native[2:9] != (self.target, ref.family, ref.episode, ref.content, "direct_target", ref.gold, "positive")
-                    or not math.isfinite(native[9]) or native[9] <= 0):
-                raise ValueError("native_reference_supervision_drift")
+            _, _, capability, family, episode, content, role, gold, status, multiplier = by_id[ref.identity]
+            if ((capability, family, episode, content, role, gold, status) != (self.target, ref.family, ref.episode, ref.content, "direct_target", ref.gold, "positive")
+                    or not math.isfinite(multiplier) or multiplier <= 0):
+                raise Unavailable(RefusalReason.REFERENCE_SUPERVISION_DRIFT)
         return authority
 
     def observe_optimizer(self, before, after, gradients, masks, hp, decay, authority, supervision):
@@ -135,10 +141,10 @@ class Attribution:
                 return
             try:
                 step = self._require_step(before, supervision)
-            except ValueError as error:
-                self.reason = str(error)
+            except Unavailable as error:
+                self.reason = error.reason.value
                 return
-            from .numerics import project_margins, Unavailable
+            from .numerics import project_margins
             import mlx.core as mx
             index = {identity: (group, row) for group, route in enumerate(self.routes)
                      for row, (identity, *_rest) in enumerate(route.rows)}
@@ -151,7 +157,7 @@ class Attribution:
                                            gradients, masks, hp, decay, authority,
                                            evaluation_activation_bytes=self.evaluation_activation_bytes)
             except Unavailable as error:
-                self.reason = str(error)
+                self.reason = error.reason.value
                 return
             rows = observed.pop("rows")
             self.result = {**observed, "learning_rate": float(hp.learning_rate),
@@ -170,10 +176,10 @@ class Attribution:
             self.completed = True
             if self.result is not None and self.result["learning_rate"] != rate:
                 self.result = None
-                self.reason = "effective_rate_drift"
+                self.reason = RefusalReason.EFFECTIVE_RATE_DRIFT.value
         elif self.result is not None and not self.completed:
             self.result = None
-            self.reason = "step_identity_drift"
+            self.reason = RefusalReason.STEP_IDENTITY_DRIFT.value
 
     def finish(self, how, pair, supervision):
         panel = how.get("target_panel") or {}
@@ -195,12 +201,12 @@ class Attribution:
                 or tuple(pair.get("case_ids") or ()) != self.case_ids
                 or [(row["case_id"], row["gold"], row["parent_margin"]) for row in pair["cases"]]
                    != [(ref.identity, ref.gold == "TRUE", ref.margin) for ref in self.references]):
-            return {**header, "status": "unavailable", "reason": "completed_reference_scope_not_verified"}
+            return {**header, "status": "unavailable", "reason": RefusalReason.COMPLETED_REFERENCE_SCOPE_UNVERIFIED.value}
         first = next((item for item in supervision["steps"] if item["step"] == 1), None)
         if (not first or first.get("status") != "observed"
-                or {(row[0], row[1], row[2]) for row in first["reference_rows"]}
+                or {(identity, gold, status) for identity, gold, status, _multiplier, _weight in first["reference_rows"]}
                 != {(ref.identity, ref.gold, "positive") for ref in self.references}):
-            return {**header, "status": "unavailable", "reason": "completed_supervision_not_verified"}
+            return {**header, "status": "unavailable", "reason": RefusalReason.COMPLETED_SUPERVISION_UNVERIFIED.value}
         if self.result is None:
             return {**header, "status": "unavailable", "reason": self.reason}
         return {**header, "status": "observed", "row_manifest_sha256": first["row_manifest_sha256"],

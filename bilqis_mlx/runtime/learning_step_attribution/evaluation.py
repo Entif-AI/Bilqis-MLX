@@ -5,6 +5,8 @@ from bilqis_mlx.learning.atlas_readout import DecisionKind
 from bilqis_mlx.runtime.source_execution import source_content_digest
 from bilqis_mlx.runtime.learning_supervision_diagnostics import _BOOLEAN
 
+_BOOLEAN_LABEL_COUNT = len(_BOOLEAN)
+
 
 @dataclass(frozen=True)
 class EvaluationRoute:
@@ -31,8 +33,8 @@ def capture(scope, parameters, items, make, *, profile):
             return None
         decision = plan.decisions[0]
         if (decision.kind is not DecisionKind.OPERAND or decision.depends_on
-                or set(decision.semantic_candidates) != _BOOLEAN or len(decision.semantic_candidates) != 2
-                or len(decision.legal_values) != 2 or type(case.gold.value) is not bool):
+                or set(decision.semantic_candidates) != _BOOLEAN or len(decision.semantic_candidates) != _BOOLEAN_LABEL_COUNT
+                or len(decision.legal_values) != _BOOLEAN_LABEL_COUNT or type(case.gold.value) is not bool):
             return None
         row = item.batch.sources[0].source_row
         gold = "TRUE" if case.gold.value else "FALSE"

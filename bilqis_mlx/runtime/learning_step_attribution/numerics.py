@@ -8,14 +8,12 @@ import time
 import mlx.core as mx
 
 from bilqis_mlx.runtime.memory_safety import TrainerMemoryPolicy, process_memory_snapshot
+from . import PROFILE
+from .refusal import RefusalReason, Unavailable
 
 DIRECTIONS = ("clipped_descent", "actual_displacement", "current_first_moment",
               "historical_first_moment", "weight_decay", "arithmetic_residual")
 MAX_PROBE_SECONDS = 30.0
-
-
-class Unavailable(ValueError):
-    """An optional numeric observation cannot meet its bounded contract."""
 
 
 def _expand(value, parameter):
@@ -53,12 +51,12 @@ def _project_leaf(jacobian, name, before, after, gradients, masks, hp, decay, au
         p, m, v, count, gradient, mask, successor, jacobian = (
             item[indices] for item in (p, m, v, count, gradient, mask, successor, jacobian))
     elif not whole:
-        raise Unavailable("optimizer_participation_drift")
+        raise Unavailable(RefusalReason.OPTIMIZER_PARTICIPATION_DRIFT)
     directions = _terms(p, m, v, count, gradient, mask, successor, hp, decay[name])
     scalars = mx.stack(tuple(mx.sum(jacobian * value) for value in directions))
     values = scalars.tolist()
     if len(values) != len(DIRECTIONS) or any(not math.isfinite(value) for value in values):
-        raise Unavailable("nonfinite_projection")
+        raise Unavailable(RefusalReason.NONFINITE_PROJECTION)
     return values
 
 
@@ -68,16 +66,16 @@ def _headroom(plan, parameter_bytes, evaluation_activation_bytes):
     # envelope. The normal external memory governor remains authoritative.
     from bilqis_mlx.runtime.trainer_resource_governor import governor_active
     if not governor_active():
-        raise Unavailable("native_memory_governor_required")
+        raise Unavailable(RefusalReason.NATIVE_GOVERNOR_REQUIRED)
     policy = TrainerMemoryPolicy.from_environment()
     process = process_memory_snapshot(os.getpid())
     if process is None:
-        raise Unavailable("process_memory_unavailable")
+        raise Unavailable(RefusalReason.PROCESS_MEMORY_UNAVAILABLE)
     active = int(mx.get_active_memory())
     extra = 3 * parameter_bytes + 2 * max(2 * evaluation_activation_bytes,
                                             plan.estimated_peak_bytes - plan.resident_bytes)
     if max(process.physical_footprint_bytes, active) + extra > policy.warning_bytes:
-        raise Unavailable("insufficient_diagnostic_headroom")
+        raise Unavailable(RefusalReason.INSUFFICIENT_HEADROOM)
     return {"physical_footprint_bytes": process.physical_footprint_bytes,
             "mlx_active_bytes": active, "estimated_extra_bytes": extra,
             "warning_bytes": policy.warning_bytes}
@@ -91,14 +89,14 @@ def project_margins(function, expected, plan, before, after, gradients, masks, h
     at a time. The returned values are first-order projections, not a
     counterfactual optimizer or a finite post-update C05 margin.
     """
-    if not 1 <= len(expected) <= 6 or authority is None:
-        raise Unavailable("unsupported_projection_scope")
+    if not 1 <= len(expected) <= PROFILE.case_count or authority is None:
+        raise Unavailable(RefusalReason.UNSUPPORTED_PROJECTION_SCOPE)
     names = tuple(name for name in before.parameters if name in authority
                   and (authority[name][0] or authority[name][1]))
     if not names or any(name not in gradients or name not in masks for name in names):
-        raise Unavailable("optimizer_participation_drift")
+        raise Unavailable(RefusalReason.OPTIMIZER_PARTICIPATION_DRIFT)
     if any(after.parameters[name] is not before.parameters[name] for name in before.parameters if name not in names):
-        raise Unavailable("unexpected_inactive_parameter_displacement")
+        raise Unavailable(RefusalReason.UNEXPECTED_INACTIVE_DISPLACEMENT)
     frozen = dict(before.parameters)
     primals = [frozen[name] for name in names]
     parameter_bytes = sum(int(item.nbytes) for item in frozen.values())
@@ -112,17 +110,17 @@ def project_margins(function, expected, plan, before, after, gradients, masks, h
 
     for index in range(len(expected)):
         if time.monotonic() - started >= MAX_PROBE_SECONDS:
-            raise Unavailable("diagnostic_time_budget")
+            raise Unavailable(RefusalReason.DIAGNOSTIC_TIME_BUDGET)
         memory.append(_headroom(plan, parameter_bytes, evaluation_activation_bytes))
         cotangent = (mx.arange(len(expected)) == index).astype(mx.float32)
         outputs, derivative = mx.vjp(margins, primals, [cotangent])
         if len(outputs) != 1 or len(derivative) != len(names):
-            raise Unavailable("native_derivative_shape")
+            raise Unavailable(RefusalReason.NATIVE_DERIVATIVE_SHAPE)
         observed = outputs[0].tolist()
         if (len(observed) != len(expected) or any(not math.isfinite(value) for value in observed)
                 or any(not math.isclose(value, match, abs_tol=2e-5, rel_tol=2e-5)
                        for value, match in zip(observed, expected, strict=True))):
-            raise Unavailable("native_taught_margin_drift")
+            raise Unavailable(RefusalReason.NATIVE_TAUGHT_MARGIN_DRIFT)
         mx.eval(*derivative)
         pieces = tuple(_project_leaf(jac, name, before, after, gradients, masks, hp, decay, authority)
                        for name, jac in zip(names, derivative, strict=True))
@@ -130,10 +128,10 @@ def project_margins(function, expected, plan, before, after, gradients, masks, h
         rows.append({"parent_gold_signed_margin": observed[index], **direction})
         del derivative, outputs, pieces
         if time.monotonic() - started >= MAX_PROBE_SECONDS:
-            raise Unavailable("diagnostic_time_budget")
+            raise Unavailable(RefusalReason.DIAGNOSTIC_TIME_BUDGET)
     memory.append(_headroom(plan, parameter_bytes, evaluation_activation_bytes))
     if time.monotonic() - started >= MAX_PROBE_SECONDS:
-        raise Unavailable("diagnostic_time_budget")
+        raise Unavailable(RefusalReason.DIAGNOSTIC_TIME_BUDGET)
     return {"rows": rows, "wall_seconds": time.monotonic() - started,
             "physical_footprint_max_bytes": max(item["physical_footprint_bytes"] for item in memory),
             "mlx_active_max_bytes": max(item["mlx_active_bytes"] for item in memory),

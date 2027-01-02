@@ -17,6 +17,7 @@ from uuid import uuid4
 from bilqis_mlx.runtime.operator_session import MAX_CANDIDATE_HORIZON
 from bilqis_mlx.runtime import learning_supervision_diagnostics as supervision
 from bilqis_mlx.runtime.learning_step_attribution import PROFILE as _ATTRIBUTION_PROFILE, session_hooks as attribution_hooks
+from bilqis_mlx.runtime.learning_step_attribution.refusal import RefusalReason
 
 MAX_VISITS = 64
 MAX_CASES = 64
@@ -91,11 +92,11 @@ def _bounded_line(record):
             return line
         attribution = record.get("step_attribution")
         if attribution is not None:
-            if attribution.get("reason") == "omitted_receipt_bound":
+            if attribution.get("reason") == RefusalReason.OMITTED_RECEIPT_BOUND.value:
                 record.pop("step_attribution")
             else:
                 record["step_attribution"] = {"schema": _ATTRIBUTION_PROFILE.schema,
-                                              "status": "unavailable", "reason": "omitted_receipt_bound"}
+                                              "status": "unavailable", "reason": RefusalReason.OMITTED_RECEIPT_BOUND.value}
             continue
         details = record.get("supervision")
         if details is None:
