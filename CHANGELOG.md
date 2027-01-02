@@ -14,6 +14,29 @@ All new releases use [Semantic Versioning](https://semver.org/) and Conventional
 
 * **ci:** isolate native attribution budget verification ([#1828](https://github.com/Entif-AI/Bilqis-MLX/issues/1828)) ([117aa9c](https://github.com/Entif-AI/Bilqis-MLX/commit/117aa9caa2e63a72ca8455e2daeeb1233fca1326))
 
+<!-- release-history:pr:1830:start -->
+### PR #1830 constituent commit inventory
+
+Release Please summarized PR #1830 as [`e8abb18`](https://github.com/Entif-AI/Bilqis-MLX/commit/e8abb182f8a76362ec5395ea1f807939a6962966). This generated inventory preserves **5 additional constituent commits** that are newer than the prior release boundary but absent from the generated release section: **4 source commits and 1 internal merge commit**.
+
+<details>
+<summary>4 source commits (newest-first PR order)</summary>
+
+- [`60d4660d65`](https://github.com/Entif-AI/Bilqis-MLX/commit/60d4660d65057cfaa56eb472bfa27a69924ed143) refactor(diagnostics): name native row direction guards
+- [`21e1c089a7`](https://github.com/Entif-AI/Bilqis-MLX/commit/21e1c089a7a715a0d3fda81043fad4a7829451a0) chore(ci): reconcile released main baseline
+- [`754d196f07`](https://github.com/Entif-AI/Bilqis-MLX/commit/754d196f0764552bef7c5b2f2e5619f4f0b3cb3f) feat(diagnostics): attribute native B.NOT current loss by row
+- [`ea1b688926`](https://github.com/Entif-AI/Bilqis-MLX/commit/ea1b68892635a2ac603531a65a96f07b18e2a9f2) fix(ci): isolate native attribution budget verification
+
+</details>
+
+<details>
+<summary>1 internal merge commit (newest-first PR order)</summary>
+
+- [`bc08c1326c`](https://github.com/Entif-AI/Bilqis-MLX/commit/bc08c1326c11b7e82eeb6a53c21c42ce1cae2d3b) Merge branch 'main' into codex/sheba-1790-row-direction-jvp-20270102
+
+</details>
+
+<!-- release-history:pr:1830:end -->
 ## [1.9.0](https://github.com/Entif-AI/Bilqis-MLX/compare/v1.8.0...v1.9.0) (2027-01-02)
 
 
